@@ -1,0 +1,569 @@
+# Arquitectura del Sistema — PR3B
+
+**Sistema de Registro de Ganado**
+**Fecha:** Septiembre 2026
+
+---
+
+## Patrón de arquitectura
+
+**Screaming Architecture + Modular Monolith + Offline-First**
+
+- **Screaming Architecture:** la estructura de carpetas refleja los dominios del negocio ganadero, no el framework.
+- **Modular Monolith:** un solo proceso NestJS con módulos aislados por dominio. Sin microservicios.
+- **Offline-First:** el dispositivo es la fuente de escritura; PostgreSQL es el destino final. PowerSync sincroniza entre ambos.
+
+---
+
+## Stack tecnológico
+
+| Capa             | Tecnología                          | Propósito                                      |
+| ---------------- | ----------------------------------- | ---------------------------------------------- |
+| Frontend         | Next.js 16 (App Router)             | UI y rutas                                     |
+| UI Components    | **shadcn/ui** + Tailwind CSS 4      | Componentes accesibles y personalizables       |
+| Gráficas         | Recharts (compatible con shadcn)    | Reportes visuales                              |
+| PWA              | next-pwa + Service Worker           | Instalable, funciona sin red                   |
+| Speech-to-Text   | browser-whisper (`whisper-small`)   | Voz → texto en el dispositivo, sin API externa |
+| Estado offline   | PowerSync SDK (Web) + SQLite        | Base local en el dispositivo                   |
+| Backend          | NestJS 12                           | API REST                                       |
+| ORM              | Prisma                              | Esquema, migraciones, queries                  |
+| Base de datos    | PostgreSQL (Neon — plan gratuito)   | Fuente de verdad                               |
+| Sync offline     | PowerSync self-hosted (Render)      | Replica Postgres ↔ SQLite                      |
+| Autenticación    | JWT propio vía Service Worker       | Proxy de identidad para requests               |
+| Chatbot          | Gemini 2.0 Flash + Function Calling | Consultas en lenguaje natural                  |
+| Hosting frontend | Vercel                              | Deploy automático desde GitHub                 |
+| Hosting backend  | Render + Cloudflare Workers (ping)  | Plan gratuito sin inactividad                  |
+
+---
+
+## Diagrama de capas
+
+```
+[Tablet / Chrome / PWA instalada]
+  Formularios de campo  →  SQLite local (PowerSync SDK)
+  Reportes + Chat       →  solo con conexión
+          │
+          ▼  HTTPS + JWT
+[NestJS en Render]
+  Auth  |  Módulos de dominio  |  Chat (Gemini + tools)
+          │
+          ▼
+      [Prisma]
+          │
+          ▼
+[PostgreSQL en Neon]
+          ▲
+[PowerSync self-hosted en Render]
+  replica Postgres ↔ SQLite del dispositivo
+```
+
+---
+
+## Módulos del sistema
+
+### Backend — NestJS
+
+| Módulo         | Entidades                               | ¿Offline?                                     | Notas                                |
+| -------------- | --------------------------------------- | --------------------------------------------- | ------------------------------------ |
+| `auth`         | User                                    | Login necesita red; sesión JWT persiste local | —                                    |
+| `billing`      | Subscription, UserSubscription, Payment | No                                            | Solo servidor                        |
+| `herd`         | Animal, Corral                          | Sí                                            | Un módulo, dos controllers           |
+| `health`       | Vaccine, Death                          | Sí                                            | Vaccine es catálogo; Death es evento |
+| `reproduction` | PregnancyLoss                           | Sí                                            | —                                    |
+| `activity`     | Activity + 6 sub-tipos                  | Sí                                            | Ver sección siguiente                |
+| `sales`        | Sale, SaleDetail                        | Sí                                            | Ingresos de la granja                |
+| `purchases`    | Purchase, PurchaseDetail                | Sí                                            | Gastos de la granja                  |
+| `reports`      | Sin tablas propias                      | Solo con red                                  | Agrega datos de otros módulos        |
+| `chat`         | ChatConversation, ChatMessage           | Solo con red                                  | LLM + Function Calling               |
+| `sync`         | —                                       | —                                             | Endpoints que consume PowerSync      |
+
+### Activity — módulo central
+
+`Activity` es la tabla padre de todas las operaciones registradas en la granja.
+Sus tipos específicos viven como sub-recursos dentro del mismo módulo:
+
+| Sub-recurso          | Ruta API                            |
+| -------------------- | ----------------------------------- |
+| Pesaje               | `POST /activities/weightings`       |
+| Traslado             | `POST /activities/transfers`        |
+| Vacunación           | `POST /activities/vaccinations`     |
+| Monta / Reproducción | `POST /activities/breedings`        |
+| Parto                | `POST /activities/calvings`         |
+| Revisión de preñez   | `POST /activities/pregnancy-checks` |
+
+Al crear cualquier actividad específica, `ActivityService` crea el registro padre
+y el service del sub-tipo crea el detalle.
+
+---
+
+## Estructura de carpetas
+
+### Backend
+
+```
+backend/
+├── prisma/
+│   ├── schema.prisma                   ← definición de todas las tablas
+│   └── migrations/                     ← generado por prisma migrate
+│
+├── powersync/
+│   └── sync-rules.yaml                 ← qué tablas y filas bajan a cada dispositivo
+│
+├── src/
+│   ├── main.ts                         ← arranque, puerto, CORS, pipes globales
+│   ├── app.module.ts                   ← importa todos los módulos
+│   │
+│   ├── common/
+│   │   ├── prisma/
+│   │   │   ├── prisma.module.ts        ← módulo global de Prisma
+│   │   │   └── prisma.service.ts       ← PrismaClient singleton
+│   │   ├── guards/
+│   │   │   └── jwt.guard.ts            ← protege rutas con el token JWT
+│   │   ├── decorators/
+│   │   │   └── current-user.ts         ← extrae el usuario del token (@CurrentUser)
+│   │   ├── filters/
+│   │   │   └── http-exception.filter.ts ← formato uniforme de errores
+│   │   └── pipes/
+│   │       └── validation.pipe.ts      ← valida DTOs automáticamente
+│   │
+│   ├── config/
+│   │   └── env.config.ts               ← variables de entorno tipadas
+│   │
+│   └── modules/
+│       │
+│       ├── auth/
+│       │   ├── auth.module.ts
+│       │   ├── auth.controller.ts      ← POST /auth/login, /signup, /refresh
+│       │   ├── auth.service.ts         ← bcrypt, generación de JWT
+│       │   ├── strategies/
+│       │   │   └── jwt.strategy.ts     ← valida el token en cada request
+│       │   └── dto/
+│       │       ├── login.dto.ts
+│       │       └── signup.dto.ts
+│       │
+│       ├── billing/
+│       │   ├── billing.module.ts
+│       │   ├── subscription.controller.ts
+│       │   ├── subscription.service.ts
+│       │   └── dto/
+│       │       └── create-subscription.dto.ts
+│       │
+│       ├── herd/
+│       │   ├── herd.module.ts          ← registra Animal y Corral juntos
+│       │   ├── animal.controller.ts    ← CRUD /animals
+│       │   ├── animal.service.ts
+│       │   ├── corral.controller.ts    ← CRUD /corrals
+│       │   ├── corral.service.ts
+│       │   └── dto/
+│       │       ├── create-animal.dto.ts
+│       │       ├── update-animal.dto.ts
+│       │       ├── create-corral.dto.ts
+│       │       └── update-corral.dto.ts
+│       │
+│       ├── health/
+│       │   ├── health.module.ts        ← registra Vaccine y Death
+│       │   ├── vaccine.controller.ts   ← CRUD /vaccines (catálogo)
+│       │   ├── vaccine.service.ts
+│       │   ├── death.controller.ts     ← CRUD /deaths
+│       │   ├── death.service.ts
+│       │   └── dto/
+│       │       ├── create-vaccine.dto.ts
+│       │       └── create-death.dto.ts
+│       │
+│       ├── reproduction/
+│       │   ├── reproduction.module.ts
+│       │   ├── pregnancy-loss.controller.ts ← CRUD /pregnancy-losses
+│       │   ├── pregnancy-loss.service.ts
+│       │   └── dto/
+│       │       └── create-pregnancy-loss.dto.ts
+│       │
+│       ├── activity/
+│       │   ├── activity.module.ts      ← registra todos los sub-recursos
+│       │   ├── activity.controller.ts  ← GET /activities (calendario, pendientes)
+│       │   ├── activity.service.ts     ← crea y gestiona el registro padre Activity
+│       │   ├── weighting/
+│       │   │   ├── weighting.controller.ts  ← CRUD /activities/weightings
+│       │   │   ├── weighting.service.ts
+│       │   │   └── dto/
+│       │   │       ├── create-weighting.dto.ts
+│       │   │       └── update-weighting.dto.ts
+│       │   ├── transfer/
+│       │   │   ├── transfer.controller.ts   ← CRUD /activities/transfers
+│       │   │   ├── transfer.service.ts
+│       │   │   └── dto/
+│       │   │       ├── create-transfer.dto.ts
+│       │   │       └── update-transfer.dto.ts
+│       │   ├── vaccination/
+│       │   │   ├── vaccination.controller.ts ← CRUD /activities/vaccinations
+│       │   │   ├── vaccination.service.ts
+│       │   │   └── dto/
+│       │   │       ├── create-vaccination.dto.ts
+│       │   │       └── update-vaccination.dto.ts
+│       │   ├── breeding/
+│       │   │   ├── breeding.controller.ts   ← CRUD /activities/breedings
+│       │   │   ├── breeding.service.ts
+│       │   │   └── dto/
+│       │   │       ├── create-breeding.dto.ts
+│       │   │       └── update-breeding.dto.ts
+│       │   ├── calving/
+│       │   │   ├── calving.controller.ts    ← CRUD /activities/calvings
+│       │   │   ├── calving.service.ts
+│       │   │   └── dto/
+│       │   │       ├── create-calving.dto.ts
+│       │   │       └── update-calving.dto.ts
+│       │   └── pregnancy-check/
+│       │       ├── pregnancy-check.controller.ts ← CRUD /activities/pregnancy-checks
+│       │       ├── pregnancy-check.service.ts
+│       │       └── dto/
+│       │           ├── create-pregnancy-check.dto.ts
+│       │           └── update-pregnancy-check.dto.ts
+│       │
+│       ├── sales/
+│       │   ├── sales.module.ts
+│       │   ├── sales.controller.ts     ← CRUD /sales
+│       │   ├── sales.service.ts
+│       │   └── dto/
+│       │       ├── create-sale.dto.ts
+│       │       ├── update-sale.dto.ts
+│       │       └── filter-sale.dto.ts  ← filtrar por fecha, categoría
+│       │
+│       ├── purchases/
+│       │   ├── purchases.module.ts
+│       │   ├── purchases.controller.ts ← CRUD /purchases
+│       │   ├── purchases.service.ts
+│       │   └── dto/
+│       │       ├── create-purchase.dto.ts
+│       │       ├── update-purchase.dto.ts
+│       │       └── filter-purchase.dto.ts
+│       │
+│       ├── reports/
+│       │   ├── reports.module.ts
+│       │   ├── reports.controller.ts   ← GET /reports/balance
+│       │   │                              GET /reports/sales-by-period
+│       │   │                              GET /reports/expenses-by-category
+│       │   │                              GET /reports/animal-inventory
+│       │   │                              GET /reports/weight-progress
+│       │   ├── reports.service.ts      ← queries Prisma con groupBy + aggregate
+│       │   └── dto/
+│       │       └── report-filter.dto.ts ← rango de fechas, agrupación
+│       │
+│       ├── chat/
+│       │   ├── chat.module.ts
+│       │   ├── chat.controller.ts      ← POST /chat, GET /chat/conversations
+│       │   ├── chat.service.ts         ← orquesta Gemini + tools + historial
+│       │   └── tools/
+│       │       ├── herd.tools.ts       ← getAnimalsByCorral(), getAnimalDetail()
+│       │       ├── health.tools.ts     ← getVaccinationHistory(), getDeaths()
+│       │       ├── activity.tools.ts   ← getActivitiesByAnimal(), getPending()
+│       │       ├── sales.tools.ts      ← getSalesSummary(), getSalesByPeriod()
+│       │       ├── purchases.tools.ts  ← getPurchasesByCategory()
+│       │       └── reports.tools.ts    ← getBalance(), getExpensesByCategory()
+│       │
+│       └── sync/
+│           ├── sync.module.ts
+│           └── sync.controller.ts      ← endpoints que consume PowerSync
+│
+└── test/
+    ├── app.e2e-spec.ts
+    └── jest-e2e.json
+```
+
+---
+
+### Frontend
+
+```
+frontend/
+├── public/
+│   ├── manifest.json                   ← nombre, ícono y colores de la PWA
+│   ├── sw-register.js                  ← registra el Service Worker
+│   └── icons/
+│       ├── icon-192.png
+│       └── icon-512.png
+│
+├── src/
+│   │
+│   ├── app/                            ← rutas (Next.js App Router)
+│   │   ├── layout.tsx                  ← fuentes, providers globales, ThemeProvider
+│   │   ├── globals.css                 ← variables CSS de shadcn + Tailwind
+│   │   │
+│   │   ├── login/
+│   │   │   └── page.tsx                ← formulario de login (shadcn: Form, Input, Button)
+│   │   │
+│   │   ├── signup/
+│   │   │   └── page.tsx                ← formulario de registro
+│   │   │
+│   │   └── (app)/                      ← zona protegida (requiere JWT)
+│   │       ├── layout.tsx              ← Sidebar + Navbar + PowerSyncProvider
+│   │       ├── page.tsx                ← dashboard: resumen animales, actividades, clima
+│   │       │
+│   │       ├── animals/
+│   │       │   ├── page.tsx            ← DataTable de animales (shadcn: Table, Badge)
+│   │       │   ├── new/
+│   │       │   │   └── page.tsx        ← formulario alta (shadcn: Form, Select, Input)
+│   │       │   └── [id]/
+│   │       │       └── page.tsx        ← perfil del animal con tabs (shadcn: Tabs, Card)
+│   │       │
+│   │       ├── corrals/
+│   │       │   ├── page.tsx            ← grid de corrales con conteo de animales
+│   │       │   └── [id]/
+│   │       │       └── page.tsx        ← animales dentro del corral
+│   │       │
+│   │       ├── activities/
+│   │       │   ├── page.tsx            ← calendario y lista de actividades (shadcn: Badge, Card)
+│   │       │   ├── weightings/
+│   │       │   │   ├── page.tsx        ← historial de pesajes
+│   │       │   │   └── new/
+│   │       │   │       └── page.tsx    ← registrar pesaje
+│   │       │   ├── vaccinations/
+│   │       │   │   ├── page.tsx
+│   │       │   │   └── new/
+│   │       │   │       └── page.tsx
+│   │       │   ├── transfers/
+│   │       │   │   ├── page.tsx
+│   │       │   │   └── new/
+│   │       │   │       └── page.tsx
+│   │       │   ├── breedings/
+│   │       │   │   ├── page.tsx
+│   │       │   │   └── new/
+│   │       │   │       └── page.tsx
+│   │       │   ├── calvings/
+│   │       │   │   ├── page.tsx
+│   │       │   │   └── new/
+│   │       │   │       └── page.tsx
+│   │       │   └── pregnancy-checks/
+│   │       │       ├── page.tsx
+│   │       │       └── new/
+│   │       │           └── page.tsx
+│   │       │
+│   │       ├── health/
+│   │       │   ├── page.tsx            ← vacunas disponibles y muertes registradas
+│   │       │   ├── vaccines/
+│   │       │   │   └── page.tsx        ← catálogo de vacunas (shadcn: Table)
+│   │       │   └── deaths/
+│   │       │       └── page.tsx        ← registro de bajas
+│   │       │
+│   │       ├── reproduction/
+│   │       │   └── pregnancy-losses/
+│   │       │       └── page.tsx
+│   │       │
+│   │       ├── sales/
+│   │       │   ├── page.tsx            ← listado con total del período (shadcn: Table, Card)
+│   │       │   ├── new/
+│   │       │   │   └── page.tsx        ← registrar venta + ítems
+│   │       │   └── [id]/
+│   │       │       └── page.tsx        ← detalle de venta
+│   │       │
+│   │       ├── purchases/
+│   │       │   ├── page.tsx
+│   │       │   ├── new/
+│   │       │   │   └── page.tsx        ← registrar compra + ítems (alimento, equipo, etc.)
+│   │       │   └── [id]/
+│   │       │       └── page.tsx
+│   │       │
+│   │       ├── reports/
+│   │       │   ├── page.tsx            ← balance general ingresos vs gastos (Recharts)
+│   │       │   ├── sales/
+│   │       │   │   └── page.tsx        ← ventas por período (BarChart)
+│   │       │   ├── expenses/
+│   │       │   │   └── page.tsx        ← gastos por categoría (PieChart)
+│   │       │   ├── inventory/
+│   │       │   │   └── page.tsx        ← conteo y valor estimado del hato
+│   │       │   └── weight-progress/
+│   │       │       └── page.tsx        ← evolución de peso por animal/corral (LineChart)
+│   │       │
+│   │       └── chat/
+│   │           └── page.tsx            ← interfaz del chatbot + botón de voz
+│   │
+│   ├── features/                       ← lógica por dominio (sin JSX)
+│   │   ├── auth/
+│   │   │   ├── types.ts                ← User, LoginPayload, SignupPayload
+│   │   │   ├── api.ts                  ← POST /auth/login, /signup, /refresh
+│   │   │   └── hooks/
+│   │   │       ├── useLogin.ts
+│   │   │       └── useCurrentUser.ts
+│   │   │
+│   │   ├── herd/
+│   │   │   ├── types.ts                ← Animal, Corral
+│   │   │   ├── api.ts                  ← CRUD a /animals y /corrals (con red)
+│   │   │   ├── db.ts                   ← leer/escribir SQLite via PowerSync (sin red)
+│   │   │   └── hooks/
+│   │   │       ├── useAnimals.ts       ← unifica db.ts y api.ts según conexión
+│   │   │       └── useCorrals.ts
+│   │   │
+│   │   ├── health/
+│   │   │   ├── types.ts                ← Vaccine, Death
+│   │   │   ├── api.ts
+│   │   │   ├── db.ts
+│   │   │   └── hooks/
+│   │   │       ├── useVaccines.ts
+│   │   │       └── useDeaths.ts
+│   │   │
+│   │   ├── activity/
+│   │   │   ├── types.ts                ← Activity, Weighting, Transfer, Vaccination...
+│   │   │   ├── api.ts                  ← CRUD a /activities y sub-rutas
+│   │   │   ├── db.ts                   ← escritura offline de actividades en SQLite
+│   │   │   └── hooks/
+│   │   │       ├── useActivities.ts    ← lista general del calendario
+│   │   │       ├── useWeightings.ts
+│   │   │       ├── useTransfers.ts
+│   │   │       ├── useVaccinations.ts
+│   │   │       ├── useBreedings.ts
+│   │   │       ├── useCalvings.ts
+│   │   │       └── usePregnancyChecks.ts
+│   │   │
+│   │   ├── reproduction/
+│   │   │   ├── types.ts                ← PregnancyLoss
+│   │   │   ├── api.ts
+│   │   │   ├── db.ts
+│   │   │   └── hooks/
+│   │   │       └── usePregnancyLosses.ts
+│   │   │
+│   │   ├── sales/
+│   │   │   ├── types.ts                ← Sale, SaleDetail
+│   │   │   ├── api.ts
+│   │   │   ├── db.ts
+│   │   │   └── hooks/
+│   │   │       └── useSales.ts
+│   │   │
+│   │   ├── purchases/
+│   │   │   ├── types.ts                ← Purchase, PurchaseDetail
+│   │   │   ├── api.ts
+│   │   │   ├── db.ts
+│   │   │   └── hooks/
+│   │   │       └── usePurchases.ts
+│   │   │
+│   │   ├── reports/
+│   │   │   ├── types.ts                ← ReportBalance, SalesReport, ExpensesReport
+│   │   │   ├── api.ts                  ← GET /reports/* (solo online)
+│   │   │   └── hooks/
+│   │   │       ├── useBalance.ts
+│   │   │       ├── useSalesReport.ts
+│   │   │       ├── useExpensesReport.ts
+│   │   │       └── useWeightProgress.ts
+│   │   │
+│   │   └── chat/
+│   │       ├── types.ts                ← Message, Conversation
+│   │       ├── api.ts                  ← POST /chat, GET /chat/conversations
+│   │       └── hooks/
+│   │           ├── useChat.ts          ← historial, envío, respuesta streaming
+│   │           └── useVoice.ts         ← graba audio → Whisper → texto
+│   │
+│   ├── lib/
+│   │   ├── powersync/
+│   │   │   ├── client.ts              ← instancia del PowerSync client
+│   │   │   └── schema.ts             ← tablas SQLite locales (espejo de Prisma)
+│   │   ├── api/
+│   │   │   └── client.ts             ← fetch con JWT adjunto automáticamente
+│   │   └── whisper/
+│   │       └── transcriber.ts        ← browser-whisper, carga whisper-small
+│   │
+│   ├── components/
+│   │   ├── ui/                        ← componentes generados por shadcn/ui
+│   │   │   ├── button.tsx             │  (no editar manualmente;
+│   │   │   ├── input.tsx              │   regenerar con: npx shadcn add <componente>)
+│   │   │   ├── form.tsx               │
+│   │   │   ├── table.tsx              │
+│   │   │   ├── dialog.tsx             │
+│   │   │   ├── tabs.tsx               │
+│   │   │   ├── card.tsx               │
+│   │   │   ├── badge.tsx              │
+│   │   │   ├── select.tsx             │
+│   │   │   ├── calendar.tsx           │
+│   │   │   ├── toast.tsx              │
+│   │   │   └── ...                    ← los que se vayan agregando
+│   │   │
+│   │   ├── layout/
+│   │   │   ├── Sidebar.tsx            ← navegación principal (usa shadcn: Button, Badge)
+│   │   │   ├── Navbar.tsx             ← header con usuario y notificaciones
+│   │   │   └── OfflineBanner.tsx      ← aviso visible cuando no hay red
+│   │   │
+│   │   ├── charts/
+│   │   │   ├── BalanceChart.tsx       ← ingresos vs gastos (Recharts BarChart)
+│   │   │   ├── WeightChart.tsx        ← evolución de peso (Recharts LineChart)
+│   │   │   └── ExpensesPieChart.tsx   ← gastos por categoría (Recharts PieChart)
+│   │   │
+│   │   ├── data-table/
+│   │   │   ├── DataTable.tsx          ← tabla reutilizable con shadcn + TanStack Table
+│   │   │   ├── DataTableToolbar.tsx   ← búsqueda y filtros
+│   │   │   └── DataTablePagination.tsx
+│   │   │
+│   │   └── chat/
+│   │       ├── ChatWindow.tsx         ← contenedor del chat
+│   │       ├── MessageBubble.tsx      ← burbuja individual (shadcn: Card)
+│   │       └── VoiceButton.tsx        ← botón micrófono → Whisper → texto
+│   │
+│   └── sw.ts                          ← Service Worker: cache PWA + proxy JWT
+│
+├── components.json                    ← configuración de shadcn/ui
+├── next.config.ts
+├── tailwind.config.ts
+└── tsconfig.json
+```
+
+---
+
+## Regla de responsabilidades
+
+```
+app/         → define RUTAS, ensambla componentes de features/
+features/    → lógica por dominio: types, api, db, hooks
+components/  → piezas visuales reutilizables (sin lógica de negocio)
+  └── ui/    → generado por shadcn (no editar manualmente)
+lib/         → clientes globales: PowerSync, fetch+JWT, Whisper
+```
+
+> Si un compañero trabaja en `sales`, solo toca:
+> `backend/src/modules/sales/` · `frontend/src/features/sales/` · `frontend/src/app/(app)/sales/`
+
+---
+
+## Nota sobre shadcn/ui
+
+shadcn no es una librería de npm en el sentido tradicional.
+Los componentes se **copian al proyecto** con:
+
+```bash
+npx shadcn@latest init
+npx shadcn@latest add button input form table dialog card badge select tabs
+```
+
+Quedan en `src/components/ui/` y se pueden editar libremente.
+**No actualizar con npm** — se actualiza componente a componente con `npx shadcn add`.
+
+Los componentes de `components/layout/`, `components/charts/` y `components/data-table/`
+**sí se editan**: son componentes propios que usan shadcn internamente.
+
+---
+
+## Tablas nuevas: Sales y Purchases (SUJETAS A VALIDACION CON EL CLIENTE)
+
+```
+Sale                              Purchase
+─────────────────────────         ─────────────────────────────────
+PK  id (UUID)                     PK  id (UUID)
+    date                              date
+    description                       description
+    category                          category
+    status                            (animal / alimento / medicina /
+    total                              equipo / otro)
+    registerDate                      status
+    updateDate                        total
+FK  userId                            registerDate
+                                      updateDate
+SaleDetail                        FK  userId
+─────────────────────────
+PK  id                            PurchaseDetail
+FK  saleId                        ─────────────────────────────────
+FK  animalId (opcional)           PK  id
+    concept                       FK  purchaseId
+    quantity                      FK  animalId (opcional)
+    unitPrice                         concept
+    total                             quantity
+                                      unitPrice
+                                      total
+```
+
+---
+
+_Ver también: `docs/decisiones-arquitectura.md` para el razonamiento detrás de cada elección tecnológica._
