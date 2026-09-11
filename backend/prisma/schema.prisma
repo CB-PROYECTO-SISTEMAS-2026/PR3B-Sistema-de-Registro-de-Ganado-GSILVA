@@ -1,0 +1,120 @@
+// Prisma schema — Sistema de Registro de Ganado
+// Docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────
+
+enum UserRole {
+  OWNER
+  WORKER
+  VETERINARIAN
+  PARTNER
+}
+
+enum Status {
+  ACTIVE
+  INACTIVE
+}
+
+enum AnimalGender {
+  MALE
+  FEMALE
+}
+
+enum AnimalStatus {
+  ACTIVE
+  SOLD
+  DEAD
+}
+
+enum AnimalColor {
+  NEGRO
+  COLORADO
+  NEGRO_HOMOCIGOTA
+  COLORADO_HOMOCIGOTA
+  BAYO
+  BLANCO
+  OVERO
+  GATEADO
+}
+
+// ─────────────────────────────────────────────────────────
+// User
+// ─────────────────────────────────────────────────────────
+
+model User {
+  id           String       @id @default(uuid()) @db.Uuid
+  firstName    String
+  secondName   String?
+  lastName     String
+  email        String       @unique
+  password     String
+  role         UserRole     @default(WORKER)
+  status       Status       @default(ACTIVE)
+  registerDate DateTime     @default(now())
+  updateDate   DateTime     @updatedAt
+
+  // Self-reference: quién creó este usuario (ej. un admin crea cuentas de trabajadores)
+  userId       String?      @db.Uuid
+  createdModifiedBy      User?    @relation("CreatedModifiedBy", fields: [userId], references: [id])
+  createdUsers User[]       @relation("CreatedModifiedBy")
+
+  // Relaciones con otros modelos
+  animals Animal[]
+  corrals Corral[]
+}
+
+// ─────────────────────────────────────────────────────────
+// Corral
+// ─────────────────────────────────────────────────────────
+
+model Corral {
+  id           String       @id @default(uuid()) @db.Uuid
+  name         String
+  size         Decimal?     @db.Decimal(10, 4)
+  capacity     Int
+  status       Status       @default(ACTIVE)
+  registerDate DateTime     @default(now())
+  updateDate   DateTime     @updatedAt
+
+  userId       String       @db.Uuid
+  user         User         @relation(fields: [userId], references: [id])
+
+  // Animales actualmente asignados a este corral
+  animals Animal[]
+}
+
+// ─────────────────────────────────────────────────────────
+// Animal
+// ─────────────────────────────────────────────────────────
+
+model Animal {
+  id           String       @id @default(uuid()) @db.Uuid
+  tag          String       @unique
+  name         String?
+  gender       AnimalGender
+  color        AnimalColor?
+  observation  String?
+  status       AnimalStatus @default(ACTIVE)
+  registerDate DateTime     @default(now())
+  updateDate   DateTime     @updatedAt
+
+  userId       String       @db.Uuid
+  user         User         @relation(fields: [userId], references: [id])
+
+  // Corral actual del animal
+  currentCorralId String?   @db.Uuid
+  currentCorral   Corral?   @relation(fields: [currentCorralId], references: [id])
+
+  // calvingId se agregará cuando se cree el modelo Calving
+}
