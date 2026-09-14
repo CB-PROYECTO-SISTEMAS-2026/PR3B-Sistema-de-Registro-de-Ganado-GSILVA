@@ -1,0 +1,66 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+
+function initials(firstName: string, lastName: string): string {
+  return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
+}
+
+export function Navbar() {
+  const router = useRouter();
+  const { user, logout } = useAuth();
+
+  if (!user) return null;
+
+  return (
+    <header className="flex items-center justify-between border-b bg-card px-6 py-3">
+      <span className="text-sm text-muted-foreground">Plataforma Ganadera</span>
+
+      <div className="flex items-center gap-3">
+        <ThemeToggle />
+
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<button type="button" className="rounded-full" />}>
+            <Avatar>
+              <AvatarFallback className="bg-primary text-primary-foreground">
+                {initials(user.firstName, user.lastName)}
+              </AvatarFallback>
+            </Avatar>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>
+                {user.firstName} {user.lastName}
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem render={<Link href="/settings" />}>
+              Configuración
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => {
+                void logout().finally(() => router.push("/login"));
+              }}
+            >
+              Cerrar sesión
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
+  );
+}

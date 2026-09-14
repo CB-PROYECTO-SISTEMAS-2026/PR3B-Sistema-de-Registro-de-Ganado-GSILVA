@@ -37,6 +37,33 @@ enum AnimalStatus {
   DEAD
 }
 
+enum AnimalCategory {
+  TORO
+  VACA
+  NOVILLO
+  VAQUILLONA
+  TERNERO
+  TERNERA
+}
+
+enum AnimalBreed {
+  HOLSTEIN
+  JERSEY
+  PARDO_SUIZO
+  GYR
+  ANGUS
+  HEREFORD
+  BRAHMAN
+  NELORE
+  CHAROLAIS
+  LIMOUSIN
+  SIMMENTAL
+  CRIOLLO
+  SANTA_GERTRUDIS
+  BRANGUS
+  SIMBRAH
+}
+
 enum AnimalColor {
   NEGRO
   COLORADO
@@ -99,15 +126,18 @@ model Corral {
 // ─────────────────────────────────────────────────────────
 
 model Animal {
-  id           String       @id @default(uuid()) @db.Uuid
-  tag          String       @unique
+  id           String         @id @default(uuid()) @db.Uuid
+  tag          String         @unique
   name         String?
   gender       AnimalGender
   color        AnimalColor?
+  category     AnimalCategory?
+  breed        AnimalBreed?
+  birthDate    DateTime?
   observation  String?
-  status       AnimalStatus @default(ACTIVE)
-  registerDate DateTime     @default(now())
-  updateDate   DateTime     @updatedAt
+  status       AnimalStatus   @default(ACTIVE)
+  registerDate DateTime       @default(now())
+  updateDate   DateTime       @updatedAt
 
   userId       String       @db.Uuid
   user         User         @relation(fields: [userId], references: [id])
@@ -117,4 +147,23 @@ model Animal {
   currentCorral   Corral?   @relation(fields: [currentCorralId], references: [id])
 
   // calvingId se agregará cuando se cree el modelo Calving
+}
+
+// ─────────────────────────────────────────────────────────
+// PasswordResetToken
+// ─────────────────────────────────────────────────────────
+
+// userId es un campo simple, sin @relation a propósito: así no hace
+// falta agregar el campo de relación inversa al modelo User.
+// La validación de que el userId exista se hace en AuthService.
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  token     String    @unique // hash (sha256) del token enviado por email; nunca el valor plano
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }

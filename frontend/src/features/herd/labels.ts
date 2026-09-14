@@ -1,0 +1,45 @@
+import type { AnimalBreed, AnimalCategory, AnimalColor, AnimalStatus } from "./types";
+
+export const CATEGORY_LABEL: Record<AnimalCategory, string> = {
+  TORO: "Toro",
+  VACA: "Vaca",
+  NOVILLO: "Novillo",
+  VAQUILLONA: "Vaquillona",
+  TERNERO: "Ternero",
+  TERNERA: "Ternera",
+};
+
+export const STATUS_LABEL: Record<AnimalStatus, string> = {
+  ACTIVE: "Activo",
+  SOLD: "Vendido",
+  DEAD: "Muerto",
+};
+
+export const COLOR_LABEL: Record<AnimalColor, string> = {
+  NEGRO: "Negro",
+  COLORADO: "Colorado",
+  NEGRO_HOMOCIGOTA: "Negro homocigota",
+  COLORADO_HOMOCIGOTA: "Colorado homocigota",
+  BAYO: "Bayo",
+  BLANCO: "Blanco",
+  OVERO: "Overo",
+  GATEADO: "Gateado",
+};
+
+export const BREED_LABEL: Record<AnimalBreed, string> = {
+  HOLSTEIN: "Holstein",
+  JERSEY: "Jersey",
+  PARDO_SUIZO: "Pardo Suizo",
+  GYR: "Gyr",
+  ANGUS: "Angus",
+  HEREFORD: "Hereford",
+  BRAHMAN: "Brahman",
+  NELORE: "Nelore",
+  CHAROLAIS: "Charolais",
+  LIMOUSIN: "Limousin",
+  SIMMENTAL: "Simmental",
+  CRIOLLO: "Criollo",
+  SANTA_GERTRUDIS: "Santa Gertrudis",
+  BRANGUS: "Brangus",
+  SIMBRAH: "Simbrah",
+};
