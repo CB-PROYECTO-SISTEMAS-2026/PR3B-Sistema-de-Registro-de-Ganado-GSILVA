@@ -11,7 +11,9 @@ import {
     Query,
     UseGuards,
 } from '@nestjs/common';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy';
 import { CorralService } from './corral.service';
 import { CompareCorralesQueryDto } from './dto/compare-corrales-query.dto';
 import { CreateCorralDto } from './dto/create-corral.dto';
@@ -24,38 +26,38 @@ export class CorralController {
     constructor(private readonly corralService: CorralService) { }
 
     @Post()
-    create(@Body() dto: CreateCorralDto) {
-        return this.corralService.create(dto);
+    create(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateCorralDto) {
+        return this.corralService.create(user.id, dto);
     }
 
     @Get('comparar')
-    compare(@Query() query: CompareCorralesQueryDto) {
-        return this.corralService.compare(query.ids);
+    compare(@CurrentUser() user: AuthenticatedUser, @Query() query: CompareCorralesQueryDto) {
+        return this.corralService.compare(user.id, query.ids);
     }
 
     @Post('movimiento-masivo')
-    moveAnimals(@Body() dto: MassMoveAnimalsDto) {
-        return this.corralService.moveAnimals(dto);
+    moveAnimals(@CurrentUser() user: AuthenticatedUser, @Body() dto: MassMoveAnimalsDto) {
+        return this.corralService.moveAnimals(user.id, dto);
     }
 
     @Get()
-    findAll() {
-        return this.corralService.findAll();
+    findAll(@CurrentUser() user: AuthenticatedUser) {
+        return this.corralService.findAll(user.id);
     }
 
     @Get(':id')
-    findOne(@Param('id') id: string) {
-        return this.corralService.findOne(id);
+    findOne(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+        return this.corralService.findOne(user.id, id);
     }
 
     @Patch(':id')
-    update(@Param('id') id: string, @Body() dto: UpdateCorralDto) {
-        return this.corralService.update(id, dto);
+    update(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: UpdateCorralDto) {
+        return this.corralService.update(user.id, id, dto);
     }
 
     @Delete(':id')
     @HttpCode(HttpStatus.NO_CONTENT)
-    remove(@Param('id') id: string) {
-        return this.corralService.remove(id);
+    remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+        return this.corralService.remove(user.id, id);
     }
 }

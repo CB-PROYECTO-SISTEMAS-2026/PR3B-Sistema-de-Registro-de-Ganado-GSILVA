@@ -22,24 +22,26 @@ type CorralConMetricas = Corral & {
 export class CorralService {
     constructor(private readonly prisma: PrismaService) { }
 
-    async create(dto: CreateCorralDto) {
+    async create(userId: string, dto: CreateCorralDto) {
         return this.prisma.corral.create({
             data: {
                 nombre: dto.nombre,
                 hectareas: dto.hectareas,
                 capacidadMaxima: dto.capacidadMaxima,
+                userId,
             },
         });
     }
 
-    async findAll() {
+    async findAll(userId: string) {
         const [corrales, ocupacion] = await this.prisma.$transaction([
             this.prisma.corral.findMany({
+                where: { userId },
                 orderBy: { createdAt: 'desc' },
             }),
             this.prisma.animal.groupBy({
                 by: ['currentCorralId'],
-                where: { currentCorralId: { not: null } },
+                where: { userId, currentCorralId: { not: null } },
                 _count: { _all: true },
             }),
         ]);
@@ -58,17 +60,17 @@ export class CorralService {
         return { items, total: items.length };
     }
 
-    async findOne(id: string) {
-        const corral = await this.prisma.corral.findUnique({ where: { id } });
+    async findOne(userId: string, id: string) {
+        const corral = await this.prisma.corral.findFirst({ where: { id, userId } });
         if (!corral) {
             throw new NotFoundException('Corral no encontrado');
         }
 
-        return this.decorateCorral(corral, await this.countAnimalsInCorral(id));
+        return this.decorateCorral(corral, await this.countAnimalsInCorral(userId, id));
     }
 
-    async update(id: string, dto: UpdateCorralDto) {
-        await this.ensureCorralExists(id);
+    async update(userId: string, id: string, dto: UpdateCorralDto) {
+        await this.ensureCorralExists(userId, id);
 
         return this.prisma.corral.update({
             where: { id },
@@ -82,12 +84,12 @@ export class CorralService {
         });
     }
 
-    async remove(id: string) {
-        await this.ensureCorralExists(id);
+    async remove(userId: string, id: string) {
+        await this.ensureCorralExists(userId, id);
         await this.prisma.corral.delete({ where: { id } });
     }
 
-    async compare(ids: string[]) {
+    async compare(userId: string, ids: string[]) {
         const uniqueIds = [...new Set(ids)];
         if (uniqueIds.length < 2) {
             throw new BadRequestException('Debes comparar al menos 2 corrales');
@@ -95,11 +97,11 @@ export class CorralService {
 
         const [corrales, ocupacion] = await this.prisma.$transaction([
             this.prisma.corral.findMany({
-                where: { id: { in: uniqueIds } },
+                where: { id: { in: uniqueIds }, userId },
             }),
             this.prisma.animal.groupBy({
                 by: ['currentCorralId'],
-                where: { currentCorralId: { in: uniqueIds } },
+                where: { userId, currentCorralId: { in: uniqueIds } },
                 _count: { _all: true },
             }),
         ]);
@@ -123,17 +125,17 @@ export class CorralService {
         return { items };
     }
 
-    async moveAnimals(dto: MassMoveAnimalsDto) {
+    async moveAnimals(userId: string, dto: MassMoveAnimalsDto) {
         if (dto.corralOrigen === dto.corralDestino) {
             throw new BadRequestException('El corral de origen y destino debe ser distinto');
         }
 
         const [corralOrigen, corralDestino, animalesCoincidentes] =
             await this.prisma.$transaction([
-                this.prisma.corral.findUnique({ where: { id: dto.corralOrigen } }),
-                this.prisma.corral.findUnique({ where: { id: dto.corralDestino } }),
+                this.prisma.corral.findFirst({ where: { id: dto.corralOrigen, userId } }),
+                this.prisma.corral.findFirst({ where: { id: dto.corralDestino, userId } }),
                 this.prisma.animal.count({
-                    where: this.buildAnimalFilter(dto),
+                    where: this.buildAnimalFilter(userId, dto),
                 }),
             ]);
 
@@ -144,7 +146,7 @@ export class CorralService {
             throw new NotFoundException('Corral de destino no encontrado');
         }
 
-        const ocupacionDestino = await this.countAnimalsInCorral(dto.corralDestino);
+        const ocupacionDestino = await this.countAnimalsInCorral(userId, dto.corralDestino);
         const espacioDisponible = corralDestino.capacidadMaxima - ocupacionDestino;
 
         if (animalesCoincidentes === 0) {
@@ -152,7 +154,7 @@ export class CorralService {
                 moved: 0,
                 matched: 0,
                 preview: Boolean(dto.preview),
-                corralOrigen: this.decorateCorral(corralOrigen, await this.countAnimalsInCorral(dto.corralOrigen)),
+                corralOrigen: this.decorateCorral(corralOrigen, await this.countAnimalsInCorral(userId, dto.corralOrigen)),
                 corralDestino: this.decorateCorral(corralDestino, ocupacionDestino),
             };
         }
@@ -168,7 +170,7 @@ export class CorralService {
                 preview: true,
                 corralOrigen: this.decorateCorral(
                     corralOrigen,
-                    await this.countAnimalsInCorral(dto.corralOrigen),
+                    await this.countAnimalsInCorral(userId, dto.corralOrigen),
                 ),
                 corralDestino: this.decorateCorral(
                     corralDestino,
@@ -178,7 +180,7 @@ export class CorralService {
         }
 
         const result = await this.prisma.animal.updateMany({
-            where: this.buildAnimalFilter(dto),
+            where: this.buildAnimalFilter(userId, dto),
             data: {
                 currentCorralId: dto.corralDestino,
             },
@@ -190,33 +192,34 @@ export class CorralService {
             preview: false,
             corralOrigen: this.decorateCorral(
                 corralOrigen,
-                await this.countAnimalsInCorral(dto.corralOrigen),
+                await this.countAnimalsInCorral(userId, dto.corralOrigen),
             ),
             corralDestino: this.decorateCorral(
                 corralDestino,
-                await this.countAnimalsInCorral(dto.corralDestino),
+                await this.countAnimalsInCorral(userId, dto.corralDestino),
             ),
         };
     }
 
-    private async ensureCorralExists(id: string) {
-        const corral = await this.prisma.corral.findUnique({ where: { id } });
+    private async ensureCorralExists(userId: string, id: string) {
+        const corral = await this.prisma.corral.findFirst({ where: { id, userId } });
         if (!corral) {
             throw new NotFoundException('Corral no encontrado');
         }
         return corral;
     }
 
-    private async countAnimalsInCorral(id: string) {
-        return this.prisma.animal.count({ where: { currentCorralId: id } });
+    private async countAnimalsInCorral(userId: string, id: string) {
+        return this.prisma.animal.count({ where: { userId, currentCorralId: id } });
     }
 
-    private buildAnimalFilter(dto: MassMoveAnimalsDto): Prisma.AnimalWhereInput {
+    private buildAnimalFilter(userId: string, dto: MassMoveAnimalsDto): Prisma.AnimalWhereInput {
         if (dto.edadMinima !== undefined && dto.edadMaxima !== undefined && dto.edadMinima > dto.edadMaxima) {
             throw new BadRequestException('La edad mínima no puede ser mayor que la edad máxima');
         }
 
         const where: Prisma.AnimalWhereInput = {
+            userId,
             currentCorralId: dto.corralOrigen,
             ...(dto.sexo ? { gender: dto.sexo } : {}),
             ...(dto.categoria ? { category: dto.categoria } : {}),

@@ -43,7 +43,7 @@ export default function SignupPage() {
         email,
         password,
       });
-      router.push("/dashboard");
+      router.push("/onboarding");
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "No se pudo crear la cuenta",
