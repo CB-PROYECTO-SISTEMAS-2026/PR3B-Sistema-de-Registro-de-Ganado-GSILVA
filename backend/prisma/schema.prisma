@@ -98,7 +98,6 @@ model User {
 
   // Relaciones con otros modelos
   animals Animal[]
-  corrals Corral[]
 }
 
 // ─────────────────────────────────────────────────────────
@@ -106,16 +105,12 @@ model User {
 // ─────────────────────────────────────────────────────────
 
 model Corral {
-  id           String       @id @default(uuid()) @db.Uuid
-  name         String
-  size         Decimal?     @db.Decimal(10, 4)
-  capacity     Int
-  status       Status       @default(ACTIVE)
-  registerDate DateTime     @default(now())
-  updateDate   DateTime     @updatedAt
-
-  userId       String       @db.Uuid
-  user         User         @relation(fields: [userId], references: [id])
+  id              String    @id @default(uuid()) @db.Uuid
+  nombre          String
+  hectareas       Float?
+  capacidadMaxima Int
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   // Animales actualmente asignados a este corral
   animals Animal[]
