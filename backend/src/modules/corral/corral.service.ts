@@ -151,6 +151,7 @@ export class CorralService {
             return {
                 moved: 0,
                 matched: 0,
+                preview: Boolean(dto.preview),
                 corralOrigen: this.decorateCorral(corralOrigen, await this.countAnimalsInCorral(dto.corralOrigen)),
                 corralDestino: this.decorateCorral(corralDestino, ocupacionDestino),
             };
@@ -158,6 +159,22 @@ export class CorralService {
 
         if (animalesCoincidentes > espacioDisponible) {
             throw new ConflictException('El corral de destino no tiene capacidad suficiente');
+        }
+
+        if (dto.preview) {
+            return {
+                moved: 0,
+                matched: animalesCoincidentes,
+                preview: true,
+                corralOrigen: this.decorateCorral(
+                    corralOrigen,
+                    await this.countAnimalsInCorral(dto.corralOrigen),
+                ),
+                corralDestino: this.decorateCorral(
+                    corralDestino,
+                    ocupacionDestino,
+                ),
+            };
         }
 
         const result = await this.prisma.animal.updateMany({
@@ -170,6 +187,7 @@ export class CorralService {
         return {
             moved: result.count,
             matched: animalesCoincidentes,
+            preview: false,
             corralOrigen: this.decorateCorral(
                 corralOrigen,
                 await this.countAnimalsInCorral(dto.corralOrigen),

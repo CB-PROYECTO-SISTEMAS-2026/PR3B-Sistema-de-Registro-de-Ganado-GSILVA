@@ -26,7 +26,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: "Tablero", href: "/dashboard", icon: LayoutDashboard, enabled: true },
   { label: "Animales", href: "/animals", icon: Beef, enabled: true },
-  { label: "Corrales", href: "/corrals", icon: Warehouse, enabled: false },
+  { label: "Corrales", href: "/corrales", icon: Warehouse, enabled: true },
   { label: "Actividades", href: "/activities", icon: CalendarDays, enabled: false },
   { label: "Finanzas", href: "/finance", icon: Wallet, enabled: false },
   { label: "Reportes", href: "/reports", icon: BarChart3, enabled: false },

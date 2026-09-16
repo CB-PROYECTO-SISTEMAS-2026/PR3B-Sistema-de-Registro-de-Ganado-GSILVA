@@ -31,4 +31,8 @@ export class MassMoveAnimalsDto {
     @IsInt()
     @Min(0)
     edadMaxima?: number;
+
+    @IsOptional()
+    @Type(() => Boolean)
+    preview?: boolean;
 }
