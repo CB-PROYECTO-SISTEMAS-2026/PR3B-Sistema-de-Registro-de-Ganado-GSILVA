@@ -6,9 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "postinstall": "powersync-web copy-assets -o public && node -e \"require('fs').cpSync('public/@powersync','public/powersync',{recursive:true})\""
   },
   "dependencies": {
+    "@powersync/react": "^2.0.1",
+    "@powersync/web": "^2.3.1",
     "next": "16.3.4",
     "react": "19.2.8",
     "react-dom": "19.2.8"

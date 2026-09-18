@@ -567,3 +567,4 @@ FK  animalId (opcional)           PK  id
 ---
 
 _Ver también: `docs/decisiones-arquitectura.md` para el razonamiento detrás de cada elección tecnológica._
+_Setup local de PowerSync (Neon, Docker, SQLite): `docs/powersync-base-local.md`._

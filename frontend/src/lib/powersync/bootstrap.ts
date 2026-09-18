@@ -1,0 +1,33 @@
+import {
+  LogLevels,
+  PowerSyncDatabase,
+  createConsoleLogger,
+} from "@powersync/web";
+import { BackendConnector } from "./connector";
+import { AppSchema } from "./schema";
+
+const logger = createConsoleLogger({ minLevel: LogLevels.debug });
+
+let dbInstance: PowerSyncDatabase | null = null;
+
+export function getPowerSyncDb(): PowerSyncDatabase {
+  if (dbInstance) {
+    return dbInstance;
+  }
+
+  dbInstance = new PowerSyncDatabase({
+    database: {
+      dbFilename: "powersync.db",
+      // Sin `@` en la URL: en App Router `/@powersync` se interpreta como ruta paralela y cuelga.
+      worker: "/powersync/worker.js",
+      disableSSRWarning: true,
+      enableMultiTabs: false,
+    },
+    schema: AppSchema,
+    sync: { worker: "/powersync/worker.js" },
+    logger,
+  });
+
+  void dbInstance.connect(new BackendConnector());
+  return dbInstance;
+}
