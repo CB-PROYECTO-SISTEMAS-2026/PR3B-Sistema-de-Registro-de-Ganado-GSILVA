@@ -91,3 +91,15 @@ export interface CreateAnimalPayload {
 }
 
 export type UpdateAnimalPayload = Partial<CreateAnimalPayload>;
+
+export interface ImportRowError {
+  row: number;
+  reason: string;
+}
+
+export interface ImportReport {
+  totalRows: number;
+  successCount: number;
+  errorCount: number;
+  errors: ImportRowError[];
+}

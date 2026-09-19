@@ -31,10 +31,12 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { deleteAnimalRequest } from "@/features/herd/api";
+import { BulkImportDialog } from "@/features/herd/components/BulkImportDialog";
 import { useAnimalSummary } from "@/features/herd/hooks/useAnimalSummary";
 import { useAnimals } from "@/features/herd/hooks/useAnimals";
 import { BREED_LABEL, CATEGORY_LABEL, STATUS_LABEL } from "@/features/herd/labels";
 import type { Animal, AnimalBreed, AnimalCategory, AnimalStatus } from "@/features/herd/types";
+import { formatCalendarDate } from "@/lib/utils";
 
 const PAGE_SIZE = 10;
 const ALL = "all";
@@ -52,6 +54,7 @@ export default function AnimalsPage() {
   const [breed, setBreed] = useState<AnimalBreed | "">("");
   const [status, setStatus] = useState<AnimalStatus | "">("");
   const [page, setPage] = useState(1);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
 
   const { list, isLoading, error, refresh } = useAnimals({
     search: search || undefined,
@@ -112,7 +115,7 @@ export default function AnimalsPage() {
         accessorKey: "birthDate",
         cell: ({ getValue }) => {
           const value = getValue<string | null>();
-          return value ? new Date(value).toLocaleDateString() : "—";
+          return value ? formatCalendarDate(value) : "—";
         },
       },
       {
@@ -194,7 +197,11 @@ export default function AnimalsPage() {
           </p>
         </div>
         <div className="flex gap-3">
-          <Button type="button" variant="outline">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setImportDialogOpen(true)}
+          >
             <Upload className="h-4 w-4" />
             Carga Masiva Avanzada
           </Button>
@@ -317,6 +324,12 @@ export default function AnimalsPage() {
           itemLabel="animales"
         />
       </Card>
+
+      <BulkImportDialog
+        open={importDialogOpen}
+        onOpenChange={setImportDialogOpen}
+        onImported={refresh}
+      />
     </div>
   );
 }

@@ -1,10 +1,12 @@
 import { apiFetch } from "@/lib/api/client";
+import { downloadFile, uploadFile } from "@/lib/api/files";
 import type {
   Animal,
   AnimalListFilters,
   AnimalListResponse,
   AnimalSummary,
   CreateAnimalPayload,
+  ImportReport,
   UpdateAnimalPayload,
 } from "./types";
 
@@ -59,4 +61,16 @@ export function updateAnimalRequest(
 
 export function deleteAnimalRequest(token: string, id: string) {
   return apiFetch<void>(`/animals/${id}`, { method: "DELETE", token });
+}
+
+export function downloadAnimalImportTemplateRequest(token: string) {
+  return downloadFile(
+    "/animals/import/template",
+    token,
+    "plantilla-carga-animales.xlsx",
+  );
+}
+
+export function importAnimalsRequest(token: string, file: File) {
+  return uploadFile<ImportReport>("/animals/import", token, file);
 }
