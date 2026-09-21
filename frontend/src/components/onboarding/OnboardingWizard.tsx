@@ -308,8 +308,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                 <div key={stepLabel} className="flex flex-1 items-center gap-2">
                                     <div
                                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors ${isCompleted || isActive
-                                                ? "border-primary bg-primary text-primary-foreground"
-                                                : "border-border bg-background text-muted-foreground"
+                                            ? "border-primary bg-primary text-primary-foreground"
+                                            : "border-border bg-background text-muted-foreground"
                                             }`}
                                     >
                                         {isCompleted ? <Check className="h-4 w-4" /> : stepNumber}
@@ -401,8 +401,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                             <div
                                 onClick={() => setRegistrationMethod("auto")}
                                 className={`text-left rounded-2xl border p-4 transition ${registrationMethod === "auto"
-                                        ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
-                                        : "border-border bg-white hover:border-emerald-200"
+                                    ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
+                                    : "border-border bg-white hover:border-emerald-200"
                                     }`}
                             >
                                 <div className="flex items-start justify-between gap-3">
@@ -421,8 +421,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                     </div>
                                     <div
                                         className={`mt-1 flex h-5 w-5 items-center justify-center rounded-full border ${registrationMethod === "auto"
-                                                ? "border-emerald-500 bg-emerald-500 text-white"
-                                                : "border-border bg-white text-transparent"
+                                            ? "border-emerald-500 bg-emerald-500 text-white"
+                                            : "border-border bg-white text-transparent"
                                             }`}
                                     >
                                         <Check className="h-3.5 w-3.5" />
@@ -470,8 +470,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                             <div
                                 onClick={() => setRegistrationMethod("excel")}
                                 className={`text-left rounded-2xl border p-4 transition ${registrationMethod === "excel"
-                                        ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
-                                        : "border-border bg-white hover:border-emerald-200"
+                                    ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
+                                    : "border-border bg-white hover:border-emerald-200"
                                     }`}
                             >
                                 <div className="flex items-start justify-between gap-3">
@@ -488,8 +488,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                     </div>
                                     <div
                                         className={`mt-1 flex h-5 w-5 items-center justify-center rounded-full border ${registrationMethod === "excel"
-                                                ? "border-emerald-500 bg-emerald-500 text-white"
-                                                : "border-border bg-white text-transparent"
+                                            ? "border-emerald-500 bg-emerald-500 text-white"
+                                            : "border-border bg-white text-transparent"
                                             }`}
                                     >
                                         <Check className="h-3.5 w-3.5" />
@@ -683,11 +683,10 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                 return (
                                     <div
                                         key={vaccine.id}
-                                        className={`flex items-center justify-between gap-4 rounded-2xl border p-4 transition ${
-                                            enabled
+                                        className={`flex items-center justify-between gap-4 rounded-2xl border p-4 transition ${enabled
                                                 ? "border-emerald-200 bg-emerald-50/60"
                                                 : "border-border bg-white"
-                                        }`}
+                                            }`}
                                     >
                                         <div className="min-w-0 pr-4">
                                             <p className="font-semibold text-foreground">{vaccine.name}</p>
@@ -702,14 +701,12 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                             aria-checked={enabled}
                                             aria-label={`Activar ${vaccine.name}`}
                                             onClick={() => toggleVaccine(vaccine.id)}
-                                            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                                                enabled ? "bg-emerald-500" : "bg-muted-foreground/30"
-                                            }`}
+                                            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${enabled ? "bg-emerald-500" : "bg-muted-foreground/30"
+                                                }`}
                                         >
                                             <span
-                                                className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
-                                                    enabled ? "translate-x-6" : "translate-x-1"
-                                                }`}
+                                                className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${enabled ? "translate-x-6" : "translate-x-1"
+                                                    }`}
                                             />
                                         </button>
                                     </div>
