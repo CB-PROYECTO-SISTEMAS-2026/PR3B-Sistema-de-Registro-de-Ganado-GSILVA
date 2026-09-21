@@ -52,7 +52,13 @@ export function changePasswordRequest(
     token,
   });
 }
-
+export function updateUserVaccinesRequest(token: string, vaccines: string[]) {
+  return apiFetch<{ message: string; user: AuthUser }>('/auth/me/vaccines', {
+    method: 'PATCH',
+    body: { vaccines },
+    token,
+  });
+}
 export function getCurrentUser(token: string) {
   return apiFetch<AuthUser>("/auth/me", { token });
 }
