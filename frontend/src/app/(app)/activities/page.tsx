@@ -1,0 +1,55 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { CalendarDays, Check, Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { ApiError } from "@/lib/api/client";
+import { Activity, ActivityCategory, ActivityPayload, ActivityPriority, createActivity, deleteActivity, listActivities, updateActivity } from "@/features/activities/api";
+import { listStaff, StaffUser } from "@/features/users/api";
+
+const categoryLabels: Record<ActivityCategory, string> = { WEIGHING: "Pesaje", PREGNANCY_CHECK: "Tacto", VACCINATION: "Vacunacion", GENERAL: "General", CALVING: "Parto" };
+const priorityLabels: Record<ActivityPriority, string> = { LOW: "Baja", MEDIUM: "Media", HIGH: "Alta" };
+
+export default function ActivitiesPage() {
+  const { token } = useAuth();
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [staff, setStaff] = useState<StaffUser[]>([]);
+  const [filters, setFilters] = useState({ priority: "", category: "", mine: "" });
+  const [showForm, setShowForm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState<ActivityPayload>({ title: "", description: "", priority: "MEDIUM", category: "GENERAL", expirationDate: "", responsibleId: "" });
+
+  async function load() {
+    if (!token) return;
+    try {
+      const [items, users] = await Promise.all([listActivities(token, Object.fromEntries(Object.entries(filters).filter(([, value]) => value))), listStaff(token)]);
+      setActivities(items);
+      setStaff(users.filter((item) => item.status === "ACTIVE"));
+    } catch (err) { setError(err instanceof ApiError ? err.message : "No se pudieron cargar las actividades"); }
+  }
+  useEffect(() => { void load(); }, [token, filters.priority, filters.category, filters.mine]);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!token || !form.title.trim()) return;
+    try { await createActivity(token, { ...form, title: form.title.trim(), description: form.description || undefined, expirationDate: form.expirationDate || undefined, responsibleId: form.responsibleId || undefined }); setForm({ title: "", description: "", priority: "MEDIUM", category: "GENERAL", expirationDate: "", responsibleId: "" }); setShowForm(false); await load(); }
+    catch (err) { setError(err instanceof ApiError ? err.message : "No se pudo crear la actividad"); }
+  }
+
+  async function complete(item: Activity) {
+    if (!token) return;
+    try { await updateActivity(token, item.id, { status: item.status === "COMPLETED" ? "PENDING" : "COMPLETED" }); await load(); }
+    catch (err) { setError(err instanceof ApiError ? err.message : "No se pudo actualizar la actividad"); }
+  }
+  async function remove(id: string) { if (!token || !window.confirm("Eliminar esta actividad?")) return; try { await deleteActivity(token, id); await load(); } catch (err) { setError(err instanceof ApiError ? err.message : "No se pudo eliminar"); } }
+
+  return <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Planificacion de la granja</p><h1 className="text-3xl font-semibold">Actividades</h1></div><Button onClick={() => setShowForm((value) => !value)}><Plus className="mr-2 h-4 w-4" />Nueva actividad</Button></div>
+    {error && <p className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+    {showForm && <form onSubmit={submit} className="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-2"><div className="md:col-span-2"><label className="text-sm font-medium">Titulo</label><Input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Ej. Vacunar lote de terneros" /></div><div className="md:col-span-2"><label className="text-sm font-medium">Descripcion</label><textarea className="mt-1 min-h-20 w-full rounded-lg border bg-transparent p-2 text-sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div><label className="text-sm font-medium">Prioridad<select className="mt-1 block h-9 w-full rounded-lg border bg-background px-2" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as ActivityPriority })}>{Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="text-sm font-medium">Categoria<select className="mt-1 block h-9 w-full rounded-lg border bg-background px-2" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ActivityCategory })}>{Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="text-sm font-medium">Fecha limite<Input type="date" value={form.expirationDate} onChange={(e) => setForm({ ...form, expirationDate: e.target.value })} /></label><label className="text-sm font-medium">Responsable<select className="mt-1 block h-9 w-full rounded-lg border bg-background px-2" value={form.responsibleId} onChange={(e) => setForm({ ...form, responsibleId: e.target.value })}><option value="">Sin asignar</option>{staff.map((person) => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}</select></label><div className="flex justify-end gap-2 md:col-span-2"><Button type="button" variant="outline" onClick={() => setShowForm(false)}>Cancelar</Button><Button type="submit">Crear actividad</Button></div></form>}
+    <div className="flex flex-wrap gap-2"><select className="h-9 rounded-lg border bg-background px-3 text-sm" value={filters.priority} onChange={(e) => setFilters({ ...filters, priority: e.target.value })}><option value="">Todas las prioridades</option>{Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><select className="h-9 rounded-lg border bg-background px-3 text-sm" value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })}><option value="">Todas las categorias</option>{Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><select className="h-9 rounded-lg border bg-background px-3 text-sm" value={filters.mine} onChange={(e) => setFilters({ ...filters, mine: e.target.value })}><option value="">Todas las actividades</option><option value="true">Asignadas a mi</option></select></div>
+    <div className="overflow-hidden rounded-xl border bg-card"><div className="flex items-center gap-2 border-b p-4"><CalendarDays className="h-5 w-5 text-primary" /><h2 className="font-semibold">Listado de actividades ({activities.length})</h2></div><div className="divide-y">{activities.length === 0 ? <p className="p-10 text-center text-sm text-muted-foreground">No hay actividades con estos filtros.</p> : activities.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 p-4"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">{item.title}</h3><span className="rounded-full bg-muted px-2 py-0.5 text-xs">{categoryLabels[item.category]}</span><span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs">{priorityLabels[item.priority]}</span></div><p className="mt-1 text-sm text-muted-foreground">{item.description || "Sin descripcion"} {item.expirationDate && `· Limite: ${new Date(item.expirationDate).toLocaleDateString()}`}</p><p className="mt-1 text-xs text-muted-foreground">Responsable: {item.User_Activity_responsibleIdToUser ? `${item.User_Activity_responsibleIdToUser.firstName} ${item.User_Activity_responsibleIdToUser.lastName}` : "Sin asignar"}</p></div><div className="flex gap-2"><Button size="icon" variant={item.status === "COMPLETED" ? "default" : "outline"} title="Completar" onClick={() => void complete(item)}><Check className="h-4 w-4" /></Button><Button size="icon" variant="ghost" title="Eliminar" onClick={() => void remove(item.id)}><Trash2 className="h-4 w-4" /></Button></div></div>)}</div></div>
+  </div>;
+}

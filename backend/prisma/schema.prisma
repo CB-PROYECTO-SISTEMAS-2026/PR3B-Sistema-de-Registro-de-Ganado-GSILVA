@@ -8,14 +8,15 @@ datasource db {
 }
 
 model Activity {
-  id                                String           @id @db.Uuid
+  id                                String           @id @default(uuid()) @db.Uuid
   title                             String
   description                       String?
   priority                          ActivityPriority @default(MEDIUM)
   expirationDate                    DateTime?
   status                            ActivityStatus   @default(PENDING)
+  category                          ActivityCategory @default(GENERAL)
   registerDate                      DateTime         @default(now())
-  updateDate                        DateTime
+  updateDate                        DateTime         @updatedAt
   userId                            String           @db.Uuid
   responsibleId                     String?          @db.Uuid
   animalId                          String?          @db.Uuid
@@ -24,14 +25,25 @@ model Activity {
   Corral                            Corral?          @relation(fields: [corralId], references: [id])
   User_Activity_responsibleIdToUser User?            @relation("Activity_responsibleIdToUser", fields: [responsibleId], references: [id])
   User_Activity_userIdToUser        User             @relation("Activity_userIdToUser", fields: [userId], references: [id])
+  ActivityCorral                    ActivityCorral[]
 
   @@index([expirationDate])
   @@index([responsibleId, status])
   @@index([userId, status])
 }
 
+model ActivityCorral {
+  activityId String   @db.Uuid
+  corralId   String   @db.Uuid
+  Activity   Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  Corral     Corral   @relation(fields: [corralId], references: [id], onDelete: Cascade)
+
+  @@id([activityId, corralId])
+  @@index([corralId])
+}
+
 model Animal {
-  id              String          @id @db.Uuid
+  id              String          @id @default(uuid()) @db.Uuid
   tag             String          @unique
   name            String?
   gender          AnimalGender
@@ -39,7 +51,7 @@ model Animal {
   observation     String?
   status          AnimalStatus    @default(ACTIVE)
   registerDate    DateTime        @default(now())
-  updateDate      DateTime
+  updateDate      DateTime        @updatedAt
   userId          String          @db.Uuid
   currentCorralId String?         @db.Uuid
   birthDate       DateTime?
@@ -51,20 +63,21 @@ model Animal {
 }
 
 model Corral {
-  id              String     @id @db.Uuid
+  id              String     @id @default(uuid()) @db.Uuid
   nombre          String
   hectareas       Float?
   capacidadMaxima Int
   createdAt       DateTime   @default(now())
-  updatedAt       DateTime
+  updatedAt       DateTime   @updatedAt
   userId          String     @db.Uuid
   Activity        Activity[]
+  ActivityCorral  ActivityCorral[]
   Animal          Animal[]
   User            User       @relation(fields: [userId], references: [id])
 }
 
 model PasswordResetToken {
-  id        String    @id @db.Uuid
+  id        String    @id @default(uuid()) @db.Uuid
   userId    String    @db.Uuid
   token     String    @unique
   expiresAt DateTime
@@ -76,7 +89,7 @@ model PasswordResetToken {
 }
 
 model User {
-  id                                    String     @id @db.Uuid
+  id                                    String     @id @default(uuid()) @db.Uuid
   firstName                             String
   secondName                            String?
   lastName                              String
@@ -85,7 +98,7 @@ model User {
   role                                  UserRole   @default(WORKER)
   status                                Status     @default(ACTIVE)
   registerDate                          DateTime   @default(now())
-  updateDate                            DateTime
+  updateDate                            DateTime   @updatedAt
   userId                                String?    @db.Uuid
   Activity_Activity_responsibleIdToUser Activity[] @relation("Activity_responsibleIdToUser")
   Activity_Activity_userIdToUser        Activity[] @relation("Activity_userIdToUser")
@@ -94,12 +107,47 @@ model User {
   User                                  User?      @relation("UserToUser", fields: [userId], references: [id])
   other_User                            User[]     @relation("UserToUser")
   appliedVaccines                       VaccineType[] @default([])
+  customRoleId                          String?      @db.Uuid
+  CustomRole                            CustomRole?   @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+  customRolesOwned                      CustomRole[]  @relation("CustomRoleOwner")
+}
+
+model CustomRole {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        String
+  description String?
+  ownerId     String           @db.Uuid
+  owner       User             @relation("CustomRoleOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([ownerId, name])
+  @@index([ownerId])
+}
+
+model RolePermission {
+  id         String     @id @default(uuid()) @db.Uuid
+  roleId     String     @db.Uuid
+  permission String
+  role       CustomRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permission])
 }
 
 enum ActivityPriority {
   LOW
   MEDIUM
   HIGH
+}
+
+enum ActivityCategory {
+  WEIGHING
+  PREGNANCY_CHECK
+  VACCINATION
+  GENERAL
+  CALVING
 }
 
 enum ActivityStatus {

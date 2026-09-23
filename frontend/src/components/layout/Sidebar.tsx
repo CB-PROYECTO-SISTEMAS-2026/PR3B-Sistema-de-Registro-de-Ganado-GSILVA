@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Settings,
   Trophy,
+  Users,
   Wallet,
   Warehouse,
 } from "lucide-react";
@@ -27,7 +28,8 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Tablero", href: "/dashboard", icon: LayoutDashboard, enabled: true },
   { label: "Animales", href: "/animals", icon: Beef, enabled: true },
   { label: "Corrales", href: "/corrales", icon: Warehouse, enabled: true },
-  { label: "Actividades", href: "/activities", icon: CalendarDays, enabled: false },
+  { label: "Actividades", href: "/activities", icon: CalendarDays, enabled: true },
+  { label: "Usuarios", href: "/users", icon: Users, enabled: true },
   { label: "Finanzas", href: "/finance", icon: Wallet, enabled: false },
   { label: "Reportes", href: "/reports", icon: BarChart3, enabled: false },
   { label: "Logros", href: "/achievements", icon: Trophy, enabled: false },

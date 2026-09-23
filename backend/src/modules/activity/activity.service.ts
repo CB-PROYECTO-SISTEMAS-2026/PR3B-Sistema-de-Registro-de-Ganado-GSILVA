@@ -1,0 +1,63 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { CreateActivityDto } from './dto/create-activity.dto';
+import { UpdateActivityDto } from './dto/update-activity.dto';
+
+@Injectable()
+export class ActivityService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async ownerId(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, userId: true, role: true } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    return user.role === 'OWNER' ? user.id : (user.userId ?? user.id);
+  }
+
+  private include = { User_Activity_userIdToUser: { select: { id: true, firstName: true, lastName: true } }, User_Activity_responsibleIdToUser: { select: { id: true, firstName: true, lastName: true } }, Animal: { select: { id: true, tag: true, name: true } }, Corral: { select: { id: true, nombre: true } }, ActivityCorral: { include: { Corral: { select: { id: true, nombre: true } } } } } as const;
+
+  async list(userId: string, filters: { priority?: string; category?: string; from?: string; to?: string; mine?: string }) {
+    const ownerId = await this.ownerId(userId);
+    return this.prisma.activity.findMany({
+      where: { User_Activity_userIdToUser: { OR: [{ id: ownerId }, { userId: ownerId }] }, ...(filters.priority ? { priority: filters.priority as never } : {}), ...(filters.category ? { category: filters.category as never } : {}), ...(filters.from || filters.to ? { expirationDate: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lte: new Date(filters.to) } : {}) } } : {}), ...(filters.mine === 'true' ? { responsibleId: userId } : {}) },
+      include: this.include,
+      orderBy: [{ status: 'asc' }, { expirationDate: 'asc' }],
+    });
+  }
+
+  async create(userId: string, dto: CreateActivityDto) {
+    const ownerId = await this.ownerId(userId);
+    const corralIds = [...new Set([...(dto.corralIds ?? []), ...(dto.corralId ? [dto.corralId] : [])])];
+    await this.validateLinks(ownerId, dto.responsibleId, dto.animalId, corralIds);
+    return this.prisma.activity.create({ data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, userId: ownerId, responsibleId: dto.responsibleId, animalId: dto.animalId, corralId: corralIds[0], ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } }, include: this.include });
+  }
+
+  async update(userId: string, id: string, dto: UpdateActivityDto) {
+    const ownerId = await this.ownerId(userId);
+    const existing = await this.prisma.activity.findFirst({ where: { id, userId: ownerId } });
+    if (!existing) throw new NotFoundException('Actividad no encontrada');
+    const corralIds = dto.corralIds || (dto.corralId ? [dto.corralId] : undefined);
+    if (corralIds) await this.validateLinks(ownerId, dto.responsibleId, dto.animalId, corralIds);
+    return this.prisma.$transaction(async (tx) => {
+      if (corralIds) await tx.activityCorral.deleteMany({ where: { activityId: id } });
+      return tx.activity.update({ where: { id }, data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, status: dto.status, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId: dto.responsibleId, animalId: dto.animalId, corralId: corralIds?.[0], ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}) }, include: this.include });
+    });
+  }
+
+  async remove(userId: string, id: string) {
+    const ownerId = await this.ownerId(userId);
+    const result = await this.prisma.activity.deleteMany({ where: { id, userId: ownerId } });
+    if (!result.count) throw new NotFoundException('Actividad no encontrada');
+    return { message: 'Actividad eliminada correctamente' };
+  }
+
+  private async validateLinks(ownerId: string, responsibleId?: string, animalId?: string, corralIds: string[] = []) {
+    const [responsible, animal, corrals] = await Promise.all([
+      responsibleId ? this.prisma.user.findFirst({ where: { id: responsibleId, OR: [{ id: ownerId }, { userId: ownerId }] } }) : null,
+      animalId ? this.prisma.animal.findFirst({ where: { id: animalId, userId: ownerId } }) : null,
+      corralIds.length ? this.prisma.corral.findMany({ where: { id: { in: corralIds }, userId: ownerId }, select: { id: true } }) : [],
+    ]);
+    if (responsibleId && !responsible) throw new NotFoundException('Responsable no pertenece a la granja');
+    if (animalId && !animal) throw new NotFoundException('Animal no pertenece a la granja');
+    if (corrals.length !== corralIds.length) throw new NotFoundException('Uno o más corrales no pertenecen a la granja');
+  }
+}

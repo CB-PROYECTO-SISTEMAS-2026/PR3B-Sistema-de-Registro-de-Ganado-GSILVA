@@ -1,0 +1,18 @@
+ALTER TABLE "User"
+  ALTER COLUMN "id" SET DEFAULT gen_random_uuid(),
+  ALTER COLUMN "updateDate" SET DEFAULT CURRENT_TIMESTAMP;
+
+ALTER TABLE "PasswordResetToken"
+  ALTER COLUMN "id" SET DEFAULT gen_random_uuid();
+
+ALTER TABLE "Animal"
+  ALTER COLUMN "id" SET DEFAULT gen_random_uuid(),
+  ALTER COLUMN "updateDate" SET DEFAULT CURRENT_TIMESTAMP;
+
+ALTER TABLE "Corral"
+  ALTER COLUMN "id" SET DEFAULT gen_random_uuid(),
+  ALTER COLUMN "updatedAt" SET DEFAULT CURRENT_TIMESTAMP;
+
+ALTER TABLE "Activity"
+  ALTER COLUMN "id" SET DEFAULT gen_random_uuid(),
+  ALTER COLUMN "updateDate" SET DEFAULT CURRENT_TIMESTAMP;
