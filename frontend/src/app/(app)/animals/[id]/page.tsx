@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAnimal } from "@/features/herd/hooks/useAnimal";
 import { BREED_LABEL, CATEGORY_LABEL, COLOR_LABEL, STATUS_LABEL } from "@/features/herd/labels";
 import type { AnimalStatus } from "@/features/herd/types";
+import { formatCalendarDate } from "@/lib/utils";
 
 const STATUS_BADGE_CLASS: Record<AnimalStatus, string> = {
   ACTIVE: "border-transparent bg-success text-success-foreground",
@@ -94,7 +95,7 @@ export default function AnimalProfilePage() {
               <Field label="Color" value={animal.color ? COLOR_LABEL[animal.color] : "—"} />
               <Field
                 label="Fecha de Nacimiento"
-                value={animal.birthDate ? new Date(animal.birthDate).toLocaleDateString() : "—"}
+                value={animal.birthDate ? formatCalendarDate(animal.birthDate) : "—"}
               />
               <Field
                 label="Fecha de Registro"

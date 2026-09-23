@@ -1,0 +1,173 @@
+"use client";
+
+import { AlertTriangle, CheckCircle2, Download, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { ApiError } from "@/lib/api/client";
+import {
+  downloadAnimalImportTemplateRequest,
+  importAnimalsRequest,
+} from "../api";
+import type { ImportReport } from "../types";
+
+interface BulkImportDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onImported: () => void;
+}
+
+export function BulkImportDialog({
+  open,
+  onOpenChange,
+  onImported,
+}: BulkImportDialogProps) {
+  const { token } = useAuth();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function resetState() {
+    setReport(null);
+    setError(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  async function handleDownloadTemplate() {
+    if (!token) return;
+    setIsDownloading(true);
+    setError(null);
+    try {
+      await downloadAnimalImportTemplateRequest(token);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo descargar la plantilla.",
+      );
+    } finally {
+      setIsDownloading(false);
+    }
+  }
+
+  async function handleUpload() {
+    if (!token) return;
+    const file = fileInputRef.current?.files?.[0];
+    if (!file) {
+      setError("Seleccione un archivo Excel (.xlsx) para subir.");
+      return;
+    }
+
+    setIsUploading(true);
+    setError(null);
+    setReport(null);
+    try {
+      const result = await importAnimalsRequest(token, file);
+      setReport(result);
+      if (result.successCount > 0) {
+        onImported();
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "No se pudo procesar el archivo.",
+      );
+    } finally {
+      setIsUploading(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) resetState();
+        onOpenChange(next);
+      }}
+    >
+      <DialogPopup>
+        <DialogTitle>Carga masiva de animales</DialogTitle>
+        <DialogDescription>
+          Descargue la plantilla, complétela en Excel y vuelva a subirla para
+          crear varios animales a la vez.
+        </DialogDescription>
+
+        <div className="mt-5 space-y-5">
+          <div className="rounded-lg border border-border p-4">
+            <p className="text-sm font-medium">1. Descargue la plantilla</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Incluye las columnas requeridas y una lista de valores válidos
+              para sexo, categoría, raza, color y estado.
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-3"
+              disabled={isDownloading}
+              onClick={handleDownloadTemplate}
+            >
+              <Download className="h-4 w-4" />
+              {isDownloading ? "Descargando..." : "Descargar plantilla"}
+            </Button>
+          </div>
+
+          <div className="rounded-lg border border-border p-4">
+            <p className="text-sm font-medium">2. Suba el archivo completado</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Solo se aceptan archivos .xlsx con el formato de la plantilla.
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx"
+                className="text-sm text-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-2.5 file:py-1 file:text-sm file:font-medium hover:file:bg-muted"
+              />
+              <Button type="button" disabled={isUploading} onClick={handleUpload}>
+                <Upload className="h-4 w-4" />
+                {isUploading ? "Subiendo..." : "Subir archivo"}
+              </Button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {report && (
+            <div className="rounded-lg border border-border p-4">
+              <div className="flex items-center gap-2 text-sm font-medium">
+                <CheckCircle2 className="h-4 w-4 text-success" />
+                {report.successCount} de {report.totalRows} animales creados
+              </div>
+              {report.errorCount > 0 && (
+                <div className="mt-3">
+                  <p className="text-sm font-medium text-destructive">
+                    {report.errorCount} fila(s) con errores:
+                  </p>
+                  <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-sm text-muted-foreground">
+                    {report.errors.map((rowError) => (
+                      <li key={rowError.row}>
+                        Fila {rowError.row}: {rowError.reason}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </DialogPopup>
+    </Dialog>
+  );
+}
