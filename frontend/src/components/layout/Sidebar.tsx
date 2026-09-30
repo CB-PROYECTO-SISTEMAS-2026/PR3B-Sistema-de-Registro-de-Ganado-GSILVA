@@ -16,6 +16,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/features/auth/hooks/useAuth";
 
 interface NavItem {
   label: string;
@@ -31,14 +32,18 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Actividades", href: "/activities", icon: CalendarDays, enabled: true },
   { label: "Usuarios", href: "/users", icon: Users, enabled: true },
   { label: "Finanzas", href: "/finance", icon: Wallet, enabled: false },
-  { label: "Reportes", href: "/reports", icon: BarChart3, enabled: false },
-  { label: "Logros", href: "/achievements", icon: Trophy, enabled: false },
-  { label: "Suscripción", href: "/subscription", icon: CreditCard, enabled: false },
+  { label: "Reportes", href: "/reports", icon: BarChart3, enabled: true },
+  { label: "Logros", href: "/achievements", icon: Trophy, enabled: true },
+  { label: "Suscripción", href: "/subscription", icon: CreditCard, enabled: true },
   { label: "Configuración", href: "/settings", icon: Settings, enabled: true },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const navItems = user?.role === "OWNER"
+    ? NAV_ITEMS
+    : NAV_ITEMS.filter((item) => item.href === "/dashboard" || item.href === "/activities");
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r bg-card">
@@ -48,7 +53,7 @@ export function Sidebar() {
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.href;
 

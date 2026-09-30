@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CalendarDays, Check, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Check, CheckCircle2, Clock3, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -13,7 +13,7 @@ const categoryLabels: Record<ActivityCategory, string> = { WEIGHING: "Pesaje", P
 const priorityLabels: Record<ActivityPriority, string> = { LOW: "Baja", MEDIUM: "Media", HIGH: "Alta" };
 
 export default function ActivitiesPage() {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [activities, setActivities] = useState<Activity[]>([]);
   const [staff, setStaff] = useState<StaffUser[]>([]);
   const [filters, setFilters] = useState({ priority: "", category: "", mine: "" });
@@ -24,12 +24,15 @@ export default function ActivitiesPage() {
   async function load() {
     if (!token) return;
     try {
-      const [items, users] = await Promise.all([listActivities(token, Object.fromEntries(Object.entries(filters).filter(([, value]) => value))), listStaff(token)]);
+      const items = await listActivities(token, Object.fromEntries(Object.entries(filters).filter(([, value]) => value)));
       setActivities(items);
-      setStaff(users.filter((item) => item.status === "ACTIVE"));
+      if (user?.role === "OWNER") {
+        const users = await listStaff(token);
+        setStaff(users.filter((item) => item.status === "ACTIVE"));
+      }
     } catch (err) { setError(err instanceof ApiError ? err.message : "No se pudieron cargar las actividades"); }
   }
-  useEffect(() => { void load(); }, [token, filters.priority, filters.category, filters.mine]);
+  useEffect(() => { void load(); }, [token, user?.role, filters.priority, filters.category, filters.mine]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -45,11 +48,29 @@ export default function ActivitiesPage() {
   }
   async function remove(id: string) { if (!token || !window.confirm("Eliminar esta actividad?")) return; try { await deleteActivity(token, id); await load(); } catch (err) { setError(err instanceof ApiError ? err.message : "No se pudo eliminar"); } }
 
+  if (user?.role === "WORKER" || user?.role === "VETERINARIAN") {
+    return <ReadOnlyActivities activities={activities} error={error} />;
+  }
+
   return <div className="mx-auto max-w-6xl space-y-6 p-6">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-muted-foreground">Planificacion de la granja</p><h1 className="text-3xl font-semibold">Actividades</h1></div><Button onClick={() => setShowForm((value) => !value)}><Plus className="mr-2 h-4 w-4" />Nueva actividad</Button></div>
     {error && <p className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
     {showForm && <form onSubmit={submit} className="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-2"><div className="md:col-span-2"><label className="text-sm font-medium">Titulo</label><Input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Ej. Vacunar lote de terneros" /></div><div className="md:col-span-2"><label className="text-sm font-medium">Descripcion</label><textarea className="mt-1 min-h-20 w-full rounded-lg border bg-transparent p-2 text-sm" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></div><label className="text-sm font-medium">Prioridad<select className="mt-1 block h-9 w-full rounded-lg border bg-background px-2" value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value as ActivityPriority })}>{Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="text-sm font-medium">Categoria<select className="mt-1 block h-9 w-full rounded-lg border bg-background px-2" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ActivityCategory })}>{Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="text-sm font-medium">Fecha limite<Input type="date" value={form.expirationDate} onChange={(e) => setForm({ ...form, expirationDate: e.target.value })} /></label><label className="text-sm font-medium">Responsable<select className="mt-1 block h-9 w-full rounded-lg border bg-background px-2" value={form.responsibleId} onChange={(e) => setForm({ ...form, responsibleId: e.target.value })}><option value="">Sin asignar</option>{staff.map((person) => <option key={person.id} value={person.id}>{person.firstName} {person.lastName}</option>)}</select></label><div className="flex justify-end gap-2 md:col-span-2"><Button type="button" variant="outline" onClick={() => setShowForm(false)}>Cancelar</Button><Button type="submit">Crear actividad</Button></div></form>}
     <div className="flex flex-wrap gap-2"><select className="h-9 rounded-lg border bg-background px-3 text-sm" value={filters.priority} onChange={(e) => setFilters({ ...filters, priority: e.target.value })}><option value="">Todas las prioridades</option>{Object.entries(priorityLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><select className="h-9 rounded-lg border bg-background px-3 text-sm" value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })}><option value="">Todas las categorias</option>{Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><select className="h-9 rounded-lg border bg-background px-3 text-sm" value={filters.mine} onChange={(e) => setFilters({ ...filters, mine: e.target.value })}><option value="">Todas las actividades</option><option value="true">Asignadas a mi</option></select></div>
     <div className="overflow-hidden rounded-xl border bg-card"><div className="flex items-center gap-2 border-b p-4"><CalendarDays className="h-5 w-5 text-primary" /><h2 className="font-semibold">Listado de actividades ({activities.length})</h2></div><div className="divide-y">{activities.length === 0 ? <p className="p-10 text-center text-sm text-muted-foreground">No hay actividades con estos filtros.</p> : activities.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-4 p-4"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">{item.title}</h3><span className="rounded-full bg-muted px-2 py-0.5 text-xs">{categoryLabels[item.category]}</span><span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs">{priorityLabels[item.priority]}</span></div><p className="mt-1 text-sm text-muted-foreground">{item.description || "Sin descripcion"} {item.expirationDate && `· Limite: ${new Date(item.expirationDate).toLocaleDateString()}`}</p><p className="mt-1 text-xs text-muted-foreground">Responsable: {item.User_Activity_responsibleIdToUser ? `${item.User_Activity_responsibleIdToUser.firstName} ${item.User_Activity_responsibleIdToUser.lastName}` : "Sin asignar"}</p></div><div className="flex gap-2"><Button size="icon" variant={item.status === "COMPLETED" ? "default" : "outline"} title="Completar" onClick={() => void complete(item)}><Check className="h-4 w-4" /></Button><Button size="icon" variant="ghost" title="Eliminar" onClick={() => void remove(item.id)}><Trash2 className="h-4 w-4" /></Button></div></div>)}</div></div>
+  </div>;
+}
+
+function ReadOnlyActivities({ activities, error }: { activities: Activity[]; error: string | null }) {
+  return <div className="mx-auto max-w-5xl space-y-6 p-6 md:p-8">
+    <header className="space-y-1"><p className="text-sm font-medium text-primary">Planificación de la granja</p><h1 className="text-3xl font-semibold">Actividades</h1><p className="text-sm text-muted-foreground">Consulta las actividades registradas para el equipo.</p></header>
+    {error && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+    <section className="overflow-hidden rounded-lg border bg-card">
+      <div className="flex items-center gap-3 border-b p-5"><CalendarDays className="h-5 w-5 text-primary" /><h2 className="font-semibold">Actividades disponibles <span className="ml-1 text-sm font-normal text-muted-foreground">{activities.length}</span></h2></div>
+      {activities.length === 0 ? <div className="flex min-h-48 flex-col items-center justify-center px-5 text-center"><CalendarDays className="mb-3 h-8 w-8 text-muted-foreground/60" /><p className="text-sm font-medium">No hay actividades registradas</p><p className="mt-1 text-sm text-muted-foreground">Las actividades nuevas aparecerán aquí.</p></div> : <div className="divide-y">{activities.map((item) => <article key={item.id} className="flex flex-wrap items-start justify-between gap-4 p-5">
+        <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">{item.title}</h3><span className="rounded-sm bg-muted px-2 py-1 text-xs">{categoryLabels[item.category]}</span><span className="rounded-sm bg-primary/10 px-2 py-1 text-xs">{priorityLabels[item.priority]}</span></div><p className="mt-2 text-sm text-muted-foreground">{item.description || "Sin descripción"}</p><p className="mt-2 text-xs text-muted-foreground">Responsable: {item.User_Activity_responsibleIdToUser ? `${item.User_Activity_responsibleIdToUser.firstName} ${item.User_Activity_responsibleIdToUser.lastName}` : "Sin asignar"}</p></div>
+        <div className="flex items-center gap-1.5 text-sm text-muted-foreground">{item.status === "COMPLETED" ? <CheckCircle2 className="h-4 w-4 text-primary" /> : <Clock3 className="h-4 w-4" />}{item.status === "COMPLETED" ? "Completada" : item.status === "CANCELLED" ? "Cancelada" : "Pendiente"}{item.expirationDate && <span className="ml-2">· {new Date(item.expirationDate).toLocaleDateString()}</span>}</div>
+      </article>)}</div>}
+    </section>
   </div>;
 }
