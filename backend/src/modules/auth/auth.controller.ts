@@ -21,6 +21,7 @@ import { CancelResetDto } from './dto/cancel-reset.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
+import { ResetVaccinesDto } from './dto/reset-vaccines.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SignupDto } from './dto/signup.dto';
 import type { AuthenticatedUser } from './strategies/jwt.strategy';
@@ -30,7 +31,7 @@ const REFRESH_COOKIE_PATH = '/auth';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(private readonly authService: AuthService) { }
 
   @Post('signup')
   async signup(
@@ -111,6 +112,24 @@ export class AuthController {
   ) {
     await this.authService.changePassword(user.id, dto);
     return { message: 'Contraseña actualizada correctamente.' };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('me/vaccines')
+  @HttpCode(HttpStatus.OK)
+  async updateVaccines(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ResetVaccinesDto,
+  ) {
+    const updatedUser = await this.authService.updateAppliedVaccines(
+      user.id,
+      dto.vaccines,
+    );
+
+    return {
+      message: 'Vacunas actualizadas correctamente.',
+      user: updatedUser,
+    };
   }
 
   @UseGuards(JwtAuthGuard)

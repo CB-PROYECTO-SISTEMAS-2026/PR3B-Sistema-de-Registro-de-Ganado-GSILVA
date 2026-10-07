@@ -28,8 +28,24 @@ import { createCorralRequest } from "@/features/corrals/api";
 import { useCorrals } from "@/features/corrals/hooks/useCorrals";
 import type { Corral } from "@/features/corrals/types";
 
-type OnboardingStep = 1 | 2 | 3;
+const VACCINE_BACKEND_KEYS: Record<string, string> = {
+    brucelosis: "BRUCELOSIS",
+    "fiebre-aftosa": "FIEBRE_AFTOSA",
+    carbunco: "CARBUNCO",
+    "ibr-dvb": "IBR_DVB",
+    leptospirosis: "LEPTOSPIROSIS",
+    clostridiosis: "CLOSTRIDIOSIS",
+};
+
+type OnboardingStep = 1 | 2 | 3 | 4 | 5;
 type RegistrationMethod = "auto" | "excel";
+
+type VaccineOption = {
+    id: string;
+    name: string;
+    description: string;
+    defaultEnabled: boolean;
+};
 
 const STEP_LABELS = [
     "Bienvenida",
@@ -38,6 +54,45 @@ const STEP_LABELS = [
     "Vacunas",
     "Finalización",
 ] as const;
+
+const VACCINE_OPTIONS: VaccineOption[] = [
+    {
+        id: "brucelosis",
+        name: "Brucelosis",
+        description: "Prevención de abortos infecciosos",
+        defaultEnabled: true,
+    },
+    {
+        id: "fiebre-aftosa",
+        name: "Fiebre Aftosa",
+        description: "Altamente contagiosa, control oficial",
+        defaultEnabled: true,
+    },
+    {
+        id: "carbunco",
+        name: "Carbunco (Ántrax)",
+        description: "Enfermedad bacteriana aguda",
+        defaultEnabled: false,
+    },
+    {
+        id: "ibr-dvb",
+        name: "IBR / DVB",
+        description: "Rinotraqueitis y diarrea viral bovina",
+        defaultEnabled: true,
+    },
+    {
+        id: "leptospirosis",
+        name: "Leptospirosis",
+        description: "Control de infección reproductiva",
+        defaultEnabled: false,
+    },
+    {
+        id: "clostridiosis",
+        name: "Clostridiosis",
+        description: "Prevención de mancha y gangrena",
+        defaultEnabled: true,
+    },
+];
 
 const WELCOME_ITEMS = [
     {
@@ -69,7 +124,7 @@ interface OnboardingWizardProps {
 
 export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
     const router = useRouter();
-    const { user, token, isLoading } = useAuth();
+    const { user, token, isLoading, updateUserVaccines } = useAuth();
     const { list, isLoading: isCorralsLoading, error, refresh } = useCorrals();
     const [currentStep, setCurrentStep] = useState<OnboardingStep>(initialStep);
     const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -82,7 +137,25 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
     const [rangeFrom, setRangeFrom] = useState("1");
     const [rangeTo, setRangeTo] = useState("150");
     const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+    const [selectedVaccines, setSelectedVaccines] = useState<Record<string, boolean>>(() =>
+        Object.fromEntries(
+            VACCINE_OPTIONS.map((vaccine) => [vaccine.id, vaccine.defaultEnabled]),
+        ),
+    );
     const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+    useEffect(() => {
+        const currentValues = user?.appliedVaccines ?? [];
+        setSelectedVaccines(
+            VACCINE_OPTIONS.reduce<Record<string, boolean>>((accumulator, vaccine) => {
+                const backendKey = VACCINE_BACKEND_KEYS[vaccine.id];
+                accumulator[vaccine.id] = currentValues.includes(backendKey)
+                    ? true
+                    : currentValues.length === 0 && vaccine.defaultEnabled;
+                return accumulator;
+            }, {}),
+        );
+    }, [user?.appliedVaccines]);
 
     useEffect(() => {
         if (!isLoading && !user) {
@@ -150,6 +223,33 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
         Number.isFinite(Number(rangeFrom)) && Number.isFinite(Number(rangeTo))
             ? Math.max(0, Number(rangeTo) - Number(rangeFrom) + 1)
             : 0;
+    const selectedVaccinesCount = Object.values(selectedVaccines).filter(Boolean).length;
+
+    function toggleVaccine(vaccineId: string) {
+        setSelectedVaccines((existing) => ({
+            ...existing,
+            [vaccineId]: !existing[vaccineId],
+        }));
+    }
+
+    async function handleContinueToSummary() {
+        if (!token) {
+            setCurrentStep(5);
+            return;
+        }
+
+        try {
+            const selectedValues = VACCINE_OPTIONS.filter(
+                (vaccine) => selectedVaccines[vaccine.id],
+            ).map((vaccine) => VACCINE_BACKEND_KEYS[vaccine.id]);
+
+            await updateUserVaccines(selectedValues);
+            setCurrentStep(5);
+        } catch (error) {
+            console.error("No se pudieron guardar las vacunas", error);
+            setCurrentStep(5);
+        }
+    }
 
     if (isLoading || !user) {
         return (
@@ -162,6 +262,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
     const isStepOne = currentStep === 1;
     const isStepTwo = currentStep === 2;
     const isStepThree = currentStep === 3;
+    const isStepFour = currentStep === 4;
+    const isStepFive = currentStep === 5;
 
     return (
         <div className="min-h-screen bg-[radial-gradient(circle_at_top,rgba(34,197,94,0.14),transparent_35%),linear-gradient(to_bottom,#f8fbf8,#ffffff)] px-4 py-6 sm:px-6 lg:px-8">
@@ -176,14 +278,22 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                 ? "Bienvenido al Sistema de Registro de Ganado"
                                 : isStepTwo
                                     ? "Registra tus animales"
-                                    : "Configura tus corrales"}
+                                    : isStepThree
+                                        ? "Configura tus corrales"
+                                        : isStepFour
+                                            ? "Selecciona tus vacunas"
+                                            : "Finaliza la configuración"}
                         </h1>
                         <p className="mt-1 text-sm text-muted-foreground">
                             {isStepOne
                                 ? "Configura tu sistema en pocos pasos para comenzar a gestionar tu ganado de manera eficiente y transparente."
                                 : isStepTwo
                                     ? "Elige el método que mejor se adapte al estado actual de tus registros de ganado."
-                                    : "Deja listo el espacio para organizar tu ganado antes de entrar al sistema."}
+                                    : isStepThree
+                                        ? "Deja listo el espacio para organizar tu ganado antes de entrar al sistema."
+                                        : isStepFour
+                                            ? "Activa las vacunas requeridas para automatizar los calendarios sanitarios del rebaño."
+                                            : "Tu sistema ya está casi listo para operar con máxima eficiencia."}
                         </p>
                     </div>
 
@@ -198,8 +308,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                 <div key={stepLabel} className="flex flex-1 items-center gap-2">
                                     <div
                                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-semibold transition-colors ${isCompleted || isActive
-                                                ? "border-primary bg-primary text-primary-foreground"
-                                                : "border-border bg-background text-muted-foreground"
+                                            ? "border-primary bg-primary text-primary-foreground"
+                                            : "border-border bg-background text-muted-foreground"
                                             }`}
                                     >
                                         {isCompleted ? <Check className="h-4 w-4" /> : stepNumber}
@@ -291,8 +401,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                             <div
                                 onClick={() => setRegistrationMethod("auto")}
                                 className={`text-left rounded-2xl border p-4 transition ${registrationMethod === "auto"
-                                        ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
-                                        : "border-border bg-white hover:border-emerald-200"
+                                    ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
+                                    : "border-border bg-white hover:border-emerald-200"
                                     }`}
                             >
                                 <div className="flex items-start justify-between gap-3">
@@ -311,8 +421,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                     </div>
                                     <div
                                         className={`mt-1 flex h-5 w-5 items-center justify-center rounded-full border ${registrationMethod === "auto"
-                                                ? "border-emerald-500 bg-emerald-500 text-white"
-                                                : "border-border bg-white text-transparent"
+                                            ? "border-emerald-500 bg-emerald-500 text-white"
+                                            : "border-border bg-white text-transparent"
                                             }`}
                                     >
                                         <Check className="h-3.5 w-3.5" />
@@ -360,8 +470,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                             <div
                                 onClick={() => setRegistrationMethod("excel")}
                                 className={`text-left rounded-2xl border p-4 transition ${registrationMethod === "excel"
-                                        ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
-                                        : "border-border bg-white hover:border-emerald-200"
+                                    ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
+                                    : "border-border bg-white hover:border-emerald-200"
                                     }`}
                             >
                                 <div className="flex items-start justify-between gap-3">
@@ -378,8 +488,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                     </div>
                                     <div
                                         className={`mt-1 flex h-5 w-5 items-center justify-center rounded-full border ${registrationMethod === "excel"
-                                                ? "border-emerald-500 bg-emerald-500 text-white"
-                                                : "border-border bg-white text-transparent"
+                                            ? "border-emerald-500 bg-emerald-500 text-white"
+                                            : "border-border bg-white text-transparent"
                                             }`}
                                     >
                                         <Check className="h-3.5 w-3.5" />
@@ -537,9 +647,9 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                         <Button
                                             type="button"
                                             className="h-12 w-full rounded-lg bg-emerald-500 text-base font-semibold hover:bg-emerald-600"
-                                            onClick={() => router.push("/dashboard")}
+                                            onClick={() => setCurrentStep(4)}
                                         >
-                                            Ir al panel principal
+                                            Continuar
                                             <ArrowRight className="h-4 w-4" />
                                         </Button>
                                         <Link
@@ -551,6 +661,141 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                     </div>
                                 </CardContent>
                             </Card>
+                        </div>
+                    </div>
+                )}
+
+                {isStepFour && (
+                    <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 rounded-3xl border border-border/70 bg-background/95 px-6 py-10 shadow-sm sm:px-10">
+                        <div className="text-center">
+                            <h2 className="text-3xl font-semibold tracking-tight">
+                                Selecciona las vacunas que aplicas
+                            </h2>
+                            <p className="mx-auto mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
+                                Activa las vacunas requeridas para automatizar los calendarios de vacunación del rebaño.
+                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            {VACCINE_OPTIONS.map((vaccine) => {
+                                const enabled = Boolean(selectedVaccines[vaccine.id]);
+
+                                return (
+                                    <div
+                                        key={vaccine.id}
+                                        className={`flex items-center justify-between gap-4 rounded-2xl border p-4 transition ${enabled
+                                                ? "border-emerald-200 bg-emerald-50/60"
+                                                : "border-border bg-white"
+                                            }`}
+                                    >
+                                        <div className="min-w-0 pr-4">
+                                            <p className="font-semibold text-foreground">{vaccine.name}</p>
+                                            <p className="mt-1 text-sm text-muted-foreground">
+                                                {vaccine.description}
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            role="switch"
+                                            aria-checked={enabled}
+                                            aria-label={`Activar ${vaccine.name}`}
+                                            onClick={() => toggleVaccine(vaccine.id)}
+                                            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${enabled ? "bg-emerald-500" : "bg-muted-foreground/30"
+                                                }`}
+                                        >
+                                            <span
+                                                className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${enabled ? "translate-x-6" : "translate-x-1"
+                                                    }`}
+                                            />
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <div className="flex flex-col gap-3">
+                            <Button type="button" variant="outline" onClick={() => setCurrentStep(3)}>
+                                <ArrowLeft className="h-4 w-4" />
+                                Volver atrás
+                            </Button>
+                            <Button
+                                type="button"
+                                className="h-12 w-full rounded-lg bg-emerald-500 text-base font-semibold hover:bg-emerald-600"
+                                onClick={handleContinueToSummary}
+                            >
+                                Continuar
+                            </Button>
+                            <Link
+                                href="/dashboard"
+                                className="text-center text-sm font-medium text-muted-foreground underline-offset-4 transition hover:text-foreground hover:underline"
+                            >
+                                Configurar más tarde
+                            </Link>
+                        </div>
+                    </div>
+                )}
+
+                {isStepFive && (
+                    <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-6 rounded-3xl border border-border/70 bg-background/95 px-6 py-10 shadow-sm sm:px-10">
+                        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 shadow-sm">
+                            <Check className="h-10 w-10" />
+                        </div>
+
+                        <div className="text-center">
+                            <h2 className="text-3xl font-semibold tracking-tight">¡Todo listo!</h2>
+                            <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
+                                Tu sistema de registro de ganado está configurado con éxito y listo para operar a máxima eficiencia.
+                            </p>
+                        </div>
+
+                        <div className="w-full">
+                            <p className="mb-4 text-center text-sm font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                                RESUMEN DE CONFIGURACIÓN
+                            </p>
+
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                                <div className="rounded-2xl border border-border bg-white p-5 shadow-sm">
+                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                        Animales registrados
+                                    </p>
+                                    <p className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
+                                        {generatedCount}
+                                    </p>
+                                </div>
+
+                                <div className="rounded-2xl border border-border bg-white p-5 shadow-sm">
+                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                        Corrales creados
+                                    </p>
+                                    <p className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
+                                        {totalCorrals}
+                                    </p>
+                                </div>
+
+                                <div className="rounded-2xl border border-border bg-white p-5 shadow-sm">
+                                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                                        Vacunas seleccionadas
+                                    </p>
+                                    <p className="mt-3 text-3xl font-semibold tracking-tight text-foreground">
+                                        {selectedVaccinesCount}
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex w-full max-w-md flex-col gap-3">
+                            <Button type="button" variant="outline" onClick={() => setCurrentStep(4)}>
+                                <ArrowLeft className="h-4 w-4" />
+                                Volver atrás
+                            </Button>
+                            <Button
+                                type="button"
+                                className="h-12 w-full rounded-lg bg-emerald-500 text-base font-semibold hover:bg-emerald-600"
+                                onClick={() => router.push("/dashboard")}
+                            >
+                                Ir al panel principal
+                            </Button>
                         </div>
                     </div>
                 )}

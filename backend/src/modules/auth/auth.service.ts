@@ -16,16 +16,25 @@ import { LoginDto } from './dto/login.dto';
 import { SignupDto } from './dto/signup.dto';
 import type { JwtPayload } from './strategies/jwt.strategy';
 
+export type VaccineType =
+  | 'BRUCELOSIS'
+  | 'FIEBRE_AFTOSA'
+  | 'CARBUNCO'
+  | 'IBR_DVB'
+  | 'LEPTOSPIROSIS'
+  | 'CLOSTRIDIOSIS';
+
 const RESET_TOKEN_TTL_MINUTES = 30;
 const BCRYPT_ROUNDS = 10;
 
-interface UserForAuthResponse {
+export interface UserForAuthResponse {
   id: string;
   email: string;
   firstName: string;
   secondName: string | null;
   lastName: string;
   role: string;
+  appliedVaccines: VaccineType[];
 }
 
 export interface AuthTokens {
@@ -39,7 +48,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly mailService: MailService,
-  ) {}
+  ) { }
 
   async signup(dto: SignupDto) {
     const existing = await this.prisma.user.findUnique({
@@ -192,6 +201,33 @@ export class AuthService {
     });
   }
 
+  async updateAppliedVaccines(
+    userId: string,
+    vaccines: VaccineType[],
+  ): Promise<UserForAuthResponse> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new UnauthorizedException('Sesión inválida');
+    }
+
+    const updatedUser = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        appliedVaccines: vaccines,
+      },
+    });
+
+    return {
+      id: updatedUser.id,
+      email: updatedUser.email,
+      firstName: updatedUser.firstName,
+      secondName: updatedUser.secondName,
+      lastName: updatedUser.lastName,
+      role: updatedUser.role,
+      appliedVaccines: updatedUser.appliedVaccines as VaccineType[],
+    };
+  }
+
   private async findValidResetToken(rawToken: string) {
     const record = await this.prisma.passwordResetToken.findUnique({
       where: { token: this.hashToken(rawToken) },
@@ -236,6 +272,7 @@ export class AuthService {
         secondName: user.secondName,
         lastName: user.lastName,
         role: user.role,
+        appliedVaccines: user.appliedVaccines ?? [],
       },
     };
   }

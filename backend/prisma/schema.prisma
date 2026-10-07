@@ -1,6 +1,3 @@
-// Prisma schema — Sistema de Registro de Ganado
-// Docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -10,40 +7,114 @@ datasource db {
   provider = "postgresql"
 }
 
-// ─────────────────────────────────────────────────────────
-// Enums
-// ─────────────────────────────────────────────────────────
+model Activity {
+  id                                String           @id @default(uuid()) @db.Uuid
+  title                             String
+  description                       String?
+  priority                          ActivityPriority @default(MEDIUM)
+  expirationDate                    DateTime?
+  status                            ActivityStatus   @default(PENDING)
+  registerDate                      DateTime         @default(now())
+  updateDate                        DateTime         @updatedAt
+  userId                            String           @db.Uuid
+  responsibleId                     String?          @db.Uuid
+  animalId                          String?          @db.Uuid
+  corralId                          String?          @db.Uuid
+  Animal                            Animal?          @relation(fields: [animalId], references: [id])
+  Corral                            Corral?          @relation(fields: [corralId], references: [id])
+  User_Activity_responsibleIdToUser User?            @relation("Activity_responsibleIdToUser", fields: [responsibleId], references: [id])
+  User_Activity_userIdToUser        User             @relation("Activity_userIdToUser", fields: [userId], references: [id])
 
-enum UserRole {
-  OWNER
-  WORKER
-  VETERINARIAN
-  PARTNER
+  @@index([expirationDate])
+  @@index([responsibleId, status])
+  @@index([userId, status])
 }
 
-enum Status {
-  ACTIVE
-  INACTIVE
+model Animal {
+  id              String          @id @default(uuid()) @db.Uuid
+  tag             String          @unique
+  name            String?
+  gender          AnimalGender
+  color           AnimalColor?
+  observation     String?
+  status          AnimalStatus    @default(ACTIVE)
+  registerDate    DateTime        @default(now())
+  updateDate      DateTime        @updatedAt
+  userId          String          @db.Uuid
+  currentCorralId String?         @db.Uuid
+  birthDate       DateTime?
+  category        AnimalCategory?
+  breed           AnimalBreed?
+  Activity        Activity[]
+  Corral          Corral?         @relation(fields: [currentCorralId], references: [id])
+  User            User            @relation(fields: [userId], references: [id])
 }
 
-enum AnimalGender {
-  MALE
-  FEMALE
+model Corral {
+  id              String     @id @default(uuid()) @db.Uuid
+  nombre          String
+  hectareas       Float?
+  capacidadMaxima Int
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  userId          String     @db.Uuid
+  Activity        Activity[]
+  Animal          Animal[]
+  User            User       @relation(fields: [userId], references: [id])
 }
 
-enum AnimalStatus {
-  ACTIVE
-  SOLD
-  DEAD
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  token     String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
-enum AnimalCategory {
-  TORO
-  VACA
-  NOVILLO
-  VAQUILLONA
-  TERNERO
-  TERNERA
+model User {
+  id                                    String        @id @default(uuid()) @db.Uuid
+  firstName                             String
+  secondName                            String?
+  lastName                              String
+  email                                 String        @unique
+  password                              String
+  role                                  UserRole      @default(WORKER)
+  status                                Status        @default(ACTIVE)
+  registerDate                          DateTime      @default(now())
+  updateDate                            DateTime      @updatedAt
+  userId                                String?       @db.Uuid
+  Activity_Activity_responsibleIdToUser Activity[]    @relation("Activity_responsibleIdToUser")
+  Activity_Activity_userIdToUser        Activity[]    @relation("Activity_userIdToUser")
+  Animal                                Animal[]
+  Corral                                Corral[]
+  User                                  User?         @relation("UserToUser", fields: [userId], references: [id])
+  other_User                            User[]        @relation("UserToUser")
+  appliedVaccines                       VaccineType[] @default([])
+}
+
+enum ActivityPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ActivityStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum VaccineType {
+  BRUCELOSIS
+  FIEBRE_AFTOSA
+  CARBUNCO
+  IBR_DVB
+  LEPTOSPIROSIS
+  CLOSTRIDIOSIS
 }
 
 enum AnimalBreed {
@@ -64,6 +135,15 @@ enum AnimalBreed {
   SIMBRAH
 }
 
+enum AnimalCategory {
+  TORO
+  VACA
+  NOVILLO
+  VAQUILLONA
+  TERNERO
+  TERNERA
+}
+
 enum AnimalColor {
   NEGRO
   COLORADO
@@ -75,94 +155,25 @@ enum AnimalColor {
   GATEADO
 }
 
-// ─────────────────────────────────────────────────────────
-// User
-// ─────────────────────────────────────────────────────────
-
-model User {
-  id           String       @id @default(uuid()) @db.Uuid
-  firstName    String
-  secondName   String?
-  lastName     String
-  email        String       @unique
-  password     String
-  role         UserRole     @default(WORKER)
-  status       Status       @default(ACTIVE)
-  registerDate DateTime     @default(now())
-  updateDate   DateTime     @updatedAt
-
-  // Self-reference: quién creó este usuario (ej. un admin crea cuentas de trabajadores)
-  userId       String?      @db.Uuid
-  createdModifiedBy      User?    @relation("CreatedModifiedBy", fields: [userId], references: [id])
-  createdUsers User[]       @relation("CreatedModifiedBy")
-
-  // Relaciones con otros modelos
-  animals Animal[]
-  corrals Corral[]
+enum AnimalGender {
+  MALE
+  FEMALE
 }
 
-// ─────────────────────────────────────────────────────────
-// Corral
-// ─────────────────────────────────────────────────────────
-
-model Corral {
-  id              String    @id @default(uuid()) @db.Uuid
-  nombre          String
-  hectareas       Float?
-  capacidadMaxima Int
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  userId          String    @db.Uuid
-  user            User      @relation(fields: [userId], references: [id])
-
-  // Animales actualmente asignados a este corral
-  animals Animal[]
+enum AnimalStatus {
+  ACTIVE
+  SOLD
+  DEAD
 }
 
-// ─────────────────────────────────────────────────────────
-// Animal
-// ─────────────────────────────────────────────────────────
-
-model Animal {
-  id           String         @id @default(uuid()) @db.Uuid
-  tag          String         @unique
-  name         String?
-  gender       AnimalGender
-  color        AnimalColor?
-  category     AnimalCategory?
-  breed        AnimalBreed?
-  birthDate    DateTime?
-  observation  String?
-  status       AnimalStatus   @default(ACTIVE)
-  registerDate DateTime       @default(now())
-  updateDate   DateTime       @updatedAt
-
-  userId       String       @db.Uuid
-  user         User         @relation(fields: [userId], references: [id])
-
-  // Corral actual del animal
-  currentCorralId String?   @db.Uuid
-  currentCorral   Corral?   @relation(fields: [currentCorralId], references: [id])
-
-  // calvingId se agregará cuando se cree el modelo Calving
+enum Status {
+  ACTIVE
+  INACTIVE
 }
 
-// ─────────────────────────────────────────────────────────
-// PasswordResetToken
-// ─────────────────────────────────────────────────────────
-
-// userId es un campo simple, sin @relation a propósito: así no hace
-// falta agregar el campo de relación inversa al modelo User.
-// La validación de que el userId exista se hace en AuthService.
-model PasswordResetToken {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid
-  token     String    @unique // hash (sha256) del token enviado por email; nunca el valor plano
-  expiresAt DateTime
-  usedAt    DateTime?
-  revokedAt DateTime?
-  createdAt DateTime  @default(now())
-
-  @@index([userId])
+enum UserRole {
+  OWNER
+  WORKER
+  VETERINARIAN
+  PARTNER
 }

@@ -17,6 +17,7 @@ export interface AuthenticatedUser {
   secondName: string | null;
   lastName: string;
   role: string;
+  appliedVaccines: string[];
 }
 
 @Injectable()
@@ -49,6 +50,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       secondName: user.secondName,
       lastName: user.lastName,
       role: user.role,
+      appliedVaccines: user.appliedVaccines ?? [],
     };
   }
 }

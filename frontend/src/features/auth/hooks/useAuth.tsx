@@ -11,10 +11,12 @@ import {
   type ReactNode,
 } from "react";
 import {
+  getCurrentUser,
   loginRequest,
   logoutRequest,
   refreshRequest,
   signupRequest,
+  updateUserVaccinesRequest,
 } from "../api";
 import type { AuthUser, LoginPayload, SignupPayload } from "../types";
 import { ApiError } from "@/lib/api/client";
@@ -28,6 +30,8 @@ interface AuthContextValue {
   login: (payload: LoginPayload) => Promise<void>;
   signup: (payload: SignupPayload) => Promise<void>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
+  updateUserVaccines: (vaccines: string[]) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -109,9 +113,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [stopSilentRefresh]);
 
+  const refreshUser = useCallback(async () => {
+    if (!token) {
+      return;
+    }
+
+    const currentUser = await getCurrentUser(token);
+    setUser(currentUser);
+  }, [token]);
+
+  const updateUserVaccines = useCallback(
+    async (vaccines: string[]) => {
+      if (!token) {
+        return;
+      }
+
+      const { user: updatedUser } = await updateUserVaccinesRequest(token, vaccines);
+      setUser(updatedUser);
+    },
+    [token],
+  );
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, token, isLoading, login, signup, logout }),
-    [user, token, isLoading, login, signup, logout],
+    () => ({ user, token, isLoading, login, signup, logout, refreshUser, updateUserVaccines }),
+    [user, token, isLoading, login, signup, logout, refreshUser, updateUserVaccines],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
