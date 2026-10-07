@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { UpdateActivityDto } from './dto/update-activity.dto';
@@ -58,9 +58,14 @@ export class ActivityService {
   } as const;
 
   async list(userId: string, filters: { priority?: string; category?: string; from?: string; to?: string; mine?: string }) {
+    const actor = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, userId: true, role: true },
+    });
+    if (!actor) throw new NotFoundException('Usuario no encontrado');
     const ownerId = await this.ownerId(userId);
     return this.prisma.activity.findMany({
-      where: { User_Activity_userIdToUser: { OR: [{ id: ownerId }, { userId: ownerId }] }, ...(filters.priority ? { priority: filters.priority as never } : {}), ...(filters.category ? { category: filters.category as never } : {}), ...(filters.from || filters.to ? { expirationDate: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lte: new Date(filters.to) } : {}) } } : {}), ...(filters.mine === 'true' ? { responsibleId: userId } : {}) },
+      where: { User_Activity_userIdToUser: { OR: [{ id: ownerId }, { userId: ownerId }] }, ...(filters.priority ? { priority: filters.priority as never } : {}), ...(filters.category ? { category: filters.category as never } : {}), ...(filters.from || filters.to ? { expirationDate: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lte: new Date(filters.to) } : {}) } } : {}), ...(actor.role !== 'OWNER' || filters.mine === 'true' ? { responsibleId: userId } : {}) },
       include: this.include,
       orderBy: [{ status: 'asc' }, { expirationDate: 'asc' }],
     });
@@ -68,27 +73,51 @@ export class ActivityService {
 
   async create(userId: string, dto: CreateActivityDto) {
     const ownerId = await this.ownerId(userId);
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!actor) throw new NotFoundException('Usuario no encontrado');
+    const responsibleId = actor.role === 'OWNER' ? dto.responsibleId : userId;
     const corralIds = [...new Set([...(dto.corralIds ?? []), ...(dto.corralId ? [dto.corralId] : [])])];
-    await this.validateLinks(ownerId, dto.responsibleId, dto.animalId, corralIds);
-    return this.prisma.activity.create({ data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, userId: ownerId, responsibleId: dto.responsibleId, animalId: dto.animalId, corralId: corralIds[0], ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } }, include: this.include });
+    await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds);
+    return this.prisma.activity.create({ data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, userId: ownerId, responsibleId, animalId: dto.animalId, corralId: corralIds[0], ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } }, include: this.include });
   }
 
   async update(userId: string, id: string, dto: UpdateActivityDto) {
     const ownerId = await this.ownerId(userId);
-    const existing = await this.prisma.activity.findFirst({ where: { id, userId: ownerId } });
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!actor) throw new NotFoundException('Usuario no encontrado');
+    const existing = await this.prisma.activity.findFirst({
+      where: { id, userId: ownerId },
+      include: { Vaccination: true, Weighting: true, Breeding: true },
+    });
     if (!existing) throw new NotFoundException('Actividad no encontrada');
+    if (actor.role !== 'OWNER' && existing.responsibleId !== userId) {
+      throw new ForbiddenException('Solo puedes modificar actividades asignadas a ti');
+    }
+    if (
+      dto.category && dto.category !== existing.category &&
+      (existing.Vaccination || existing.Weighting || existing.Breeding)
+    ) {
+      throw new BadRequestException('No se puede cambiar la categoría de un registro especializado');
+    }
+    const responsibleId = actor.role === 'OWNER' ? dto.responsibleId : userId;
     const corralIds = dto.corralIds || (dto.corralId ? [dto.corralId] : undefined);
-    if (corralIds) await this.validateLinks(ownerId, dto.responsibleId, dto.animalId, corralIds);
+    if (corralIds) await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds);
     return this.prisma.$transaction(async (tx) => {
       if (corralIds) await tx.activityCorral.deleteMany({ where: { activityId: id } });
-      return tx.activity.update({ where: { id }, data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, status: dto.status, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId: dto.responsibleId, animalId: dto.animalId, corralId: corralIds?.[0], ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}) }, include: this.include });
+      return tx.activity.update({ where: { id }, data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, status: dto.status, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId, animalId: dto.animalId, corralId: corralIds?.[0], ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}) }, include: this.include });
     });
   }
 
   async remove(userId: string, id: string) {
     const ownerId = await this.ownerId(userId);
-    const result = await this.prisma.activity.deleteMany({ where: { id, userId: ownerId } });
-    if (!result.count) throw new NotFoundException('Actividad no encontrada');
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!actor) throw new NotFoundException('Usuario no encontrado');
+    const activity = await this.prisma.activity.findFirst({ where: { id, userId: ownerId }, select: { id: true, responsibleId: true } });
+    if (!activity) throw new NotFoundException('Actividad no encontrada');
+    if (actor.role !== 'OWNER' && activity.responsibleId !== userId) {
+      throw new ForbiddenException('Solo puedes eliminar actividades asignadas a ti');
+    }
+    await this.prisma.activity.delete({ where: { id } });
     return { message: 'Actividad eliminada correctamente' };
   }
 

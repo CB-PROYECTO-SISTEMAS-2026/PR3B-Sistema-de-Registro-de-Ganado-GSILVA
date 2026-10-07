@@ -43,7 +43,7 @@ export function Sidebar() {
   const { user } = useAuth();
   const navItems = user?.role === "OWNER"
     ? NAV_ITEMS
-    : NAV_ITEMS.filter((item) => item.href === "/dashboard" || item.href === "/activities");
+    : NAV_ITEMS.filter((item) => item.href === "/reports" || item.href === "/activities");
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r bg-card">

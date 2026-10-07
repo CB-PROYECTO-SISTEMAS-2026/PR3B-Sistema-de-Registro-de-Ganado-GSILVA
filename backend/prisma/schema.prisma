@@ -117,6 +117,8 @@ model User {
   Vaccinations                          Vaccination[]
   Weightings                            Weighting[]
   Breedings                             Breeding[]
+  ReportsUploaded                      Report[]   @relation("ReportUploader")
+  ReportsOwned                         Report[]   @relation("ReportOwner")
   appliedVaccines                       VaccineType[] @default([])
   customRoleId                          String?      @db.Uuid
   CustomRole                            CustomRole?   @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
@@ -240,6 +242,24 @@ model Breeding {
   @@index([userId, date])
   @@index([motherId, date])
   @@index([fatherId])
+}
+
+model Report {
+  id           String   @id @default(uuid()) @db.Uuid
+  title        String
+  description  String?
+  fileName     String
+  mimeType     String
+  fileSize     Int
+  fileData     Bytes
+  registerDate DateTime @default(now())
+  ownerId      String   @db.Uuid
+  uploadedById String   @db.Uuid
+  Owner        User     @relation("ReportOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  UploadedBy   User     @relation("ReportUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, registerDate])
+  @@index([uploadedById, registerDate])
 }
 
 model RolePermission {

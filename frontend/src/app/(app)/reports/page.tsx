@@ -2,6 +2,7 @@
 
 import { Activity, BarChart3, Beef, CalendarDays, Download, HeartPulse, TrendingUp } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { StaffReportsWorkspace } from "@/features/reports/components/StaffReportsWorkspace";
 
 const weeklyActivity = [
   { day: "Lun", value: 42 },
@@ -17,6 +18,10 @@ const reportTypes = ["Reproducción", "Producción", "Evolución", "Mortalidad",
 
 export default function ReportsPage() {
   const { user } = useAuth();
+
+  if (user?.role === "WORKER" || user?.role === "VETERINARIAN") {
+    return <StaffReportsWorkspace />;
+  }
 
   if (user?.role !== "OWNER") return <AdminViewOnly />;
 

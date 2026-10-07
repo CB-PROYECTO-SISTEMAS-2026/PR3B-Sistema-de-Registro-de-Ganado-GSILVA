@@ -2,6 +2,8 @@ import {
   Body,
   Controller,
   Get,
+  Param,
+  Patch,
   Post,
   Res,
   UploadedFile,
@@ -17,6 +19,9 @@ import { CreateVaccineDto } from './dto/create-vaccine.dto';
 import { CreateVaccinationDto } from './dto/create-vaccination.dto';
 import { CreateWeightingDto } from './dto/create-weighting.dto';
 import { CreateArtificialInseminationDto } from './dto/create-artificial-insemination.dto';
+import { UpdateVaccinationDto } from './dto/update-vaccination.dto';
+import { UpdateWeightingDto } from './dto/update-weighting.dto';
+import { UpdateBreedingDto } from './dto/update-breeding.dto';
 import { LivestockRecordsService } from './livestock-records.service';
 
 const XLSX_CONTENT_TYPE =
@@ -48,6 +53,15 @@ export class VaccinationController {
   ) {
     return this.service.createVaccination(user.id, dto);
   }
+
+  @Patch(':id')
+  update(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateVaccinationDto,
+  ) {
+    return this.service.updateVaccination(user.id, id, dto);
+  }
 }
 
 @Controller('breedings')
@@ -62,6 +76,15 @@ export class BreedingController {
   ) {
     return this.service.createArtificialInsemination(user.id, dto);
   }
+
+  @Patch(':id/artificial-insemination')
+  updateArtificialInsemination(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateBreedingDto,
+  ) {
+    return this.service.updateArtificialInsemination(user.id, id, dto);
+  }
 }
 
 @Controller('weightings')
@@ -75,6 +98,15 @@ export class WeightingController {
     @Body() dto: CreateWeightingDto,
   ) {
     return this.service.createWeighting(user.id, dto);
+  }
+
+  @Patch(':id')
+  update(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: UpdateWeightingDto,
+  ) {
+    return this.service.updateWeighting(user.id, id, dto);
   }
 
   @Get('import/template')

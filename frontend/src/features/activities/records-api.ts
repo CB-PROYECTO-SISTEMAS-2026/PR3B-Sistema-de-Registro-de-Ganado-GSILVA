@@ -64,6 +64,14 @@ export function createVaccinationRequest(
   });
 }
 
+export function updateVaccinationRequest(
+  token: string,
+  id: string,
+  payload: { date: string; vaccineId: string; doseAmount?: number; observation?: string },
+) {
+  return apiFetch(`/vaccinations/${id}`, { method: "PATCH", body: payload, token });
+}
+
 export function createWeightingRequest(
   token: string,
   payload: {
@@ -79,6 +87,14 @@ export function createWeightingRequest(
   });
 }
 
+export function updateWeightingRequest(
+  token: string,
+  id: string,
+  payload: { date: string; observation?: string; records: WeightingRecordInput[] },
+) {
+  return apiFetch(`/weightings/${id}`, { method: "PATCH", body: payload, token });
+}
+
 export function createArtificialInseminationRequest(
   token: string,
   payload: ArtificialInseminationInput,
@@ -87,6 +103,18 @@ export function createArtificialInseminationRequest(
     "/breedings/artificial-insemination",
     { method: "POST", body: payload, token },
   );
+}
+
+export function updateArtificialInseminationRequest(
+  token: string,
+  id: string,
+  payload: { fatherId: string; motherId: string; date: string; observation?: string },
+) {
+  return apiFetch(`/breedings/${id}/artificial-insemination`, {
+    method: "PATCH",
+    body: payload,
+    token,
+  });
 }
 
 export function downloadWeightingTemplateRequest(token: string) {

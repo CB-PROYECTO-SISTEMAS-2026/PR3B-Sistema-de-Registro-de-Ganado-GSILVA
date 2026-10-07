@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Activity as ActivityIcon,
   CalendarDays,
   Check,
   CheckCircle2,
   Clock3,
+  Pencil,
   Plus,
   Syringe,
   Trash2,
@@ -28,6 +29,7 @@ import {
 } from "@/features/activities/api";
 import { listStaff, StaffUser } from "@/features/users/api";
 import { ActivityRegistrationDialog } from "@/features/activities/components/ActivityRegistrationDialog";
+import { EditSpecializedActivityDialog } from "@/features/activities/components/EditSpecializedActivityDialog";
 
 const categoryLabels: Record<ActivityCategory, string> = {
   WEIGHING: "Pesaje",
@@ -53,7 +55,9 @@ export default function ActivitiesPage() {
     mine: "",
   });
   const [showForm, setShowForm] = useState(false);
+  const [editingActivityId, setEditingActivityId] = useState<string | null>(null);
   const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [editingSpecializedActivity, setEditingSpecializedActivity] = useState<Activity | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<ActivityPayload>({
     title: "",
@@ -64,13 +68,16 @@ export default function ActivitiesPage() {
     responsibleId: "",
   });
 
-  async function load() {
+  const load = useCallback(async () => {
     if (!token) return;
     try {
       const items = await listActivities(
         token,
         Object.fromEntries(
-          Object.entries(filters).filter(([, value]) => value),
+          Object.entries({
+            ...filters,
+            ...(user?.role === "OWNER" ? {} : { mine: "true" }),
+          }).filter(([, value]) => value),
         ),
       );
       setActivities(items);
@@ -85,22 +92,27 @@ export default function ActivitiesPage() {
           : "No se pudieron cargar las actividades",
       );
     }
-  }
+  }, [token, filters, user]);
   useEffect(() => {
     void load();
-  }, [token, user?.role, filters.priority, filters.category, filters.mine]);
+  }, [load]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!token || !form.title.trim()) return;
     try {
-      await createActivity(token, {
+      const payload = {
         ...form,
         title: form.title.trim(),
         description: form.description || undefined,
         expirationDate: form.expirationDate || undefined,
         responsibleId: form.responsibleId || undefined,
-      });
+      };
+      if (editingActivityId) {
+        await updateActivity(token, editingActivityId, payload);
+      } else {
+        await createActivity(token, payload);
+      }
       setForm({
         title: "",
         description: "",
@@ -110,6 +122,7 @@ export default function ActivitiesPage() {
         responsibleId: "",
       });
       setShowForm(false);
+      setEditingActivityId(null);
       await load();
     } catch (err) {
       setError(
@@ -143,7 +156,25 @@ export default function ActivitiesPage() {
     }
   }
 
-  if (user?.role === "WORKER" || user?.role === "VETERINARIAN") {
+  function edit(item: Activity) {
+    if (item.Vaccination || item.Weighting || item.Breeding) {
+      setEditingSpecializedActivity(item);
+      return;
+    }
+    setEditingActivityId(item.id);
+    setForm({
+      title: item.title,
+      description: item.description ?? "",
+      priority: item.priority,
+      category: item.category,
+      expirationDate: item.expirationDate?.slice(0, 10) ?? "",
+      responsibleId: item.responsibleId ?? "",
+    });
+    setShowForm(true);
+    setError(null);
+  }
+
+  if (user?.role === "PARTNER") {
     return <ReadOnlyActivities activities={activities} error={error} />;
   }
 
@@ -194,6 +225,11 @@ export default function ActivitiesPage() {
           setForm((current) => ({ ...current, category }));
           setShowForm(true);
         }}
+      />
+      <EditSpecializedActivityDialog
+        activity={editingSpecializedActivity}
+        onOpenChange={(open) => { if (!open) setEditingSpecializedActivity(null); }}
+        onSuccess={load}
       />
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ActivityMetric
@@ -251,7 +287,7 @@ export default function ActivitiesPage() {
           className="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-2"
         >
           <div className="md:col-span-2">
-            <label className="text-sm font-medium">Titulo</label>
+            <label className="text-sm font-medium">{editingActivityId ? "Editar actividad" : "Título"}</label>
             <Input
               required
               value={form.title}
@@ -320,6 +356,7 @@ export default function ActivitiesPage() {
           <label className="text-sm font-medium">
             Responsable
             <select
+              disabled={user?.role !== "OWNER"}
               className="mt-1 block h-9 w-full rounded-lg border bg-background px-2"
               value={form.responsibleId}
               onChange={(e) =>
@@ -338,11 +375,11 @@ export default function ActivitiesPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setShowForm(false)}
+              onClick={() => { setShowForm(false); setEditingActivityId(null); }}
             >
               Cancelar
             </Button>
-            <Button type="submit">Crear actividad</Button>
+            <Button type="submit">{editingActivityId ? "Guardar cambios" : "Crear actividad"}</Button>
           </div>
         </form>
       )}
@@ -454,6 +491,14 @@ export default function ActivitiesPage() {
                   )}
                 </div>
                 <div className="flex gap-2">
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    title="Editar actividad"
+                    onClick={() => edit(item)}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
                   <Button
                     size="icon"
                     variant={

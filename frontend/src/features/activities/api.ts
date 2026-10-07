@@ -31,7 +31,7 @@ export interface Activity {
     Animal: { id: string; tag: string; name: string | null };
     VaccinationDetail: {
       doseAmount: number | null;
-      Vaccine: { name: string; dose: string | null };
+      Vaccine: { id: string; name: string; dose: string | null };
     }[];
   } | null;
   Weighting?: {

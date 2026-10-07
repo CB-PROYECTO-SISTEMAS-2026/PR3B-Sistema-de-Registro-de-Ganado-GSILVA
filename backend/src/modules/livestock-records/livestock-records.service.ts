@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -12,6 +13,9 @@ import { CreateVaccineDto } from './dto/create-vaccine.dto';
 import { CreateVaccinationDto } from './dto/create-vaccination.dto';
 import { CreateWeightingDto } from './dto/create-weighting.dto';
 import { CreateArtificialInseminationDto } from './dto/create-artificial-insemination.dto';
+import { UpdateVaccinationDto } from './dto/update-vaccination.dto';
+import { UpdateWeightingDto } from './dto/update-weighting.dto';
+import { UpdateBreedingDto } from './dto/update-breeding.dto';
 
 const VACCINE_NAMES: Record<VaccineType, string> = {
   BRUCELOSIS: 'Brucelosis',
@@ -124,6 +128,7 @@ export class LivestockRecordsService {
             priority: ActivityPriority.MEDIUM,
             status: ActivityStatus.COMPLETED,
             userId: ownerId,
+            responsibleId: userId === ownerId ? undefined : userId,
             animalId: animal.id,
           },
         });
@@ -153,6 +158,26 @@ export class LivestockRecordsService {
     });
 
     return { successCount: entries.length, entries };
+  }
+
+  async updateVaccination(userId: string, id: string, dto: UpdateVaccinationDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.VACCINATION);
+    const [vaccination, vaccine] = await Promise.all([
+      this.prisma.vaccination.findFirst({ where: { id, userId: ownerId }, select: { id: true } }),
+      this.prisma.vaccine.findFirst({ where: { id: dto.vaccineId, userId: ownerId, status: Status.ACTIVE }, select: { id: true } }),
+    ]);
+    if (!vaccination) throw new NotFoundException('Registro de vacunación no encontrado');
+    if (!vaccine) throw new NotFoundException('La vacuna seleccionada no está disponible');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
+      await tx.vaccination.update({ where: { id }, data: { date: new Date(dto.date), observation: dto.observation?.trim() || null } });
+      await tx.vaccinationDetail.deleteMany({ where: { vaccinationId: id } });
+      await tx.vaccinationDetail.create({ data: { vaccinationId: id, vaccineId: vaccine.id, doseAmount: dto.doseAmount } });
+      return tx.vaccination.findUnique({
+        where: { id },
+        include: { Animal: { select: { id: true, tag: true, name: true } }, VaccinationDetail: { include: { Vaccine: true } } },
+      });
+    });
   }
 
   async createArtificialInsemination(
@@ -203,6 +228,7 @@ export class LivestockRecordsService {
             priority: ActivityPriority.MEDIUM,
             status: ActivityStatus.COMPLETED,
             userId: ownerId,
+            responsibleId: userId === ownerId ? undefined : userId,
             animalId: mother.id,
           },
         });
@@ -230,6 +256,28 @@ export class LivestockRecordsService {
     return { successCount: entries.length, entries };
   }
 
+  async updateArtificialInsemination(userId: string, id: string, dto: UpdateBreedingDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.INSEMINATION);
+    const [father, mother, breeding] = await Promise.all([
+      this.prisma.animal.findFirst({ where: { id: dto.fatherId, userId: ownerId, status: 'ACTIVE', gender: 'MALE' }, select: { id: true } }),
+      this.prisma.animal.findFirst({ where: { id: dto.motherId, userId: ownerId, status: 'ACTIVE', gender: 'FEMALE' }, select: { id: true } }),
+      this.prisma.breeding.findFirst({ where: { id, userId: ownerId }, select: { id: true } }),
+    ]);
+    if (!breeding) throw new NotFoundException('Inseminación no encontrada');
+    if (!father || !mother) throw new NotFoundException('El toro o la vaca no pertenecen a la granja');
+    const date = new Date(dto.date);
+    const dueDate = new Date(date);
+    dueDate.setUTCDate(dueDate.getUTCDate() + 283);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.activity.update({ where: { id }, data: { animalId: mother.id, description: dto.observation?.trim() || null } });
+      return tx.breeding.update({
+        where: { id },
+        data: { fatherId: father.id, motherId: mother.id, date, dueDate },
+        include: { Father: { select: { id: true, tag: true, name: true } }, Mother: { select: { id: true, tag: true, name: true } } },
+      });
+    });
+  }
+
   async createWeighting(userId: string, dto: CreateWeightingDto) {
     const ownerId = await this.ownerId(userId);
     const animalIds = dto.records.map((record) => record.animalId);
@@ -251,6 +299,7 @@ export class LivestockRecordsService {
           priority: ActivityPriority.MEDIUM,
           status: ActivityStatus.COMPLETED,
           userId: ownerId,
+          responsibleId: userId === ownerId ? undefined : userId,
         },
       });
       const weighting = await tx.weighting.create({
@@ -273,6 +322,36 @@ export class LivestockRecordsService {
         },
       });
       return { activityId: activity.id, successCount: weighting.details.length, weighting };
+    });
+  }
+
+  async updateWeighting(userId: string, id: string, dto: UpdateWeightingDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.WEIGHING);
+    const [weighting, animals] = await Promise.all([
+      this.prisma.weighting.findFirst({ where: { id, userId: ownerId }, select: { id: true } }),
+      this.prisma.animal.findMany({ where: { id: { in: dto.records.map((record) => record.animalId) }, userId: ownerId }, select: { id: true } }),
+    ]);
+    if (!weighting) throw new NotFoundException('Pesaje no encontrado');
+    if (animals.length !== dto.records.length) throw new NotFoundException('Uno o más animales no pertenecen a la granja');
+    const date = new Date(dto.date);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
+      await tx.weighting.update({
+        where: { id },
+        data: {
+          date,
+          observation: dto.observation?.trim() || null,
+          details: {
+            deleteMany: {},
+            create: dto.records.map((record) => ({ animalId: record.animalId, weight: record.weight, date })),
+          },
+        },
+        include: { details: { include: { Animal: { select: { id: true, tag: true, name: true } } } } },
+      });
+      return tx.weighting.findUnique({
+        where: { id },
+        include: { details: { include: { Animal: { select: { id: true, tag: true, name: true } } } } },
+      });
     });
   }
 
@@ -399,6 +478,7 @@ export class LivestockRecordsService {
             priority: ActivityPriority.MEDIUM,
             status: ActivityStatus.COMPLETED,
             userId: ownerId,
+            responsibleId: userId === ownerId ? undefined : userId,
           },
         });
         await tx.weighting.create({
@@ -432,6 +512,20 @@ export class LivestockRecordsService {
     });
     if (!user) throw new NotFoundException('Usuario no encontrado');
     return user.role === 'OWNER' ? user.id : user.userId ?? user.id;
+  }
+
+  private async getAssignedActivity(userId: string, id: string, category: ActivityCategory) {
+    const ownerId = await this.ownerId(userId);
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    const activity = await this.prisma.activity.findFirst({
+      where: { id, userId: ownerId, category },
+      select: { id: true, responsibleId: true },
+    });
+    if (!activity) throw new NotFoundException('Actividad especializada no encontrada');
+    if (actor?.role !== 'OWNER' && activity.responsibleId !== userId) {
+      throw new ForbiddenException('Solo puedes modificar actividades asignadas a ti');
+    }
+    return { ownerId };
   }
 
   private findColumn(headers: Map<string, number>, aliases: string[]): number | undefined {
