@@ -1,0 +1,7 @@
+
+-- CreateEnum
+CREATE TYPE "AnimalBreed" AS ENUM ('HOLSTEIN', 'JERSEY', 'PARDO_SUIZO', 'GYR', 'ANGUS', 'HEREFORD', 'BRAHMAN', 'NELORE', 'CHAROLAIS', 'LIMOUSIN', 'SIMMENTAL', 'CRIOLLO', 'SANTA_GERTRUDIS', 'BRANGUS', 'SIMBRAH');
+
+-- AlterTable
+ALTER TABLE "Animal" DROP COLUMN "breed",
+ADD COLUMN     "breed" "AnimalBreed";

@@ -1,0 +1,34 @@
+import 'dotenv/config';
+import type { StringValue } from 'ms';
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(
+      `Falta la variable de entorno ${name}. Revisá tu archivo .env (ver .env.example).`,
+    );
+  }
+  return value;
+}
+
+const nodeEnv = process.env.NODE_ENV ?? 'development';
+
+export const env = {
+  nodeEnv,
+  isProduction: nodeEnv === 'production',
+  port: Number(process.env.PORT ?? 3000),
+
+  databaseUrl: required('DATABASE_URL'),
+
+  frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:3001',
+
+  jwtSecret: required('JWT_SECRET'),
+  jwtAccessExpiresIn: (process.env.JWT_ACCESS_EXPIRES_IN ??
+    '15m') as StringValue,
+  jwtRefreshExpiresIn: (process.env.JWT_REFRESH_EXPIRES_IN ??
+    process.env.JWT_EXPIRES_IN ??
+    '7d') as StringValue,
+
+  gmailUser: process.env.GMAIL_USER || undefined,
+  gmailAppPassword: process.env.GMAIL_APP_PASSWORD || undefined,
+} as const;

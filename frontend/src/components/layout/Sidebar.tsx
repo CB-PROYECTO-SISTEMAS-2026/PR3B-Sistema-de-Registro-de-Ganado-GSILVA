@@ -1,0 +1,86 @@
+"use client";
+
+import {
+  BarChart3,
+  Beef,
+  CalendarDays,
+  CreditCard,
+  LayoutDashboard,
+  Settings,
+  Trophy,
+  Wallet,
+  Warehouse,
+} from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Button } from "@/components/ui/button";
+
+interface NavItem {
+  label: string;
+  href: string;
+  icon: React.ComponentType<{ className?: string }>;
+  enabled: boolean;
+}
+
+const NAV_ITEMS: NavItem[] = [
+  { label: "Tablero", href: "/dashboard", icon: LayoutDashboard, enabled: true },
+  { label: "Animales", href: "/animals", icon: Beef, enabled: true },
+  { label: "Corrales", href: "/corrales", icon: Warehouse, enabled: true },
+  { label: "Actividades", href: "/activities", icon: CalendarDays, enabled: false },
+  { label: "Finanzas", href: "/finance", icon: Wallet, enabled: false },
+  { label: "Reportes", href: "/reports", icon: BarChart3, enabled: false },
+  { label: "Logros", href: "/achievements", icon: Trophy, enabled: false },
+  { label: "Suscripción", href: "/subscription", icon: CreditCard, enabled: false },
+  { label: "Configuración", href: "/settings", icon: Settings, enabled: true },
+];
+
+export function Sidebar() {
+  const pathname = usePathname();
+
+  return (
+    <aside className="flex w-60 shrink-0 flex-col border-r bg-card">
+      <div className="flex items-center gap-2 border-b px-5 py-4">
+        <Image src="/logo.svg" alt="Logo" width={28} height={28} unoptimized />
+        <span className="text-base font-semibold tracking-tight">Arreo</span>
+      </div>
+
+      <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive = pathname === item.href;
+
+          if (!item.enabled) {
+            return (
+              <Button
+                key={item.href}
+                type="button"
+                variant="ghost"
+                disabled
+                title="Próximamente"
+                className="w-full justify-start gap-3 px-3 text-muted-foreground/60"
+              >
+                <Icon className="h-4 w-4" />
+                {item.label}
+              </Button>
+            );
+          }
+
+          return (
+            <Button
+              key={item.href}
+              type="button"
+              render={<Link href={item.href} />}
+              nativeButton={false}
+              variant={isActive ? "default" : "ghost"}
+              className="w-full justify-start gap-3 px-3"
+            >
+              <Icon className="h-4 w-4" />
+              {item.label}
+            </Button>
+          );
+        })}
+      </nav>
+    </aside>
+  );
+}
