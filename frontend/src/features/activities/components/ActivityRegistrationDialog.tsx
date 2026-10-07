@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Activity as ActivityIcon,
   ArrowLeft,
   CalendarDays,
   Check,
@@ -24,7 +23,6 @@ import {
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { Animal } from "@/features/herd/types";
-import { listAnimalsRequest } from "@/features/herd/api";
 import { ApiError } from "@/lib/api/client";
 import type { ActivityCategory } from "../api";
 import {
@@ -35,6 +33,7 @@ import {
   downloadWeightingTemplateRequest,
   importWeightingsRequest,
   listVaccinesRequest,
+  listLivestockAnimalsRequest,
   type ImportReport,
   type VaccineOption,
 } from "../records-api";
@@ -54,16 +53,9 @@ const taskCategories: {
   title: string;
   description: string;
   category: ActivityCategory;
-  icon: typeof ActivityIcon;
+  icon: typeof ClipboardList;
   color: string;
 }[] = [
-  {
-    title: "Actividad General",
-    description: "Otras actividades de manejo",
-    category: "GENERAL",
-    icon: ActivityIcon,
-    color: "text-primary bg-primary/10",
-  },
   {
     title: "Parto",
     description: "Registrar seguimiento de partos",
@@ -96,7 +88,6 @@ export function ActivityRegistrationDialog({
   const [showVaccineForm, setShowVaccineForm] = useState(false);
   const [customVaccine, setCustomVaccine] = useState({
     name: "",
-    lot: "",
     dose: "",
     administrationRoute: "",
   });
@@ -120,7 +111,7 @@ export function ActivityRegistrationDialog({
             let page = 1;
             let total = 0;
             do {
-              const response = await listAnimalsRequest(authToken, {
+              const response = await listLivestockAnimalsRequest(authToken, {
                 page,
                 limit: 100,
                 status: "ACTIVE",
@@ -213,7 +204,7 @@ export function ActivityRegistrationDialog({
     try {
       const vaccine = await createVaccineRequest(token, {
         name: customVaccine.name,
-        lot: customVaccine.lot || null,
+        lot: null,
         dose: customVaccine.dose || null,
         administrationRoute: customVaccine.administrationRoute || null,
         description: null,
@@ -226,7 +217,6 @@ export function ActivityRegistrationDialog({
       setSelectedVaccineId(vaccine.id);
       setCustomVaccine({
         name: "",
-        lot: "",
         dose: "",
         administrationRoute: "",
       });
@@ -488,21 +478,6 @@ export function ActivityRegistrationDialog({
                   </button>
                 );
               })}
-              <button
-                type="button"
-                onClick={() => chooseTask("GENERAL")}
-                className="flex min-h-24 items-center gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/30"
-              >
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600">
-                  <Plus className="h-5 w-5" />
-                </span>
-                <span>
-                  <span className="block font-semibold">Tarea</span>
-                  <span className="mt-0.5 block text-sm text-muted-foreground">
-                    Crear y asignar tareas del equipo
-                  </span>
-                </span>
-              </button>
             </div>
           )}
 
@@ -750,20 +725,6 @@ export function ActivityRegistrationDialog({
                     />
                   </label>
                   <label className="text-sm font-medium">
-                    Lote
-                    <input
-                      value={customVaccine.lot}
-                      onChange={(event) =>
-                        setCustomVaccine({
-                          ...customVaccine,
-                          lot: event.target.value,
-                        })
-                      }
-                      className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                      placeholder="Número de lote"
-                    />
-                  </label>
-                  <label className="text-sm font-medium">
                     Dosis
                     <input
                       value={customVaccine.dose}
@@ -809,7 +770,7 @@ export function ActivityRegistrationDialog({
                   </div>
                 </div>
               )}
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-sm font-medium">
                   Dosis aplicada
                   <input
@@ -820,19 +781,6 @@ export function ActivityRegistrationDialog({
                     onChange={(event) => setDoseAmount(event.target.value)}
                     className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
                     placeholder="Cantidad"
-                  />
-                </label>
-                <label className="text-sm font-medium">
-                  Lote
-                  <input
-                    readOnly
-                    value={
-                      vaccines.find(
-                        (vaccine) => vaccine.id === selectedVaccineId,
-                      )?.lot ?? ""
-                    }
-                    className="mt-1.5 h-10 w-full rounded-md border bg-muted/50 px-3 font-normal"
-                    placeholder="Sin lote"
                   />
                 </label>
                 <label className="text-sm font-medium">
@@ -1107,7 +1055,7 @@ function AnimalPicker({
           placeholder="Buscar por nombre o caravana..."
           aria-label="Buscar animales"
         />
-        <Button type="button" variant="outline" onClick={onToggleVisible}>
+        <Button type="button" variant="outline" onClick={() => onToggleVisible()}>
           Seleccionar visibles
         </Button>
       </div>

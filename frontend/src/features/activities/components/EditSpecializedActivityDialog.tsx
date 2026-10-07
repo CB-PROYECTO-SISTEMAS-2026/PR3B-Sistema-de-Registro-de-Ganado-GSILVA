@@ -5,12 +5,12 @@ import { CalendarDays, Dna, Scale, Syringe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { listAnimalsRequest } from "@/features/herd/api";
 import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
 import type { Activity } from "../api";
 import {
   listVaccinesRequest,
+  listLivestockAnimalsRequest,
   updateArtificialInseminationRequest,
   updateVaccinationRequest,
   updateWeightingRequest,
@@ -66,7 +66,7 @@ export function EditSpecializedActivityDialog({ activity, onOpenChange, onSucces
             let page = 1;
             let total = 0;
             do {
-              const result = await listAnimalsRequest(token!, { page, limit: 100, status: "ACTIVE" });
+              const result = await listLivestockAnimalsRequest(token!, { page, limit: 100, status: "ACTIVE" });
               all.push(...result.items);
               total = result.total;
               page += 1;
@@ -138,7 +138,7 @@ export function EditSpecializedActivityDialog({ activity, onOpenChange, onSucces
         {isLoading && <p className="mt-4 text-sm text-muted-foreground">Cargando animales y vacunas...</p>}
         <form onSubmit={save} className="mt-5 space-y-4">
           <label className="block text-sm font-medium">Fecha <span className="text-destructive">*</span><span className="relative mt-1.5 block"><CalendarDays className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><input required type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-10 w-full rounded-md border bg-background pl-10 pr-3 font-normal" /></span></label>
-          {specializedType === "vaccination" && <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Vacuna <select required value={vaccineId} onChange={(event) => setVaccineId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Seleccionar vacuna</option>{vaccines.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="text-sm font-medium">Dosis aplicada<input type="number" min="0.001" step="0.001" value={doseAmount} onChange={(event) => setDoseAmount(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal" placeholder="Cantidad" /></label>{vaccine?.lot && <p className="text-sm text-muted-foreground sm:col-span-2">Lote: {vaccine.lot}{vaccine.administrationRoute ? ` · ${vaccine.administrationRoute}` : ""}</p>}</div>}
+          {specializedType === "vaccination" && <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Vacuna <select required value={vaccineId} onChange={(event) => setVaccineId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Seleccionar vacuna</option>{vaccines.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="text-sm font-medium">Dosis aplicada<input type="number" min="0.001" step="0.001" value={doseAmount} onChange={(event) => setDoseAmount(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal" placeholder="Cantidad" /></label>{vaccine?.administrationRoute && <p className="text-sm text-muted-foreground sm:col-span-2">Vía de administración: {vaccine.administrationRoute}</p>}</div>}
           {specializedType === "weighting" && <div className="space-y-2"><h3 className="text-sm font-semibold">Pesos por animal</h3><div className="max-h-56 divide-y overflow-y-auto rounded-md border">{weightRecords.map((record, index) => { const animal = activity?.Weighting?.details.find((detail) => detail.Animal.id === record.animalId)?.Animal; return <label key={record.animalId} className="flex items-center justify-between gap-4 p-3 text-sm"><span>{animal?.tag ?? "Animal"}{animal?.name ? ` · ${animal.name}` : ""}</span><span className="flex items-center gap-2"><input required type="number" min="0.001" step="0.1" value={record.weight} onChange={(event) => setWeightRecords((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, weight: Number(event.target.value) } : item))} className="h-9 w-32 rounded-md border bg-background px-2 text-right" /><span className="text-muted-foreground">kg</span></span></label>; })}</div></div>}
           {specializedType === "breeding" && <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Toro <select required value={fatherId} onChange={(event) => setFatherId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Seleccionar toro</option>{animals.filter((animal) => animal.gender === "MALE").map((animal) => <option key={animal.id} value={animal.id}>{animal.tag}{animal.name ? ` · ${animal.name}` : ""}</option>)}</select></label><label className="text-sm font-medium">Vaca <select required value={motherId} onChange={(event) => setMotherId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Seleccionar vaca</option>{animals.filter((animal) => animal.gender === "FEMALE").map((animal) => <option key={animal.id} value={animal.id}>{animal.tag}{animal.name ? ` · ${animal.name}` : ""}</option>)}</select></label></div>}
           <label className="block text-sm font-medium">Observaciones<textarea value={observation} onChange={(event) => setObservation(event.target.value)} className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal" /></label>

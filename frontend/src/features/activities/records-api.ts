@@ -1,5 +1,14 @@
 import { apiFetch } from "@/lib/api/client";
 import { downloadFile, uploadFile } from "@/lib/api/files";
+import type { AnimalListFilters, AnimalListResponse } from "@/features/herd/types";
+
+export function listLivestockAnimalsRequest(token: string, filters: AnimalListFilters) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== "") params.set(key, String(value));
+  }
+  return apiFetch<AnimalListResponse>(`/livestock-records/animals?${params.toString()}`, { token });
+}
 
 export interface VaccineOption {
   id: string;

@@ -10,6 +10,7 @@ import { Readable } from 'node:stream';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { ActivityCategory, ActivityPriority, ActivityStatus, Status, VaccineType } from '../../generated/prisma/enums';
 import { CreateVaccineDto } from './dto/create-vaccine.dto';
+import { ListAnimalQueryDto } from '../herd/dto/list-animal-query.dto';
 import { CreateVaccinationDto } from './dto/create-vaccination.dto';
 import { CreateWeightingDto } from './dto/create-weighting.dto';
 import { CreateArtificialInseminationDto } from './dto/create-artificial-insemination.dto';
@@ -44,6 +45,34 @@ export interface ImportReport {
 @Injectable()
 export class LivestockRecordsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listAnimals(userId: string, query: ListAnimalQueryDto) {
+    const ownerId = await this.ownerId(userId);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 100;
+    const where = {
+      userId: ownerId,
+      status: query.status ?? 'ACTIVE',
+      ...(query.category ? { category: query.category } : {}),
+      ...(query.breed ? { breed: query.breed } : {}),
+      ...(query.search ? {
+        OR: [
+          { name: { contains: query.search, mode: 'insensitive' as const } },
+          { tag: { contains: query.search, mode: 'insensitive' as const } },
+        ],
+      } : {}),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.animal.findMany({
+        where,
+        orderBy: { tag: 'asc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.animal.count({ where }),
+    ]);
+    return { items, total, page, limit };
+  }
 
   async listVaccines(userId: string) {
     const ownerId = await this.ownerId(userId);

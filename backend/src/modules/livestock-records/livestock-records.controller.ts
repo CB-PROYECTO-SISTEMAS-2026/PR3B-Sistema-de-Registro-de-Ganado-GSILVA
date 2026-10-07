@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Res,
   UploadedFile,
   UseGuards,
@@ -16,6 +17,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy';
 import { CreateVaccineDto } from './dto/create-vaccine.dto';
+import { ListAnimalQueryDto } from '../herd/dto/list-animal-query.dto';
 import { CreateVaccinationDto } from './dto/create-vaccination.dto';
 import { CreateWeightingDto } from './dto/create-weighting.dto';
 import { CreateArtificialInseminationDto } from './dto/create-artificial-insemination.dto';
@@ -27,6 +29,20 @@ import { LivestockRecordsService } from './livestock-records.service';
 const XLSX_CONTENT_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024;
+
+@Controller('livestock-records')
+@UseGuards(JwtAuthGuard)
+export class LivestockAnimalsController {
+  constructor(private readonly service: LivestockRecordsService) {}
+
+  @Get('animals')
+  listAnimals(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ListAnimalQueryDto,
+  ) {
+    return this.service.listAnimals(user.id, query);
+  }
+}
 
 @Controller('vaccinations')
 @UseGuards(JwtAuthGuard)
