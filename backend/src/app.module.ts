@@ -9,9 +9,10 @@ import { HerdModule } from './modules/herd/herd.module';
 import { ActivityModule } from './modules/activity/activity.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { UsersModule } from './modules/users/users.module';
+import { LivestockRecordsModule } from './modules/livestock-records/livestock-records.module';
 
 @Module({
-  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule],
+  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule],
   controllers: [AppController],
   providers: [AppService],
 })

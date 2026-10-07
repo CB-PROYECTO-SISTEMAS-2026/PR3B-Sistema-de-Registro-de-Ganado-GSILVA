@@ -1,7 +1,13 @@
 import { apiFetch } from "@/lib/api/client";
 
 export type ActivityPriority = "LOW" | "MEDIUM" | "HIGH";
-export type ActivityCategory = "WEIGHING" | "PREGNANCY_CHECK" | "VACCINATION" | "GENERAL" | "CALVING";
+export type ActivityCategory =
+  | "WEIGHING"
+  | "PREGNANCY_CHECK"
+  | "VACCINATION"
+  | "GENERAL"
+  | "CALVING"
+  | "INSEMINATION";
 export type ActivityStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 
 export interface Activity {
@@ -12,8 +18,49 @@ export interface Activity {
   category: ActivityCategory;
   status: ActivityStatus;
   expirationDate: string | null;
+  registerDate?: string;
   responsibleId: string | null;
-  User_Activity_responsibleIdToUser?: { firstName: string; lastName: string } | null;
+  User_Activity_responsibleIdToUser?: {
+    firstName: string;
+    lastName: string;
+  } | null;
+  Animal?: { id: string; tag: string; name: string | null } | null;
+  Vaccination?: {
+    date: string;
+    observation: string | null;
+    Animal: { id: string; tag: string; name: string | null };
+    VaccinationDetail: {
+      doseAmount: number | null;
+      Vaccine: { name: string; dose: string | null };
+    }[];
+  } | null;
+  Weighting?: {
+    date: string;
+    observation: string | null;
+    details: {
+      weight: number;
+      date: string | null;
+      observation: string | null;
+      Animal: { id: string; tag: string; name: string | null };
+    }[];
+  } | null;
+  Breeding?: {
+    type: "ARTIFICIAL_INSEMINATION";
+    date: string;
+    dueDate: string | null;
+    Father: {
+      id: string;
+      tag: string;
+      name: string | null;
+      breed: string | null;
+    } | null;
+    Mother: {
+      id: string;
+      tag: string;
+      name: string | null;
+      breed: string | null;
+    };
+  } | null;
 }
 
 export interface ActivityPayload {
@@ -25,19 +72,39 @@ export interface ActivityPayload {
   responsibleId?: string;
 }
 
-export function listActivities(token: string, filters: Record<string, string> = {}) {
+export function listActivities(
+  token: string,
+  filters: Record<string, string> = {},
+) {
   const query = new URLSearchParams(filters).toString();
-  return apiFetch<Activity[]>(`/activities${query ? `?${query}` : ""}`, { token });
+  return apiFetch<Activity[]>(`/activities${query ? `?${query}` : ""}`, {
+    token,
+  });
 }
 
 export function createActivity(token: string, payload: ActivityPayload) {
-  return apiFetch<Activity>("/activities", { method: "POST", body: payload, token });
+  return apiFetch<Activity>("/activities", {
+    method: "POST",
+    body: payload,
+    token,
+  });
 }
 
-export function updateActivity(token: string, id: string, payload: Partial<ActivityPayload> & { status?: ActivityStatus }) {
-  return apiFetch<Activity>(`/activities/${id}`, { method: "PATCH", body: payload, token });
+export function updateActivity(
+  token: string,
+  id: string,
+  payload: Partial<ActivityPayload> & { status?: ActivityStatus },
+) {
+  return apiFetch<Activity>(`/activities/${id}`, {
+    method: "PATCH",
+    body: payload,
+    token,
+  });
 }
 
 export function deleteActivity(token: string, id: string) {
-  return apiFetch<{ message: string }>(`/activities/${id}`, { method: "DELETE", token });
+  return apiFetch<{ message: string }>(`/activities/${id}`, {
+    method: "DELETE",
+    token,
+  });
 }

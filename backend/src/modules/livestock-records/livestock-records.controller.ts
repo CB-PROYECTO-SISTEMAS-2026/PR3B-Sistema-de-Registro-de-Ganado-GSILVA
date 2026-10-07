@@ -1,0 +1,102 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy';
+import { CreateVaccineDto } from './dto/create-vaccine.dto';
+import { CreateVaccinationDto } from './dto/create-vaccination.dto';
+import { CreateWeightingDto } from './dto/create-weighting.dto';
+import { CreateArtificialInseminationDto } from './dto/create-artificial-insemination.dto';
+import { LivestockRecordsService } from './livestock-records.service';
+
+const XLSX_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024;
+
+@Controller('vaccinations')
+@UseGuards(JwtAuthGuard)
+export class VaccinationController {
+  constructor(private readonly service: LivestockRecordsService) {}
+
+  @Get('vaccines')
+  listVaccines(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.listVaccines(user.id);
+  }
+
+  @Post('vaccines')
+  createVaccine(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateVaccineDto,
+  ) {
+    return this.service.createVaccine(user.id, dto);
+  }
+
+  @Post()
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateVaccinationDto,
+  ) {
+    return this.service.createVaccination(user.id, dto);
+  }
+}
+
+@Controller('breedings')
+@UseGuards(JwtAuthGuard)
+export class BreedingController {
+  constructor(private readonly service: LivestockRecordsService) {}
+
+  @Post('artificial-insemination')
+  createArtificialInsemination(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateArtificialInseminationDto,
+  ) {
+    return this.service.createArtificialInsemination(user.id, dto);
+  }
+}
+
+@Controller('weightings')
+@UseGuards(JwtAuthGuard)
+export class WeightingController {
+  constructor(private readonly service: LivestockRecordsService) {}
+
+  @Post()
+  create(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateWeightingDto,
+  ) {
+    return this.service.createWeighting(user.id, dto);
+  }
+
+  @Get('import/template')
+  async downloadTemplate(
+    @Res() response: Response,
+  ): Promise<void> {
+    const buffer = await this.service.buildWeightingTemplate();
+    response.set({
+      'Content-Type': XLSX_CONTENT_TYPE,
+      'Content-Disposition': 'attachment; filename="plantilla-pesajes.xlsx"',
+    });
+    response.send(buffer);
+  }
+
+  @Post('import')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_SIZE_BYTES } }),
+  )
+  import(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.service.importWeightings(user.id, file);
+  }
+}

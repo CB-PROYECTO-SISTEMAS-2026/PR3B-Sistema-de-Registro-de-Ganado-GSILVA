@@ -13,7 +13,49 @@ export class ActivityService {
     return user.role === 'OWNER' ? user.id : (user.userId ?? user.id);
   }
 
-  private include = { User_Activity_userIdToUser: { select: { id: true, firstName: true, lastName: true } }, User_Activity_responsibleIdToUser: { select: { id: true, firstName: true, lastName: true } }, Animal: { select: { id: true, tag: true, name: true } }, Corral: { select: { id: true, nombre: true } }, ActivityCorral: { include: { Corral: { select: { id: true, nombre: true } } } } } as const;
+  private include = {
+    User_Activity_userIdToUser: {
+      select: { id: true, firstName: true, lastName: true },
+    },
+    User_Activity_responsibleIdToUser: {
+      select: { id: true, firstName: true, lastName: true },
+    },
+    Animal: { select: { id: true, tag: true, name: true } },
+    Corral: { select: { id: true, nombre: true } },
+    ActivityCorral: {
+      include: { Corral: { select: { id: true, nombre: true } } },
+    },
+    Vaccination: {
+      include: {
+        Animal: { select: { id: true, tag: true, name: true } },
+        VaccinationDetail: {
+          include: {
+            Vaccine: {
+              select: {
+                id: true,
+                name: true,
+                dose: true,
+                administrationRoute: true,
+              },
+            },
+          },
+        },
+      },
+    },
+    Weighting: {
+      include: {
+        details: {
+          include: { Animal: { select: { id: true, tag: true, name: true } } },
+        },
+      },
+    },
+    Breeding: {
+      include: {
+        Father: { select: { id: true, tag: true, name: true, breed: true } },
+        Mother: { select: { id: true, tag: true, name: true, breed: true } },
+      },
+    },
+  } as const;
 
   async list(userId: string, filters: { priority?: string; category?: string; from?: string; to?: string; mine?: string }) {
     const ownerId = await this.ownerId(userId);
