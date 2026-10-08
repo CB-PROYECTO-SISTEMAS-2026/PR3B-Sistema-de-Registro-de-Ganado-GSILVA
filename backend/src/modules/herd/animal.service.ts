@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
 import { AnimalStatus } from '../../generated/prisma/enums';
@@ -16,7 +21,7 @@ export class AnimalService {
         data: {
           ...dto,
           id: dto.id,
-          birthDate: dto.birthDate ? new Date(dto.birthDate) : undefined,
+          birthDate: this.toOptionalDate(dto.birthDate),
           userId,
         },
       });
@@ -110,8 +115,16 @@ export class AnimalService {
       return await this.prisma.animal.update({
         where: { id },
         data: {
-          ...dto,
-          birthDate: dto.birthDate ? new Date(dto.birthDate) : undefined,
+          tag: dto.tag,
+          name: dto.name,
+          gender: dto.gender,
+          color: dto.color,
+          category: dto.category,
+          breed: dto.breed,
+          observation: dto.observation,
+          status: dto.status,
+          currentCorralId: dto.currentCorralId,
+          birthDate: this.toOptionalDate(dto.birthDate),
         },
       });
     } catch (error) {
@@ -121,12 +134,33 @@ export class AnimalService {
       ) {
         throw new ConflictException('Ya existe un animal con ese ID/tag');
       }
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2003'
+      ) {
+        throw new BadRequestException('El corral asociado no existe');
+      }
+      if (error instanceof Prisma.PrismaClientValidationError) {
+        throw new BadRequestException('Datos de animal inválidos');
+      }
       throw error;
     }
   }
 
+  private toOptionalDate(value?: string) {
+    if (!value) return undefined;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException('Fecha de nacimiento inválida');
+    }
+    return parsed;
+  }
+
   async remove(userId: string, id: string) {
     await this.findOne(userId, id);
-    await this.prisma.animal.delete({ where: { id } });
+    return this.prisma.animal.update({
+      where: { id },
+      data: { status: AnimalStatus.INACTIVE },
+    });
   }
 }

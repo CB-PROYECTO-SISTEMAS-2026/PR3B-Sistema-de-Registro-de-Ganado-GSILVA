@@ -12,3 +12,5 @@ streams:
     queries:
       - SELECT * FROM "Corral"
       - SELECT * FROM "Animal"
+      - SELECT * FROM "Death"
+      - SELECT * FROM "Activity"

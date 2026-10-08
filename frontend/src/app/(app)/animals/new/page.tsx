@@ -17,8 +17,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { PowerSyncContext } from "@powersync/react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { createAnimalRequest } from "@/features/herd/api";
+import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
 import { insertAnimal } from "@/features/herd/db";
-import { BREED_LABEL, CATEGORY_LABEL, COLOR_LABEL } from "@/features/herd/labels";
+import { BREED_LABEL, CATEGORY_LABEL, COLOR_LABEL, GENDER_LABEL } from "@/features/herd/labels";
 import type {
   AnimalBreed,
   AnimalCategory,
@@ -26,8 +27,6 @@ import type {
   AnimalGender,
 } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
-
-const NONE = "none";
 
 export default function NewAnimalPage() {
   const router = useRouter();
@@ -47,7 +46,7 @@ export default function NewAnimalPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!token || !user) return;
+    if (!user) return;
     setError(null);
     setIsSubmitting(true);
     try {
@@ -80,8 +79,11 @@ export default function NewAnimalPage() {
           userId: user.id,
           currentCorralId: null,
         });
-      } else {
+      } else if (token) {
         await createAnimalRequest(token, payload);
+      } else {
+        setError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
+        return;
       }
       router.push("/animals");
     } catch (err) {
@@ -124,77 +126,57 @@ export default function NewAnimalPage() {
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label>Sexo</Label>
-                <Select value={gender} onValueChange={(value) => setGender(value as AnimalGender)}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="FEMALE">Hembra</SelectItem>
-                    <SelectItem value="MALE">Macho</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>Categoría</Label>
                 <Select
-                  value={category || NONE}
-                  onValueChange={(value) =>
-                    setCategory(value === NONE ? "" : (value as AnimalCategory))
-                  }
+                  items={GENDER_LABEL}
+                  value={gender}
+                  onValueChange={(value) => setGender(value as AnimalGender)}
+                  itemToStringLabel={(item) => GENDER_LABEL[item as AnimalGender]}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Sin especificar" />
+                    <SelectValue>
+                      {(value: AnimalGender | null) =>
+                        value ? GENDER_LABEL[value] : "Seleccionar"
+                      }
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NONE}>Sin especificar</SelectItem>
-                    {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
+                    {Object.entries(GENDER_LABEL).map(([value, label]) => (
                       <SelectItem key={value} value={value}>
                         {label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label>Categoría</Label>
+                <LabeledSelect<AnimalCategory>
+                  value={category}
+                  onValueChange={setCategory}
+                  options={CATEGORY_LABEL}
+                  emptyLabel="Sin especificar"
+                />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <Label>Raza</Label>
-                <Select
-                  value={breed || NONE}
-                  onValueChange={(value) => setBreed(value === NONE ? "" : (value as AnimalBreed))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Sin especificar" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>Sin especificar</SelectItem>
-                    {Object.entries(BREED_LABEL).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <LabeledSelect<AnimalBreed>
+                  value={breed}
+                  onValueChange={setBreed}
+                  options={BREED_LABEL}
+                  emptyLabel="Sin especificar"
+                />
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label>Color</Label>
-                <Select
-                  value={color || NONE}
-                  onValueChange={(value) => setColor(value === NONE ? "" : (value as AnimalColor))}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Sin especificar" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NONE}>Sin especificar</SelectItem>
-                    {Object.entries(COLOR_LABEL).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <LabeledSelect<AnimalColor>
+                  value={color}
+                  onValueChange={setColor}
+                  options={COLOR_LABEL}
+                  emptyLabel="Sin especificar"
+                />
               </div>
             </div>
 

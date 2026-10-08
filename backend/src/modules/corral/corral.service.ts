@@ -26,15 +26,29 @@ export class CorralService {
 
     async create(userId: string, dto: CreateCorralDto) {
         const ownerId = await this.ownerId(userId);
-        return this.prisma.corral.create({
-            data: {
-                id: dto.id,
-                nombre: dto.nombre,
-                hectareas: dto.hectareas,
-                capacidadMaxima: dto.capacidadMaxima,
-                userId: ownerId,
-            },
-        });
+        try {
+            return await this.prisma.corral.create({
+                data: {
+                    id: dto.id,
+                    nombre: dto.nombre,
+                    hectareas: dto.hectareas,
+                    capacidadMaxima: dto.capacidadMaxima,
+                    userId: ownerId,
+                },
+            });
+        } catch (error) {
+            if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === 'P2002' &&
+                dto.id
+            ) {
+                const existing = await this.prisma.corral.findFirst({
+                    where: { id: dto.id, userId: ownerId },
+                });
+                if (existing) return existing;
+            }
+            throw error;
+        }
     }
 
     async findAll(userId: string) {

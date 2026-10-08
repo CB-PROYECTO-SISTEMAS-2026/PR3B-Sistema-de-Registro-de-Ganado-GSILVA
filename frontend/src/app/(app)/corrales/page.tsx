@@ -2,7 +2,8 @@
 
 import type { ColumnDef } from "@tanstack/react-table";
 import { ArrowRightLeft, Plus, UserPlus, Warehouse } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
+import { PowerSyncContext } from "@powersync/react";
+import { useContext, useMemo, useState, type FormEvent } from "react";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +27,7 @@ import {
 import { useCorrals } from "@/features/corrals/hooks/useCorrals";
 import type { Corral } from "@/features/corrals/types";
 import { AssignAnimalsDialog } from "@/features/corrals/components/AssignAnimalsDialog";
+import { insertCorral } from "@/features/herd/db";
 
 const ALL = "all";
 const GENDER_LABEL: Record<AnimalGender, string> = {
@@ -38,7 +40,8 @@ const CATEGORY_OPTIONS = Object.keys(CATEGORY_LABEL) as AnimalCategory[];
 type MoveStep = 1 | 2 | 3;
 
 export default function CorralesPage() {
-    const { token } = useAuth();
+    const db = useContext(PowerSyncContext);
+    const { token, user } = useAuth();
     const { list, isLoading, error, refresh } = useCorrals();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isMoveOpen, setIsMoveOpen] = useState(false);
@@ -105,15 +108,31 @@ export default function CorralesPage() {
         event.preventDefault();
         setFormError(null);
 
-        if (!token) return;
+        if (!user) return;
 
         setIsSubmitting(true);
         try {
-            await createCorralRequest(token, {
-                nombre,
-                hectareas: hectareas ? Number(hectareas) : undefined,
-                capacidadMaxima: Number(capacidadMaxima),
-            });
+            if (db) {
+                const now = new Date().toISOString();
+                await insertCorral(db, {
+                    id: crypto.randomUUID(),
+                    nombre,
+                    hectareas: hectareas ? Number(hectareas) : null,
+                    capacidadMaxima: Number(capacidadMaxima),
+                    createdAt: now,
+                    updatedAt: now,
+                    userId: user.id,
+                });
+            } else if (token) {
+                await createCorralRequest(token, {
+                    nombre,
+                    hectareas: hectareas ? Number(hectareas) : undefined,
+                    capacidadMaxima: Number(capacidadMaxima),
+                });
+            } else {
+                setFormError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
+                return;
+            }
             setNombre("");
             setHectareas("");
             setCapacidadMaxima("");

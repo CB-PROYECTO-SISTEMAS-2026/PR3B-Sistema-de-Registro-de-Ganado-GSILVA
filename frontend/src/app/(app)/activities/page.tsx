@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { PowerSyncContext } from "@powersync/react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import {
   Activity as ActivityIcon,
   CalendarDays,
@@ -30,6 +31,12 @@ import {
 import { listStaff, StaffUser } from "@/features/users/api";
 import { ActivityRegistrationDialog } from "@/features/activities/components/ActivityRegistrationDialog";
 import { EditSpecializedActivityDialog } from "@/features/activities/components/EditSpecializedActivityDialog";
+import { useActivities } from "@/features/activities/hooks/useActivities";
+import {
+  deleteActivityRecord,
+  insertActivity,
+  updateActivityRecord,
+} from "@/features/herd/db";
 
 const categoryLabels: Record<ActivityCategory, string> = {
   WEIGHING: "Pesaje",
@@ -46,8 +53,9 @@ const priorityLabels: Record<ActivityPriority, string> = {
 };
 
 export default function ActivitiesPage() {
+  const db = useContext(PowerSyncContext);
   const { token, user } = useAuth();
-  const [activities, setActivities] = useState<Activity[]>([]);
+  const [remoteActivities, setActivities] = useState<Activity[]>([]);
   const [staff, setStaff] = useState<StaffUser[]>([]);
   const [filters, setFilters] = useState({
     priority: "",
@@ -68,7 +76,21 @@ export default function ActivitiesPage() {
     responsibleId: "",
   });
 
+  const { activities: localActivities } = useActivities(filters);
+  const activities = db ? localActivities : remoteActivities;
+
   const load = useCallback(async () => {
+    if (db) {
+      if (token && user?.role === "OWNER") {
+        try {
+          const users = await listStaff(token);
+          setStaff(users.filter((item) => item.status === "ACTIVE"));
+        } catch {
+          setStaff([]);
+        }
+      }
+      return;
+    }
     if (!token) return;
     try {
       const items = await listActivities(
@@ -92,14 +114,14 @@ export default function ActivitiesPage() {
           : "No se pudieron cargar las actividades",
       );
     }
-  }, [token, filters, user]);
+  }, [db, token, filters, user]);
   useEffect(() => {
     void load();
   }, [load]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!token || !form.title.trim()) return;
+    if (!user || !form.title.trim()) return;
     try {
       const payload = {
         ...form,
@@ -108,10 +130,43 @@ export default function ActivitiesPage() {
         expirationDate: form.expirationDate || undefined,
         responsibleId: form.responsibleId || undefined,
       };
-      if (editingActivityId) {
-        await updateActivity(token, editingActivityId, payload);
+      if (db) {
+        const now = new Date().toISOString();
+        if (editingActivityId) {
+          await updateActivityRecord(db, editingActivityId, {
+            title: payload.title,
+            description: payload.description ?? null,
+            priority: payload.priority,
+            category: payload.category,
+            expirationDate: payload.expirationDate ?? null,
+            responsibleId: payload.responsibleId ?? user.id,
+          });
+        } else {
+          await insertActivity(db, {
+            id: crypto.randomUUID(),
+            title: payload.title,
+            description: payload.description ?? null,
+            priority: payload.priority,
+            category: payload.category,
+            status: "PENDING",
+            expirationDate: payload.expirationDate ?? null,
+            registerDate: now,
+            updateDate: now,
+            userId: user.id,
+            responsibleId: payload.responsibleId ?? user.id,
+            animalId: null,
+            corralId: null,
+          });
+        }
+      } else if (token) {
+        if (editingActivityId) {
+          await updateActivity(token, editingActivityId, payload);
+        } else {
+          await createActivity(token, payload);
+        }
       } else {
-        await createActivity(token, payload);
+        setError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
+        return;
       }
       setForm({
         title: "",
@@ -132,6 +187,16 @@ export default function ActivitiesPage() {
   }
 
   async function complete(item: Activity) {
+    if (db) {
+      try {
+        await updateActivityRecord(db, item.id, {
+          status: item.status === "COMPLETED" ? "PENDING" : "COMPLETED",
+        });
+      } catch {
+        setError("No se pudo actualizar la actividad");
+      }
+      return;
+    }
     if (!token) return;
     try {
       await updateActivity(token, item.id, {
@@ -147,7 +212,16 @@ export default function ActivitiesPage() {
     }
   }
   async function remove(id: string) {
-    if (!token || !window.confirm("Eliminar esta actividad?")) return;
+    if (!window.confirm("Eliminar esta actividad?")) return;
+    if (db) {
+      try {
+        await deleteActivityRecord(db, id);
+      } catch {
+        setError("No se pudo eliminar");
+      }
+      return;
+    }
+    if (!token) return;
     try {
       await deleteActivity(token, id);
       await load();

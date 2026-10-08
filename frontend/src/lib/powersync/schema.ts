@@ -31,11 +31,46 @@ const Animal = new Table(
   { indexes: { user: ["userId"], corral: ["currentCorralId"] } },
 );
 
+const Activity = new Table(
+  {
+    title: column.text,
+    description: column.text,
+    priority: column.text,
+    expirationDate: column.text,
+    status: column.text,
+    category: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+    responsibleId: column.text,
+    animalId: column.text,
+    corralId: column.text,
+  },
+  { indexes: { user: ["userId"], responsible: ["responsibleId"] } },
+);
+
+const Death = new Table(
+  {
+    animalId: column.text,
+    observations: column.text,
+    cause: column.text,
+    date: column.text,
+    registerDate: column.text,
+    lastUpdate: column.text,
+    userId: column.text,
+  },
+  { indexes: { animal: ["animalId"], user: ["userId"] } },
+);
+
 export const AppSchema = new Schema({
   Corral,
   Animal,
+  Death,
+  Activity,
 });
 
 export type Database = (typeof AppSchema)["types"];
 export type CorralRecord = Database["Corral"];
 export type AnimalRecord = Database["Animal"];
+export type DeathRecord = Database["Death"];
+export type ActivityRecord = Database["Activity"];

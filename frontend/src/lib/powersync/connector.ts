@@ -33,20 +33,51 @@ export class BackendConnector implements PowerSyncBackendConnector {
 
     try {
       for (const op of transaction.crud) {
-        const record = { ...op.opData, id: op.id };
+        const record = { ...(op.opData ?? {}), id: op.id } as Record<string, unknown>;
 
         if (op.op === UpdateType.PUT) {
-          await request(apiUrl, accessToken, "POST", tableToPath(op.table), toCreateBody(op.table, record));
+          if (op.table === "Death") {
+            await ensureAnimalExists(database, apiUrl, accessToken, String(record.animalId ?? ""));
+          }
+          const status = await request(
+            apiUrl,
+            accessToken,
+            "POST",
+            tableToPath(op.table),
+            toCreateBody(op.table, record),
+          );
+          if (status === 404 && op.table === "Death") {
+            await ensureAnimalExists(database, apiUrl, accessToken, String(record.animalId ?? ""));
+            await request(
+              apiUrl,
+              accessToken,
+              "POST",
+              "/deaths",
+              toCreateBody("Death", record),
+            );
+          }
         } else if (op.op === UpdateType.PATCH) {
-          await request(
+          const status = await request(
             apiUrl,
             accessToken,
             "PATCH",
             `${tableToPath(op.table)}/${op.id}`,
             toPatchBody(op.table, op.opData ?? {}),
           );
+          if (status === 404 && op.table === "Animal") {
+            await ensureAnimalExists(database, apiUrl, accessToken, op.id);
+          }
         } else if (op.op === UpdateType.DELETE) {
-          await request(apiUrl, accessToken, "DELETE", `${tableToPath(op.table)}/${op.id}`);
+          if (op.table === "Animal") {
+            const status = await request(apiUrl, accessToken, "PATCH", `/animals/${op.id}`, {
+              status: "INACTIVE",
+            });
+            if (status === 404) {
+              await ensureAnimalExists(database, apiUrl, accessToken, op.id);
+            }
+          } else {
+            await request(apiUrl, accessToken, "DELETE", `${tableToPath(op.table)}/${op.id}`);
+          }
         }
       }
 
@@ -58,70 +89,160 @@ export class BackendConnector implements PowerSyncBackendConnector {
   }
 }
 
+async function ensureAnimalExists(
+  database: CommonPowerSyncDatabase,
+  apiUrl: string,
+  accessToken: string,
+  animalId: string,
+) {
+  if (!animalId) return;
+  const row = await database.getOptional<Record<string, unknown>>(
+    "SELECT * FROM Animal WHERE id = ?",
+    [animalId],
+  );
+  if (!row) return;
+  const status = await request(
+    apiUrl,
+    accessToken,
+    "POST",
+    "/animals",
+    toCreateBody("Animal", { ...row, id: animalId }),
+  );
+  if (status !== 200 && status !== 201 && status !== 409) {
+    throw new Error(`API POST /animals → ${status}`);
+  }
+}
+
 function tableToPath(table: string): string {
   switch (table) {
     case "Animal":
       return "/animals";
     case "Corral":
       return "/corrales";
+    case "Death":
+      return "/deaths";
+    case "Activity":
+      return "/activities";
     default:
       throw new Error(`Tabla sin ruta de upload: ${table}`);
   }
 }
 
-function omitEmpty(value: unknown) {
-  if (value === "" || value === null || value === undefined) {
-    return undefined;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function compact(record: Record<string, unknown>) {
+  const body: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (value === "" || value === null || value === undefined) continue;
+    body[key] = value;
   }
-  return value;
+  return body;
+}
+
+function toDateOnly(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  const date = value.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined;
+}
+
+function toUuid(value: unknown) {
+  return typeof value === "string" && UUID_RE.test(value) ? value : undefined;
 }
 
 function toCreateBody(table: string, record: Record<string, unknown>) {
   if (table === "Animal") {
-    return {
-      id: record.id,
+    return compact({
+      id: toUuid(record.id) ?? record.id,
       tag: record.tag,
-      name: omitEmpty(record.name),
+      name: record.name,
       gender: record.gender,
-      color: omitEmpty(record.color),
-      category: omitEmpty(record.category),
-      breed: omitEmpty(record.breed),
-      birthDate: omitEmpty(record.birthDate),
-      observation: omitEmpty(record.observation),
-      status: omitEmpty(record.status),
-      currentCorralId: omitEmpty(record.currentCorralId),
-    };
+      color: record.color,
+      category: record.category,
+      breed: record.breed,
+      birthDate: toDateOnly(record.birthDate),
+      observation: record.observation,
+      status: record.status,
+      currentCorralId: toUuid(record.currentCorralId),
+    });
   }
 
-  return {
+  if (table === "Death") {
+    return compact({
+      id: record.id,
+      animalId: record.animalId,
+      date: toDateOnly(record.date) ?? record.date,
+      cause: record.cause,
+      observations: record.observations,
+    });
+  }
+
+  if (table === "Activity") {
+    return compact({
+      id: record.id,
+      title: record.title,
+      description: record.description,
+      priority: record.priority,
+      category: record.category,
+      expirationDate: toDateOnly(record.expirationDate),
+      responsibleId: toUuid(record.responsibleId),
+      animalId: toUuid(record.animalId),
+      corralId: toUuid(record.corralId),
+    });
+  }
+
+  return compact({
     id: record.id,
     nombre: record.nombre,
-    hectareas: omitEmpty(record.hectareas),
+    hectareas: record.hectareas === "" ? undefined : record.hectareas,
     capacidadMaxima: record.capacidadMaxima,
-  };
+  });
 }
 
 function toPatchBody(table: string, record: Record<string, unknown>) {
-  const { id: _id, userId: _userId, registerDate: _registerDate, updateDate: _updateDate, createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = record;
+  const changed = (mapped: Record<string, unknown>) =>
+    compact(
+      Object.fromEntries(
+        Object.entries(mapped).filter(([key]) =>
+          Object.prototype.hasOwnProperty.call(record, key),
+        ),
+      ),
+    );
+
   if (table === "Animal") {
-    return {
-      tag: omitEmpty(rest.tag),
-      name: omitEmpty(rest.name),
-      gender: omitEmpty(rest.gender),
-      color: omitEmpty(rest.color),
-      category: omitEmpty(rest.category),
-      breed: omitEmpty(rest.breed),
-      birthDate: omitEmpty(rest.birthDate),
-      observation: omitEmpty(rest.observation),
-      status: omitEmpty(rest.status),
-      currentCorralId: omitEmpty(rest.currentCorralId),
-    };
+    return changed({
+      tag: record.tag,
+      name: record.name,
+      gender: record.gender,
+      color: record.color,
+      category: record.category,
+      breed: record.breed,
+      birthDate: toDateOnly(record.birthDate),
+      observation: record.observation,
+      status: record.status,
+      currentCorralId: toUuid(record.currentCorralId),
+    });
   }
-  return {
-    nombre: omitEmpty(rest.nombre),
-    hectareas: omitEmpty(rest.hectareas),
-    capacidadMaxima: omitEmpty(rest.capacidadMaxima),
-  };
+
+  if (table === "Activity") {
+    return changed({
+      title: record.title,
+      description: record.description,
+      priority: record.priority,
+      category: record.category,
+      status: record.status,
+      expirationDate: toDateOnly(record.expirationDate),
+      responsibleId: toUuid(record.responsibleId),
+      animalId: toUuid(record.animalId),
+      corralId: toUuid(record.corralId),
+    });
+  }
+
+  return changed({
+    nombre: record.nombre,
+    hectareas: record.hectareas,
+    capacidadMaxima: record.capacidadMaxima,
+  });
 }
 
 async function request(
@@ -130,7 +251,7 @@ async function request(
   method: string,
   path: string,
   body?: unknown,
-) {
+): Promise<number> {
   const headers: Record<string, string> = {
     Authorization: `Bearer ${accessToken}`,
   };
@@ -145,7 +266,16 @@ async function request(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
-  if (!response.ok && !(method === "DELETE" && response.status === 404)) {
-    throw new Error(`API ${method} ${path} → ${response.status}`);
+  if (
+    response.ok ||
+    response.status === 409 ||
+    (response.status === 404 && (method === "PATCH" || method === "DELETE" || path === "/deaths"))
+  ) {
+    return response.status;
   }
+
+  const details = await response.text().catch(() => "");
+  throw new Error(
+    `API ${method} ${path} → ${response.status}${details ? `: ${details}` : ""}`,
+  );
 }

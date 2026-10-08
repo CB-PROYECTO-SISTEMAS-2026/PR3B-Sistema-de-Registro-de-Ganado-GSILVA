@@ -53,6 +53,7 @@ export const STATUS_LABEL: Record<AnimalStatus, string> = {
   ACTIVE: 'Activo',
   SOLD: 'Vendido',
   DEAD: 'Muerto',
+  INACTIVE: 'Inactivo',
 };
 
 function invertLabelMap<T extends string>(
