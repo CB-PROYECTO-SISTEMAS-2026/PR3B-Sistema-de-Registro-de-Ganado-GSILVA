@@ -28,6 +28,12 @@ export function getPowerSyncDb(): PowerSyncDatabase {
     logger,
   });
 
-  void dbInstance.connect(new BackendConnector());
+  const syncConfigured = Boolean(
+    process.env.NEXT_PUBLIC_POWERSYNC_URL?.trim() &&
+      process.env.NEXT_PUBLIC_POWERSYNC_TOKEN?.trim(),
+  );
+  if (syncConfigured) {
+    void dbInstance.connect(new BackendConnector());
+  }
   return dbInstance;
 }
