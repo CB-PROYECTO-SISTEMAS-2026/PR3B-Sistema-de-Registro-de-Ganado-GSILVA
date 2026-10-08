@@ -1,7 +1,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowRightLeft, Plus, Warehouse } from "lucide-react";
+import { ArrowRightLeft, Plus, UserPlus, Warehouse } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ import {
 } from "@/features/corrals/api";
 import { useCorrals } from "@/features/corrals/hooks/useCorrals";
 import type { Corral } from "@/features/corrals/types";
+import { AssignAnimalsDialog } from "@/features/corrals/components/AssignAnimalsDialog";
 
 const ALL = "all";
 const GENDER_LABEL: Record<AnimalGender, string> = {
@@ -41,6 +42,8 @@ export default function CorralesPage() {
     const { list, isLoading, error, refresh } = useCorrals();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [isMoveOpen, setIsMoveOpen] = useState(false);
+    const [isAssignOpen, setIsAssignOpen] = useState(false);
+    const [assignNotice, setAssignNotice] = useState<string | null>(null);
     const [nombre, setNombre] = useState("");
     const [hectareas, setHectareas] = useState("");
     const [capacidadMaxima, setCapacidadMaxima] = useState("");
@@ -246,6 +249,10 @@ export default function CorralesPage() {
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
+                    <Button type="button" variant="outline" onClick={() => { setAssignNotice(null); setIsAssignOpen(true); }}>
+                        <UserPlus className="h-4 w-4" />
+                        Asignar animales
+                    </Button>
                     <Button type="button" variant="outline" onClick={openMoveModal}>
                         <ArrowRightLeft className="h-4 w-4" />
                         Mover en Masa
@@ -256,6 +263,17 @@ export default function CorralesPage() {
                     </Button>
                 </div>
             </div>
+
+            {assignNotice && <p role="status" className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-primary">{assignNotice}</p>}
+            <AssignAnimalsDialog
+                open={isAssignOpen}
+                corrals={list?.items ?? []}
+                onOpenChange={setIsAssignOpen}
+                onAssigned={async (count) => {
+                    setAssignNotice(`${count} animales asignados al corral.`);
+                    refresh();
+                }}
+            />
 
             <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Card>

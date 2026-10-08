@@ -24,7 +24,8 @@ import {
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
-import type { ActivityCategory } from "../api";
+import type { ActivityCategory } from "@/features/activities/api";
+import { ReproductiveRegistrationDialog } from "./ReproductiveRegistrationDialog";
 import {
   createArtificialInseminationRequest,
   createVaccineRequest,
@@ -45,25 +46,8 @@ interface ActivityRegistrationDialogProps {
   onSelectTask: (category: ActivityCategory) => void;
 }
 
-type Stage =
-  "categories" | "reproductive" | "insemination" | "vaccination" | "weighting";
+type Stage = "categories" | "insemination" | "vaccination" | "weighting";
 type WeightingMode = "manual" | "bulk";
-
-const taskCategories: {
-  title: string;
-  description: string;
-  category: ActivityCategory;
-  icon: typeof ClipboardList;
-  color: string;
-}[] = [
-  {
-    title: "Parto",
-    description: "Registrar seguimiento de partos",
-    category: "CALVING",
-    icon: ClipboardList,
-    color: "text-amber-600 bg-amber-500/10",
-  },
-];
 
 export function ActivityRegistrationDialog({
   open,
@@ -74,6 +58,7 @@ export function ActivityRegistrationDialog({
   const { token } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>("categories");
+  const [reproductiveOpen, setReproductiveOpen] = useState(false);
   const [mode, setMode] = useState<WeightingMode>("manual");
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [vaccines, setVaccines] = useState<VaccineOption[]>([]);
@@ -148,6 +133,10 @@ export function ActivityRegistrationDialog({
     };
   }, [open, token]);
 
+  useEffect(() => {
+    if (!open && fileInputRef.current) fileInputRef.current.value = "";
+  }, [open]);
+
   const visibleAnimals = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     if (!query) return animals;
@@ -168,7 +157,6 @@ export function ActivityRegistrationDialog({
       setError(null);
       setImportReport(null);
       setShowVaccineForm(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     }
     onOpenChange(nextOpen);
   }
@@ -191,6 +179,14 @@ export function ActivityRegistrationDialog({
         ? current.filter((id) => !visibleIds.includes(id))
         : [...new Set([...current, ...visibleIds])],
     );
+  }
+
+  function openInsemination() {
+    setReproductiveOpen(false);
+    setStage("insemination");
+    setSelectedAnimalIds([]);
+    setError(null);
+    onOpenChange(true);
   }
 
   async function handleCreateVaccine() {
@@ -344,11 +340,6 @@ export function ActivityRegistrationDialog({
     }
   }
 
-  function chooseTask(category: ActivityCategory) {
-    resetAndClose(false);
-    onSelectTask(category);
-  }
-
   async function handleInseminationSubmit(
     event: React.FormEvent<HTMLFormElement>,
   ) {
@@ -380,6 +371,7 @@ export function ActivityRegistrationDialog({
   }
 
   return (
+    <>
     <Dialog open={open} onOpenChange={resetAndClose}>
       <DialogPopup className="max-h-[90vh] max-w-3xl overflow-y-auto p-0">
         <div className="sticky top-0 z-10 flex items-start gap-3 border-b bg-background px-6 py-5 pr-14">
@@ -402,10 +394,8 @@ export function ActivityRegistrationDialog({
                 ? "Registrar nueva actividad"
                 : stage === "vaccination"
                   ? "Registrar Vacunación"
-                  : stage === "reproductive"
-                    ? "Actividades Reproductivas"
-                    : stage === "insemination"
-                      ? "Inseminación Artificial"
+                  : stage === "insemination"
+                    ? "Inseminación Artificial"
                       : mode === "manual"
                         ? "Registrar Pesaje"
                         : "Carga masiva de Pesajes"}
@@ -415,10 +405,8 @@ export function ActivityRegistrationDialog({
                 ? "Selecciona el tipo de registro que deseas realizar."
                 : stage === "vaccination"
                   ? "Registra la aplicación de vacunas a tus animales."
-                  : stage === "reproductive"
-                    ? "Selecciona el registro reproductivo que deseas realizar."
-                    : stage === "insemination"
-                      ? "Registra el servicio y las hembras inseminadas."
+                  : stage === "insemination"
+                    ? "Registra el servicio y las hembras inseminadas."
                       : mode === "manual"
                         ? "Registra el peso de uno o varios animales."
                         : "Importa varios pesajes desde Excel o CSV."}
@@ -449,12 +437,15 @@ export function ActivityRegistrationDialog({
                   description: "Inseminación, partos y tactos",
                   icon: HeartPulse,
                   color: "text-pink-600 bg-pink-500/10",
-                  action: () => setStage("reproductive"),
+                  action: () => { resetAndClose(false); setReproductiveOpen(true); },
                 },
-                ...taskCategories.map((task) => ({
-                  ...task,
-                  action: () => chooseTask(task.category),
-                })),
+                {
+                  title: "Actividad general",
+                  description: "Crear una tarea para la granja",
+                  icon: ClipboardList,
+                  color: "text-amber-700 bg-amber-500/10",
+                  action: () => { resetAndClose(false); onSelectTask("GENERAL"); },
+                },
               ].map((item) => {
                 const Icon = item.icon;
                 return (
@@ -497,64 +488,6 @@ export function ActivityRegistrationDialog({
                 </p>
               )}
             </>
-          )}
-
-          {stage === "reproductive" && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setStage("insemination");
-                  setSelectedAnimalIds([]);
-                  setError(null);
-                }}
-                className="flex min-h-24 items-center gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/30"
-              >
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-pink-500/10 text-pink-600">
-                  <HeartPulse className="h-5 w-5" />
-                </span>
-                <span>
-                  <span className="block font-semibold">
-                    Inseminación Artificial
-                  </span>
-                  <span className="mt-0.5 block text-sm text-muted-foreground">
-                    Registrar servicio de IA
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => chooseTask("PREGNANCY_CHECK")}
-                className="flex min-h-24 items-center gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/30"
-              >
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-violet-500/10 text-violet-600">
-                  <ClipboardList className="h-5 w-5" />
-                </span>
-                <span>
-                  <span className="block font-semibold">Tacto/Detección</span>
-                  <span className="mt-0.5 block text-sm text-muted-foreground">
-                    Registrar control reproductivo
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => chooseTask("CALVING")}
-                className="flex min-h-24 items-center gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/30"
-              >
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-600">
-                  <ClipboardList className="h-5 w-5" />
-                </span>
-                <span>
-                  <span className="block font-semibold">
-                    Registro de Partos
-                  </span>
-                  <span className="mt-0.5 block text-sm text-muted-foreground">
-                    Crear actividad de parto
-                  </span>
-                </span>
-              </button>
-            </div>
           )}
 
           {stage === "insemination" && (
@@ -1005,6 +938,13 @@ export function ActivityRegistrationDialog({
         </div>
       </DialogPopup>
     </Dialog>
+    <ReproductiveRegistrationDialog
+      open={reproductiveOpen}
+      onOpenChange={setReproductiveOpen}
+      onSuccess={onSuccess}
+      onOpenInsemination={openInsemination}
+    />
+    </>
   );
 }
 

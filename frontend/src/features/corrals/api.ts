@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api/client";
+import type { AnimalListResponse } from "@/features/herd/types";
 import type { Corral, CorralListResponse, CreateCorralPayload } from "./types";
 
 export type MassMoveAnimalsPayload = {
@@ -23,6 +24,18 @@ export interface MassMoveAnimalsResponse {
     preview: boolean;
     corralOrigen: Corral;
     corralDestino: Corral;
+}
+
+export function listUnassignedAnimalsRequest(token: string, page = 1, limit = 100) {
+    return apiFetch<AnimalListResponse>(`/corrales/animales-sin-asignar?page=${page}&limit=${limit}`, { token });
+}
+
+export function assignAnimalsRequest(token: string, corralId: string, animalIds: string[]) {
+    return apiFetch<{ assigned: number; corral: Corral }>("/corrales/asignar-animales", {
+        method: "POST",
+        body: { corralId, animalIds },
+        token,
+    });
 }
 
 export function listCorralsRequest(token: string) {

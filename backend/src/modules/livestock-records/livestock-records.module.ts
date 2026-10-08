@@ -4,13 +4,14 @@ import { LivestockRecordsService } from './livestock-records.service';
 import {
   BreedingController,
   LivestockAnimalsController,
+  ReproductiveRecordsController,
   VaccinationController,
   WeightingController,
 } from './livestock-records.controller';
 
 @Module({
   imports: [AuthModule],
-  controllers: [LivestockAnimalsController, VaccinationController, WeightingController, BreedingController],
+  controllers: [LivestockAnimalsController, VaccinationController, WeightingController, BreedingController, ReproductiveRecordsController],
   providers: [LivestockRecordsService],
 })
 export class LivestockRecordsModule {}

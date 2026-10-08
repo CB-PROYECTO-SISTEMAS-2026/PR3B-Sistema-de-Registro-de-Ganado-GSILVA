@@ -29,6 +29,9 @@ model Activity {
   Vaccination                       Vaccination?
   Weighting                         Weighting?
   Breeding                          Breeding?
+  Calving                           Calving?
+  PregnancyCheck                    PregnancyCheck?
+  PregnancyLoss                     PregnancyLoss?
 
   @@index([expirationDate])
   @@index([responsibleId, status])
@@ -60,11 +63,13 @@ model Animal {
   birthDate         DateTime?
   category          AnimalCategory?
   breed             AnimalBreed?
+  calvingId         String?         @db.Uuid
   Activity          Activity[]
   Vaccination       Vaccination[]
   WeightingDetail   WeightingDetail[]
   BreedingsAsFather Breeding[]        @relation("BreedingFather")
   BreedingsAsMother Breeding[]        @relation("BreedingMother")
+  Calving           Calving?          @relation(fields: [calvingId], references: [id], onDelete: SetNull)
   Corral            Corral?           @relation(fields: [currentCorralId], references: [id])
   User              User              @relation(fields: [userId], references: [id])
 }
@@ -117,6 +122,9 @@ model User {
   Vaccinations                          Vaccination[]
   Weightings                            Weighting[]
   Breedings                             Breeding[]
+  Calvings                              Calving[]
+  PregnancyChecks                      PregnancyCheck[]
+  PregnancyLosses                      PregnancyLoss[]
   ReportsUploaded                       Report[]      @relation("ReportUploader")
   ReportsOwned                          Report[]      @relation("ReportOwner")
   appliedVaccines                       VaccineType[] @default([])
@@ -226,6 +234,7 @@ model WeightingDetail {
 model Breeding {
   id           String         @id @db.Uuid
   type         BreedingType   @default(ARTIFICIAL_INSEMINATION)
+  pregnancyState BreedingState @default(SERVICE_RECORDED)
   date         DateTime
   dueDate      DateTime?
   status       ActivityStatus @default(COMPLETED)
@@ -238,10 +247,68 @@ model Breeding {
   User         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   Father       Animal?        @relation("BreedingFather", fields: [fatherId], references: [id], onDelete: SetNull)
   Mother       Animal         @relation("BreedingMother", fields: [motherId], references: [id], onDelete: Cascade)
+  Calvings     Calving[]
+  PregnancyChecks PregnancyCheck[]
+  PregnancyLosses PregnancyLoss[]
 
   @@index([userId, date])
   @@index([motherId, date])
   @@index([fatherId])
+}
+
+model Calving {
+  id           String         @id @db.Uuid
+  date         DateTime
+  observation  String?
+  status       ActivityStatus @default(COMPLETED)
+  registerDate DateTime       @default(now())
+  updateDate   DateTime       @updatedAt
+  userId       String         @db.Uuid
+  breedingId   String         @unique @db.Uuid
+  Activity     Activity       @relation(fields: [id], references: [id], onDelete: Cascade)
+  User         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Breeding     Breeding       @relation(fields: [breedingId], references: [id], onDelete: Cascade)
+  Animals      Animal[]
+
+  @@index([userId, registerDate])
+}
+
+model PregnancyCheck {
+  id           String              @id @db.Uuid
+  method       PregnancyCheckMethod
+  diagnosis    PregnancyDiagnosis
+  observation  String?
+  date         DateTime
+  registerDate DateTime            @default(now())
+  updateDate   DateTime            @updatedAt
+  userId       String              @db.Uuid
+  breedingId   String              @db.Uuid
+  Activity     Activity            @relation(fields: [id], references: [id], onDelete: Cascade)
+  User         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Breeding     Breeding            @relation(fields: [breedingId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@index([breedingId, date])
+}
+
+model PregnancyLoss {
+  id            String           @id @default(uuid()) @db.Uuid
+  type          PregnancyLossType
+  date          DateTime
+  probableCause String?
+  observation   String?
+  status        ActivityStatus   @default(COMPLETED)
+  registerDate  DateTime         @default(now())
+  updateDate    DateTime         @updatedAt
+  userId        String           @db.Uuid
+  breedingId    String           @db.Uuid
+  activityId    String           @unique @db.Uuid
+  User          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Breeding      Breeding         @relation(fields: [breedingId], references: [id], onDelete: Cascade)
+  Activity      Activity         @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([userId, registerDate])
+  @@index([breedingId])
 }
 
 model Report {
@@ -288,6 +355,31 @@ enum ActivityCategory {
 
 enum BreedingType {
   ARTIFICIAL_INSEMINATION
+}
+
+enum BreedingState {
+  SERVICE_RECORDED
+  PREGNANT
+  NOT_PREGNANT
+  CALVED
+  LOSS
+}
+
+enum PregnancyCheckMethod {
+  RECTAL
+  ULTRASOUND
+}
+
+enum PregnancyDiagnosis {
+  PREGNANT
+  NOT_PREGNANT
+}
+
+enum PregnancyLossType {
+  ABORTION
+  EMBRYONIC_LOSS
+  STILLBIRTH
+  OTHER
 }
 
 enum ActivityStatus {

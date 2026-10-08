@@ -24,6 +24,14 @@ import { CreateArtificialInseminationDto } from './dto/create-artificial-insemin
 import { UpdateVaccinationDto } from './dto/update-vaccination.dto';
 import { UpdateWeightingDto } from './dto/update-weighting.dto';
 import { UpdateBreedingDto } from './dto/update-breeding.dto';
+import { CreateCalvingDto } from './dto/create-calving.dto';
+import { CreatePregnancyCheckDto } from './dto/create-pregnancy-check.dto';
+import { CreatePregnancyLossDto } from './dto/create-pregnancy-loss.dto';
+import {
+  UpdateCalvingDto,
+  UpdatePregnancyCheckDto,
+  UpdatePregnancyLossDto,
+} from './dto/update-reproductive-record.dto';
 import { LivestockRecordsService } from './livestock-records.service';
 
 const XLSX_CONTENT_TYPE =
@@ -85,6 +93,11 @@ export class VaccinationController {
 export class BreedingController {
   constructor(private readonly service: LivestockRecordsService) {}
 
+  @Get()
+  list(@CurrentUser() user: AuthenticatedUser) {
+    return this.service.listBreedings(user.id);
+  }
+
   @Post('artificial-insemination')
   createArtificialInsemination(
     @CurrentUser() user: AuthenticatedUser,
@@ -100,6 +113,42 @@ export class BreedingController {
     @Body() dto: UpdateBreedingDto,
   ) {
     return this.service.updateArtificialInsemination(user.id, id, dto);
+  }
+}
+
+@Controller('reproductive-records')
+@UseGuards(JwtAuthGuard)
+export class ReproductiveRecordsController {
+  constructor(private readonly service: LivestockRecordsService) {}
+
+  @Post('calvings')
+  createCalving(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateCalvingDto) {
+    return this.service.createCalving(user.id, dto);
+  }
+
+  @Patch('calvings/:id')
+  updateCalving(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: UpdateCalvingDto) {
+    return this.service.updateCalving(user.id, id, dto);
+  }
+
+  @Post('pregnancy-checks')
+  createPregnancyCheck(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreatePregnancyCheckDto) {
+    return this.service.createPregnancyCheck(user.id, dto);
+  }
+
+  @Patch('pregnancy-checks/:id')
+  updatePregnancyCheck(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: UpdatePregnancyCheckDto) {
+    return this.service.updatePregnancyCheck(user.id, id, dto);
+  }
+
+  @Post('pregnancy-losses')
+  createPregnancyLoss(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreatePregnancyLossDto) {
+    return this.service.createPregnancyLoss(user.id, dto);
+  }
+
+  @Patch('pregnancy-losses/:id')
+  updatePregnancyLoss(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: UpdatePregnancyLossDto) {
+    return this.service.updatePregnancyLoss(user.id, id, dto);
   }
 }
 

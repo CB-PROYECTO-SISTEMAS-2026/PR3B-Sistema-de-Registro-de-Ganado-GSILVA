@@ -55,6 +55,31 @@ export class ActivityService {
         Mother: { select: { id: true, tag: true, name: true, breed: true } },
       },
     },
+    Calving: {
+      include: {
+        Breeding: {
+          include: {
+            Mother: { select: { id: true, tag: true, name: true } },
+            Father: { select: { id: true, tag: true, name: true } },
+          },
+        },
+        Animals: { select: { id: true, tag: true, name: true, gender: true } },
+      },
+    },
+    PregnancyCheck: {
+      include: {
+        Breeding: {
+          include: { Mother: { select: { id: true, tag: true, name: true } } },
+        },
+      },
+    },
+    PregnancyLoss: {
+      include: {
+        Breeding: {
+          include: { Mother: { select: { id: true, tag: true, name: true } } },
+        },
+      },
+    },
   } as const;
 
   async list(userId: string, filters: { priority?: string; category?: string; from?: string; to?: string; mine?: string }) {
@@ -87,15 +112,24 @@ export class ActivityService {
     if (!actor) throw new NotFoundException('Usuario no encontrado');
     const existing = await this.prisma.activity.findFirst({
       where: { id, userId: ownerId },
-      include: { Vaccination: true, Weighting: true, Breeding: true },
+      include: {
+        Vaccination: true,
+        Weighting: true,
+        Breeding: true,
+        Calving: true,
+        PregnancyCheck: true,
+        PregnancyLoss: true,
+      },
     });
     if (!existing) throw new NotFoundException('Actividad no encontrada');
     if (actor.role !== 'OWNER' && existing.responsibleId !== userId) {
       throw new ForbiddenException('Solo puedes modificar actividades asignadas a ti');
     }
     if (
-      dto.category && dto.category !== existing.category &&
-      (existing.Vaccination || existing.Weighting || existing.Breeding)
+      dto.category &&
+      dto.category !== existing.category &&
+      (existing.Vaccination || existing.Weighting || existing.Breeding ||
+        existing.Calving || existing.PregnancyCheck || existing.PregnancyLoss)
     ) {
       throw new BadRequestException('No se puede cambiar la categoría de un registro especializado');
     }

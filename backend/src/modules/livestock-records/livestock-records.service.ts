@@ -8,7 +8,7 @@ import {
 import ExcelJS from 'exceljs';
 import { Readable } from 'node:stream';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { ActivityCategory, ActivityPriority, ActivityStatus, Status, VaccineType } from '../../generated/prisma/enums';
+import { ActivityCategory, ActivityPriority, ActivityStatus, AnimalCategory, BreedingState, Status, VaccineType } from '../../generated/prisma/enums';
 import { CreateVaccineDto } from './dto/create-vaccine.dto';
 import { ListAnimalQueryDto } from '../herd/dto/list-animal-query.dto';
 import { CreateVaccinationDto } from './dto/create-vaccination.dto';
@@ -17,6 +17,14 @@ import { CreateArtificialInseminationDto } from './dto/create-artificial-insemin
 import { UpdateVaccinationDto } from './dto/update-vaccination.dto';
 import { UpdateWeightingDto } from './dto/update-weighting.dto';
 import { UpdateBreedingDto } from './dto/update-breeding.dto';
+import { CreateCalvingDto } from './dto/create-calving.dto';
+import { CreatePregnancyCheckDto } from './dto/create-pregnancy-check.dto';
+import { CreatePregnancyLossDto } from './dto/create-pregnancy-loss.dto';
+import {
+  UpdateCalvingDto,
+  UpdatePregnancyCheckDto,
+  UpdatePregnancyLossDto,
+} from './dto/update-reproductive-record.dto';
 
 const VACCINE_NAMES: Record<VaccineType, string> = {
   BRUCELOSIS: 'Brucelosis',
@@ -45,6 +53,230 @@ export interface ImportReport {
 @Injectable()
 export class LivestockRecordsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listBreedings(userId: string) {
+    const ownerId = await this.ownerId(userId);
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    return this.prisma.breeding.findMany({
+      where: {
+        userId: ownerId,
+        ...(actor?.role === 'OWNER' ? {} : { Activity: { responsibleId: userId } }),
+        pregnancyState: {
+          in: [BreedingState.SERVICE_RECORDED, BreedingState.PREGNANT, BreedingState.NOT_PREGNANT],
+        },
+      },
+      include: {
+        Mother: { select: { id: true, tag: true, name: true } },
+        Father: { select: { id: true, tag: true, name: true } },
+      },
+      orderBy: { date: 'desc' },
+    });
+  }
+
+  async createCalving(userId: string, dto: CreateCalvingDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    const date = new Date(dto.date);
+    return this.prisma.$transaction(async (tx) => {
+      const breeding = await tx.breeding.findFirst({
+        where: { id: dto.breedingId, userId: ownerId },
+        include: { Mother: { select: { id: true, tag: true } } },
+      });
+      if (!breeding) throw new NotFoundException('Servicio reproductivo no encontrado');
+      if (breeding.pregnancyState !== BreedingState.PREGNANT) {
+        throw new BadRequestException('Solo una preñez confirmada puede registrar un parto');
+      }
+      if (dto.corralId) {
+        const corral = await tx.corral.findFirst({ where: { id: dto.corralId, userId: ownerId } });
+        if (!corral) throw new NotFoundException('Corral no encontrado');
+        const occupied = await tx.animal.count({ where: { userId: ownerId, currentCorralId: corral.id } });
+        if (occupied + dto.calves.length > corral.capacidadMaxima) {
+          throw new ConflictException('El corral seleccionado no tiene capacidad suficiente para los terneros');
+        }
+      }
+      const tags = dto.calves.map((calf) => calf.tag.trim());
+      if (new Set(tags.map((tag) => tag.toLocaleUpperCase())).size !== tags.length) {
+        throw new ConflictException('Las identificaciones de los terneros deben ser únicas');
+      }
+      const existing = await tx.animal.findMany({ where: { tag: { in: tags } }, select: { tag: true } });
+      if (existing.length) {
+        throw new ConflictException(`Ya existe un animal con la identificación ${existing[0].tag}`);
+      }
+
+      const activity = await tx.activity.create({
+        data: {
+          title: `Parto: ${breeding.Mother.tag}`,
+          description: dto.observation?.trim() || undefined,
+          category: ActivityCategory.CALVING,
+          priority: ActivityPriority.MEDIUM,
+          status: ActivityStatus.COMPLETED,
+          userId: ownerId,
+          responsibleId: userId === ownerId ? undefined : userId,
+          animalId: breeding.motherId,
+          corralId: dto.corralId,
+        },
+      });
+      const calving = await tx.calving.create({
+        data: {
+          id: activity.id,
+          date,
+          observation: dto.observation?.trim() || null,
+          status: ActivityStatus.COMPLETED,
+          userId: ownerId,
+          breedingId: breeding.id,
+        },
+      });
+      await tx.animal.createMany({
+        data: dto.calves.map((calf) => ({
+          tag: calf.tag.trim(),
+          name: calf.name?.trim() || null,
+          gender: calf.gender,
+          category: calf.category ?? (calf.gender === 'MALE' ? AnimalCategory.TERNERO : AnimalCategory.TERNERA),
+          breed: calf.breed,
+          color: calf.color,
+          observation: calf.observation?.trim() || null,
+          status: 'ACTIVE' as const,
+          birthDate: date,
+          userId: ownerId,
+          currentCorralId: dto.corralId,
+          calvingId: calving.id,
+        })),
+      });
+      await tx.breeding.update({ where: { id: breeding.id }, data: { pregnancyState: BreedingState.CALVED } });
+      return tx.calving.findUnique({
+        where: { id: calving.id },
+        include: { Animals: true, Breeding: { include: { Mother: true } } },
+      });
+    });
+  }
+
+  async updateCalving(userId: string, id: string, dto: UpdateCalvingDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.CALVING);
+    const date = new Date(dto.date);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
+      const calving = await tx.calving.update({
+        where: { id },
+        data: { date, observation: dto.observation?.trim() || null },
+        include: { Animals: true },
+      });
+      await tx.animal.updateMany({
+        where: { calvingId: id, userId: ownerId },
+        data: { birthDate: date },
+      });
+      return calving;
+    });
+  }
+
+  async createPregnancyCheck(userId: string, dto: CreatePregnancyCheckDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    return this.prisma.$transaction(async (tx) => {
+      const breeding = await tx.breeding.findFirst({
+        where: {
+          id: dto.breedingId,
+          userId: ownerId,
+          pregnancyState: {
+            in: [BreedingState.SERVICE_RECORDED, BreedingState.PREGNANT, BreedingState.NOT_PREGNANT],
+          },
+        },
+        include: { Mother: { select: { id: true, tag: true } } },
+      });
+      if (!breeding) throw new NotFoundException('No hay un servicio activo disponible para este diagnóstico');
+      const activity = await tx.activity.create({
+        data: {
+          title: `Detección de preñez: ${breeding.Mother.tag}`,
+          description: dto.observation?.trim() || undefined,
+          category: ActivityCategory.PREGNANCY_CHECK,
+          priority: ActivityPriority.MEDIUM,
+          status: ActivityStatus.COMPLETED,
+          userId: ownerId,
+          responsibleId: userId === ownerId ? undefined : userId,
+          animalId: breeding.motherId,
+        },
+      });
+      const check = await tx.pregnancyCheck.create({
+        data: {
+          id: activity.id,
+          method: dto.method,
+          diagnosis: dto.diagnosis,
+          observation: dto.observation?.trim() || null,
+          date: new Date(dto.date),
+          userId: ownerId,
+          breedingId: breeding.id,
+        },
+      });
+      await tx.breeding.update({
+        where: { id: breeding.id },
+        data: { pregnancyState: dto.diagnosis === 'PREGNANT' ? BreedingState.PREGNANT : BreedingState.NOT_PREGNANT },
+      });
+      return check;
+    });
+  }
+
+  async updatePregnancyCheck(userId: string, id: string, dto: UpdatePregnancyCheckDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.PREGNANCY_CHECK);
+    const check = await this.prisma.pregnancyCheck.findFirst({ where: { id, userId: ownerId } });
+    if (!check) throw new NotFoundException('Detección de preñez no encontrada');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
+      const updated = await tx.pregnancyCheck.update({
+        where: { id },
+        data: { date: new Date(dto.date), method: dto.method, diagnosis: dto.diagnosis, observation: dto.observation?.trim() || null },
+      });
+      await tx.breeding.update({
+        where: { id: check.breedingId },
+        data: { pregnancyState: dto.diagnosis === 'PREGNANT' ? BreedingState.PREGNANT : BreedingState.NOT_PREGNANT },
+      });
+      return updated;
+    });
+  }
+
+  async createPregnancyLoss(userId: string, dto: CreatePregnancyLossDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    return this.prisma.$transaction(async (tx) => {
+      const breeding = await tx.breeding.findFirst({
+        where: { id: dto.breedingId, userId: ownerId, pregnancyState: BreedingState.PREGNANT },
+        include: { Mother: { select: { id: true, tag: true } } },
+      });
+      if (!breeding) throw new BadRequestException('Solo se puede registrar la pérdida de una preñez confirmada');
+      const activity = await tx.activity.create({
+        data: {
+          title: `Pérdida de preñez: ${breeding.Mother.tag}`,
+          description: dto.observation?.trim() || undefined,
+          category: ActivityCategory.PREGNANCY_CHECK,
+          priority: ActivityPriority.HIGH,
+          status: ActivityStatus.COMPLETED,
+          userId: ownerId,
+          responsibleId: userId === ownerId ? undefined : userId,
+          animalId: breeding.motherId,
+        },
+      });
+      const loss = await tx.pregnancyLoss.create({
+        data: {
+          type: dto.type,
+          date: new Date(dto.date),
+          probableCause: dto.probableCause?.trim() || null,
+          observation: dto.observation?.trim() || null,
+          status: ActivityStatus.COMPLETED,
+          userId: ownerId,
+          breedingId: breeding.id,
+          activityId: activity.id,
+        },
+      });
+      await tx.breeding.update({ where: { id: breeding.id }, data: { pregnancyState: BreedingState.LOSS } });
+      return loss;
+    });
+  }
+
+  async updatePregnancyLoss(userId: string, id: string, dto: UpdatePregnancyLossDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.PREGNANCY_CHECK);
+    const loss = await this.prisma.pregnancyLoss.findFirst({ where: { activityId: id, userId: ownerId } });
+    if (!loss) throw new NotFoundException('Pérdida de preñez no encontrada');
+    await this.prisma.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
+    return this.prisma.pregnancyLoss.update({
+      where: { id: loss.id },
+      data: { date: new Date(dto.date), type: dto.type, probableCause: dto.probableCause?.trim() || null, observation: dto.observation?.trim() || null },
+    });
+  }
 
   async listAnimals(userId: string, query: ListAnimalQueryDto) {
     const ownerId = await this.ownerId(userId);

@@ -21,6 +21,8 @@ import { CorralService } from './corral.service';
 import { CompareCorralesQueryDto } from './dto/compare-corrales-query.dto';
 import { CreateCorralDto } from './dto/create-corral.dto';
 import { MassMoveAnimalsDto } from './dto/mass-move-animals.dto';
+import { AssignAnimalsDto } from './dto/assign-animals.dto';
+import { ListUnassignedAnimalsQueryDto } from './dto/list-unassigned-animals-query.dto';
 import { UpdateCorralDto } from './dto/update-corral.dto';
 
 @UseGuards(JwtAuthGuard, PermissionsGuard)
@@ -40,10 +42,22 @@ export class CorralController {
         return this.corralService.compare(user.id, query.ids);
     }
 
+    @Get('animales-sin-asignar')
+    @RequirePermission(PERMISSIONS.CORRALES_READ)
+    findUnassignedAnimals(@CurrentUser() user: AuthenticatedUser, @Query() query: ListUnassignedAnimalsQueryDto) {
+        return this.corralService.findUnassignedAnimals(user.id, query);
+    }
+
     @Post('movimiento-masivo')
-    @RequirePermission(PERMISSIONS.CORRALES_DELETE)
+    @RequirePermission(PERMISSIONS.CORRALES_WRITE)
     moveAnimals(@CurrentUser() user: AuthenticatedUser, @Body() dto: MassMoveAnimalsDto) {
         return this.corralService.moveAnimals(user.id, dto);
+    }
+
+    @Post('asignar-animales')
+    @RequirePermission(PERMISSIONS.CORRALES_WRITE)
+    assignAnimals(@CurrentUser() user: AuthenticatedUser, @Body() dto: AssignAnimalsDto) {
+        return this.corralService.assignAnimals(user.id, dto);
     }
 
     @Get()

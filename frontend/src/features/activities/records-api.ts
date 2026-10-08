@@ -2,6 +2,77 @@ import { apiFetch } from "@/lib/api/client";
 import { downloadFile, uploadFile } from "@/lib/api/files";
 import type { AnimalListFilters, AnimalListResponse } from "@/features/herd/types";
 
+export interface BreedingRecord {
+  id: string;
+  date: string;
+  dueDate: string | null;
+  pregnancyState: "SERVICE_RECORDED" | "PREGNANT" | "NOT_PREGNANT" | "CALVED" | "LOSS";
+  Mother: { id: string; tag: string; name: string | null };
+  Father: { id: string; tag: string; name: string | null } | null;
+}
+
+export interface CalfInput {
+  tag: string;
+  name?: string;
+  gender: "MALE" | "FEMALE";
+}
+
+export function listBreedingsRequest(token: string) {
+  return apiFetch<BreedingRecord[]>("/breedings", { token });
+}
+
+export function createCalvingRequest(token: string, payload: {
+  breedingId: string;
+  date: string;
+  corralId?: string;
+  observation?: string;
+  calves: CalfInput[];
+}) {
+  return apiFetch<{ id: string }>("/reproductive-records/calvings", { method: "POST", body: payload, token });
+}
+
+export function updateCalvingRequest(token: string, id: string, payload: { date: string; observation?: string }) {
+  return apiFetch(`/reproductive-records/calvings/${id}`, { method: "PATCH", body: payload, token });
+}
+
+export function createPregnancyCheckRequest(token: string, payload: {
+  breedingId: string;
+  date: string;
+  method: "RECTAL" | "ULTRASOUND";
+  diagnosis: "PREGNANT" | "NOT_PREGNANT";
+  observation?: string;
+}) {
+  return apiFetch<{ id: string }>("/reproductive-records/pregnancy-checks", { method: "POST", body: payload, token });
+}
+
+export function updatePregnancyCheckRequest(token: string, id: string, payload: {
+  date: string;
+  method: "RECTAL" | "ULTRASOUND";
+  diagnosis: "PREGNANT" | "NOT_PREGNANT";
+  observation?: string;
+}) {
+  return apiFetch(`/reproductive-records/pregnancy-checks/${id}`, { method: "PATCH", body: payload, token });
+}
+
+export function createPregnancyLossRequest(token: string, payload: {
+  breedingId: string;
+  date: string;
+  type: "ABORTION" | "EMBRYONIC_LOSS" | "STILLBIRTH" | "OTHER";
+  probableCause?: string;
+  observation?: string;
+}) {
+  return apiFetch<{ id: string }>("/reproductive-records/pregnancy-losses", { method: "POST", body: payload, token });
+}
+
+export function updatePregnancyLossRequest(token: string, id: string, payload: {
+  date: string;
+  type: "ABORTION" | "EMBRYONIC_LOSS" | "STILLBIRTH" | "OTHER";
+  probableCause?: string;
+  observation?: string;
+}) {
+  return apiFetch(`/reproductive-records/pregnancy-losses/${id}`, { method: "PATCH", body: payload, token });
+}
+
 export function listLivestockAnimalsRequest(token: string, filters: AnimalListFilters) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
