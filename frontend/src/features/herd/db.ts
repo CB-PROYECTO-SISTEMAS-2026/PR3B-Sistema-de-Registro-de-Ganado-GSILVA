@@ -1,49 +1,51 @@
-import type { PowerSyncDatabase } from "@powersync/web";
+import type { CommonPowerSyncDatabase } from "@powersync/web";
 import type { AnimalRecord, CorralRecord } from "@/lib/powersync/schema";
 
-export async function listAnimals(db: PowerSyncDatabase) {
+export async function listAnimals(db: CommonPowerSyncDatabase) {
   return db.getAll<AnimalRecord>("SELECT * FROM Animal ORDER BY registerDate DESC");
 }
 
-export async function listCorrals(db: PowerSyncDatabase) {
-  return db.getAll<CorralRecord>("SELECT * FROM Corral ORDER BY name");
+export async function listCorrals(db: CommonPowerSyncDatabase) {
+  return db.getAll<CorralRecord>("SELECT * FROM Corral ORDER BY nombre");
 }
 
 export async function insertCorral(
-  db: PowerSyncDatabase,
+  db: CommonPowerSyncDatabase,
   corral: Omit<CorralRecord, "id"> & { id: string },
 ) {
   await db.execute(
-    `INSERT INTO Corral (id, name, size, capacity, status, registerDate, updateDate, userId)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO Corral (id, nombre, hectareas, capacidadMaxima, createdAt, updatedAt, userId)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       corral.id,
-      corral.name,
-      corral.size,
-      corral.capacity,
-      corral.status,
-      corral.registerDate,
-      corral.updateDate,
+      corral.nombre,
+      corral.hectareas,
+      corral.capacidadMaxima,
+      corral.createdAt,
+      corral.updatedAt,
       corral.userId,
     ],
   );
 }
 
 export async function insertAnimal(
-  db: PowerSyncDatabase,
+  db: CommonPowerSyncDatabase,
   animal: Omit<AnimalRecord, "id"> & { id: string },
 ) {
   await db.execute(
     `INSERT INTO Animal (
-      id, tag, name, gender, color, observation, status,
+      id, tag, name, gender, color, category, breed, birthDate, observation, status,
       registerDate, updateDate, userId, currentCorralId
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       animal.id,
       animal.tag,
       animal.name,
       animal.gender,
       animal.color,
+      animal.category,
+      animal.breed,
+      animal.birthDate,
       animal.observation,
       animal.status,
       animal.registerDate,
@@ -52,4 +54,44 @@ export async function insertAnimal(
       animal.currentCorralId,
     ],
   );
+}
+
+export async function updateAnimal(
+  db: CommonPowerSyncDatabase,
+  id: string,
+  animal: {
+    tag: string;
+    name: string | null;
+    gender: string;
+    color: string | null;
+    category: string | null;
+    breed: string | null;
+    birthDate: string | null;
+    observation: string | null;
+    status: string;
+  },
+) {
+  await db.execute(
+    `UPDATE Animal SET
+      tag = ?, name = ?, gender = ?, color = ?, category = ?, breed = ?,
+      birthDate = ?, observation = ?, status = ?, updateDate = ?
+     WHERE id = ?`,
+    [
+      animal.tag,
+      animal.name,
+      animal.gender,
+      animal.color,
+      animal.category,
+      animal.breed,
+      animal.birthDate,
+      animal.observation,
+      animal.status,
+      new Date().toISOString(),
+      id,
+    ],
+  );
+}
+
+export async function deleteAnimal(db: CommonPowerSyncDatabase, id: string) {
+  await db.execute("DELETE FROM Animal WHERE id = ?", [id]);
 }

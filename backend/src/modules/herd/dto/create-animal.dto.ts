@@ -15,6 +15,10 @@ import {
 } from '../../../generated/prisma/enums';
 
 export class CreateAnimalDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @IsString()
   @MinLength(1)
   tag!: string;

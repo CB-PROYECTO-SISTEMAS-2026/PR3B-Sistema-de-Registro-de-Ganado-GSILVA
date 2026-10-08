@@ -1,4 +1,15 @@
-import type { AnimalBreed, AnimalCategory, AnimalColor, AnimalStatus } from "./types";
+import type {
+  AnimalBreed,
+  AnimalCategory,
+  AnimalColor,
+  AnimalGender,
+  AnimalStatus,
+} from "./types";
+
+export const GENDER_LABEL: Record<AnimalGender, string> = {
+  MALE: "Macho",
+  FEMALE: "Hembra",
+};
 
 export const CATEGORY_LABEL: Record<AnimalCategory, string> = {
   TORO: "Toro",

@@ -20,6 +20,7 @@ import {
 } from "../api";
 import type { AuthUser, LoginPayload, SignupPayload } from "../types";
 import { ApiError } from "@/lib/api/client";
+import { setPowerSyncAccessToken } from "@/lib/powersync/access-token";
 
 const SILENT_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
 
@@ -81,6 +82,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return stopSilentRefresh;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    setPowerSyncAccessToken(token);
+  }, [token]);
 
   const login = useCallback(
     async (payload: LoginPayload) => {

@@ -2,7 +2,7 @@ import 'dotenv/config';
 import type { StringValue } from 'ms';
 
 function required(name: string): string {
-  const value = process.env[name];
+  const value = process.env[name]?.trim();
   if (!value) {
     throw new Error(
       `Falta la variable de entorno ${name}. Revisá tu archivo .env (ver .env.example).`,
@@ -20,7 +20,7 @@ export const env = {
 
   databaseUrl: required('DATABASE_URL'),
 
-  frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:3001',
+  frontendUrl: (process.env.FRONTEND_URL ?? 'http://localhost:3001').trim(),
 
   jwtSecret: required('JWT_SECRET'),
   jwtAccessExpiresIn: (process.env.JWT_ACCESS_EXPIRES_IN ??

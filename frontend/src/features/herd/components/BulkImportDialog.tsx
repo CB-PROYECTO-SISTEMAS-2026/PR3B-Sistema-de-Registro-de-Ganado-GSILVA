@@ -1,7 +1,8 @@
 "use client";
 
+import { PowerSyncContext } from "@powersync/react";
 import { AlertTriangle, CheckCircle2, Download, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -10,11 +11,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { ApiError } from "@/lib/api/client";
 import {
-  downloadAnimalImportTemplateRequest,
-  importAnimalsRequest,
-} from "../api";
+  downloadLocalAnimalTemplate,
+  importAnimalsLocally,
+} from "../excel";
 import type { ImportReport } from "../types";
 
 interface BulkImportDialogProps {
@@ -28,7 +28,8 @@ export function BulkImportDialog({
   onOpenChange,
   onImported,
 }: BulkImportDialogProps) {
-  const { token } = useAuth();
+  const db = useContext(PowerSyncContext);
+  const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -42,27 +43,27 @@ export function BulkImportDialog({
   }
 
   async function handleDownloadTemplate() {
-    if (!token) return;
+    if (!db) return;
     setIsDownloading(true);
     setError(null);
     try {
-      await downloadAnimalImportTemplateRequest(token);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "No se pudo descargar la plantilla.",
-      );
+      await downloadLocalAnimalTemplate(db);
+    } catch {
+      setError("No se pudo generar la plantilla local.");
     } finally {
       setIsDownloading(false);
     }
   }
 
   async function handleUpload() {
-    if (!token) return;
+    if (!db || !user) return;
     const file = fileInputRef.current?.files?.[0];
     if (!file) {
       setError("Seleccione un archivo Excel (.xlsx) para subir.");
+      return;
+    }
+    if (!file.name.toLowerCase().endsWith(".xlsx")) {
+      setError("El archivo debe ser un Excel (.xlsx).");
       return;
     }
 
@@ -70,14 +71,14 @@ export function BulkImportDialog({
     setError(null);
     setReport(null);
     try {
-      const result = await importAnimalsRequest(token, file);
+      const result = await importAnimalsLocally(db, user.id, file);
       setReport(result);
       if (result.successCount > 0) {
         onImported();
       }
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "No se pudo procesar el archivo.",
+        err instanceof Error ? err.message : "No se pudo procesar el archivo.",
       );
     } finally {
       setIsUploading(false);
@@ -95,8 +96,8 @@ export function BulkImportDialog({
       <DialogPopup>
         <DialogTitle>Carga masiva de animales</DialogTitle>
         <DialogDescription>
-          Descargue la plantilla, complétela en Excel y vuelva a subirla para
-          crear varios animales a la vez.
+          La plantilla y la importación se procesan en este dispositivo. Al
+          reconectar, PowerSync sube los animales creados a la base remota.
         </DialogDescription>
 
         <div className="mt-5 space-y-5">
@@ -110,7 +111,7 @@ export function BulkImportDialog({
               type="button"
               variant="outline"
               className="mt-3"
-              disabled={isDownloading}
+              disabled={isDownloading || !db}
               onClick={handleDownloadTemplate}
             >
               <Download className="h-4 w-4" />
@@ -130,9 +131,9 @@ export function BulkImportDialog({
                 accept=".xlsx"
                 className="text-sm text-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-2.5 file:py-1 file:text-sm file:font-medium hover:file:bg-muted"
               />
-              <Button type="button" disabled={isUploading} onClick={handleUpload}>
+              <Button type="button" disabled={isUploading || !db} onClick={handleUpload}>
                 <Upload className="h-4 w-4" />
-                {isUploading ? "Subiendo..." : "Subir archivo"}
+                {isUploading ? "Importando..." : "Importar archivo"}
               </Button>
             </div>
           </div>

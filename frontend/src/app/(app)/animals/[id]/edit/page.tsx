@@ -1,7 +1,8 @@
 "use client";
 
+import { PowerSyncContext } from "@powersync/react";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useContext, useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,8 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useAuth } from "@/features/auth/hooks/useAuth";
-import { updateAnimalRequest } from "@/features/herd/api";
+import { updateAnimal } from "@/features/herd/db";
 import { useAnimal } from "@/features/herd/hooks/useAnimal";
 import {
   BREED_LABEL,
@@ -30,15 +30,23 @@ import type {
   AnimalGender,
   AnimalStatus,
 } from "@/features/herd/types";
-import { ApiError } from "@/lib/api/client";
-
 const NONE = "none";
 
 export default function EditAnimalPage() {
-  const router = useRouter();
+  const db = useContext(PowerSyncContext);
   const params = useParams<{ id: string }>();
-  const { token } = useAuth();
-  const { animal, isLoading, notFound } = useAnimal(params.id);
+
+  if (!db) {
+    return <div className="px-6 py-8 text-sm text-muted-foreground">Cargando la base local...</div>;
+  }
+
+  return <EditAnimalForm id={params.id} />;
+}
+
+function EditAnimalForm({ id }: { id: string }) {
+  const router = useRouter();
+  const db = useContext(PowerSyncContext);
+  const { animal, isLoading, notFound } = useAnimal(id);
 
   const [tag, setTag] = useState("");
   const [name, setName] = useState("");
@@ -67,24 +75,24 @@ export default function EditAnimalPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!token) return;
+    if (!db) return;
     setError(null);
     setIsSubmitting(true);
     try {
-      await updateAnimalRequest(token, params.id, {
+      await updateAnimal(db, id, {
         tag,
-        name: name || undefined,
+        name: name || null,
         gender,
-        category: category || undefined,
-        breed: breed || undefined,
-        color: color || undefined,
+        category: category || null,
+        breed: breed || null,
+        color: color || null,
         status,
-        birthDate: birthDate || undefined,
-        observation: observation || undefined,
+        birthDate: birthDate || null,
+        observation: observation || null,
       });
       router.push("/animals");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo actualizar el animal");
+    } catch {
+      setError("No se pudo actualizar el animal");
     } finally {
       setIsSubmitting(false);
     }

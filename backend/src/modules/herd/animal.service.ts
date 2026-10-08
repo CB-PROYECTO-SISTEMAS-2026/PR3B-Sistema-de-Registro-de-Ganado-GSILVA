@@ -15,6 +15,7 @@ export class AnimalService {
       return await this.prisma.animal.create({
         data: {
           ...dto,
+          id: dto.id,
           birthDate: dto.birthDate ? new Date(dto.birthDate) : undefined,
           userId,
         },
@@ -24,6 +25,14 @@ export class AnimalService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
+        if (dto.id) {
+          const existing = await this.prisma.animal.findFirst({
+            where: { id: dto.id, userId },
+          });
+          if (existing) {
+            return existing;
+          }
+        }
         throw new ConflictException('Ya existe un animal con ese ID/tag');
       }
       throw error;

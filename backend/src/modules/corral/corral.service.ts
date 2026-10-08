@@ -25,6 +25,7 @@ export class CorralService {
     async create(userId: string, dto: CreateCorralDto) {
         return this.prisma.corral.create({
             data: {
+                id: dto.id,
                 nombre: dto.nombre,
                 hectareas: dto.hectareas,
                 capacidadMaxima: dto.capacidadMaxima,

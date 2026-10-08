@@ -14,7 +14,7 @@ import {
   User,
 } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { StatCard } from "@/components/dashboard/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,10 +29,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useAuth } from "@/features/auth/hooks/useAuth";
-import { deleteAnimalRequest } from "@/features/herd/api";
+import { PowerSyncContext } from "@powersync/react";
 import { BulkImportDialog } from "@/features/herd/components/BulkImportDialog";
-import { useAnimalSummary } from "@/features/herd/hooks/useAnimalSummary";
+import { deleteAnimal } from "@/features/herd/db";
 import { useAnimals } from "@/features/herd/hooks/useAnimals";
 import { BREED_LABEL, CATEGORY_LABEL, STATUS_LABEL } from "@/features/herd/labels";
 import type { Animal, AnimalBreed, AnimalCategory, AnimalStatus } from "@/features/herd/types";
@@ -48,7 +47,21 @@ const STATUS_BADGE_CLASS: Record<AnimalStatus, string> = {
 };
 
 export default function AnimalsPage() {
-  const { token } = useAuth();
+  const db = useContext(PowerSyncContext);
+
+  if (!db) {
+    return (
+      <div className="mx-auto max-w-7xl px-6 py-8 text-sm text-muted-foreground">
+        Cargando la base local…
+      </div>
+    );
+  }
+
+  return <AnimalsLocalView />;
+}
+
+function AnimalsLocalView() {
+  const db = useContext(PowerSyncContext);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<AnimalCategory | "">("");
   const [breed, setBreed] = useState<AnimalBreed | "">("");
@@ -56,7 +69,7 @@ export default function AnimalsPage() {
   const [page, setPage] = useState(1);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
 
-  const { list, isLoading, error, refresh } = useAnimals({
+  const { list, summary, isLoading, error, refresh } = useAnimals({
     search: search || undefined,
     category: category || undefined,
     breed: breed || undefined,
@@ -64,13 +77,11 @@ export default function AnimalsPage() {
     page,
     limit: PAGE_SIZE,
   });
-  const summary = useAnimalSummary();
 
   async function handleDelete(animal: Animal) {
-    if (!token) return;
+    if (!db) return;
     if (!confirm(`¿Eliminar el animal ${animal.tag}?`)) return;
-    await deleteAnimalRequest(token, animal.id);
-    refresh();
+    await deleteAnimal(db, animal.id);
   }
 
   const columns = useMemo<ColumnDef<Animal>[]>(

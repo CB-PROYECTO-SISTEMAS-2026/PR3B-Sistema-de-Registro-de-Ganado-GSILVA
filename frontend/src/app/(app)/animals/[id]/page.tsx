@@ -1,8 +1,10 @@
 "use client";
 
+import { PowerSyncContext } from "@powersync/react";
 import { ArrowLeft, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useContext } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,8 +32,18 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 export default function AnimalProfilePage() {
+  const db = useContext(PowerSyncContext);
   const params = useParams<{ id: string }>();
-  const { animal, isLoading, notFound } = useAnimal(params.id);
+
+  if (!db) {
+    return <div className="px-6 py-8 text-sm text-muted-foreground">Cargando la base local...</div>;
+  }
+
+  return <AnimalProfileView id={params.id} />;
+}
+
+function AnimalProfileView({ id }: { id: string }) {
+  const { animal, isLoading, notFound } = useAnimal(id);
 
   if (isLoading) {
     return <div className="px-6 py-8 text-sm text-muted-foreground">Cargando...</div>;

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
-import { useAuth } from "@/features/auth/hooks/useAuth";
-import { getAnimalRequest } from "../api";
+import { useQuery } from "@powersync/react";
+import { useMemo } from "react";
+import type { AnimalRecord } from "@/lib/powersync/schema";
+import { toAnimal } from "../map-animal";
 import type { Animal } from "../types";
 
 interface UseAnimalResult {
@@ -10,20 +11,19 @@ interface UseAnimalResult {
 }
 
 export function useAnimal(id: string): UseAnimalResult {
-  const { token } = useAuth();
-  const [animal, setAnimal] = useState<Animal | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
+  const { data, isFetching } = useQuery<AnimalRecord>(
+    "SELECT * FROM Animal WHERE id = ?",
+    [id],
+  );
 
-  useEffect(() => {
-    if (!token) return;
-    setIsLoading(true);
-    setNotFound(false);
-    getAnimalRequest(token, id)
-      .then(setAnimal)
-      .catch(() => setNotFound(true))
-      .finally(() => setIsLoading(false));
-  }, [token, id]);
+  const animal = useMemo(
+    () => (data[0] ? toAnimal(data[0]) : null),
+    [data],
+  );
 
-  return { animal, isLoading, notFound };
+  return {
+    animal,
+    isLoading: isFetching && data.length === 0,
+    notFound: !isFetching && data.length === 0,
+  };
 }

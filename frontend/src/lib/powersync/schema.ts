@@ -2,12 +2,11 @@ import { column, Schema, Table } from "@powersync/web";
 
 const Corral = new Table(
   {
-    name: column.text,
-    size: column.real,
-    capacity: column.integer,
-    status: column.text,
-    registerDate: column.text,
-    updateDate: column.text,
+    nombre: column.text,
+    hectareas: column.real,
+    capacidadMaxima: column.integer,
+    createdAt: column.text,
+    updatedAt: column.text,
     userId: column.text,
   },
   { indexes: { user: ["userId"] } },
@@ -19,6 +18,9 @@ const Animal = new Table(
     name: column.text,
     gender: column.text,
     color: column.text,
+    category: column.text,
+    breed: column.text,
+    birthDate: column.text,
     observation: column.text,
     status: column.text,
     registerDate: column.text,

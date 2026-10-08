@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useContext, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,8 +14,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { PowerSyncContext } from "@powersync/react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { createAnimalRequest } from "@/features/herd/api";
+import { insertAnimal } from "@/features/herd/db";
 import { BREED_LABEL, CATEGORY_LABEL, COLOR_LABEL } from "@/features/herd/labels";
 import type {
   AnimalBreed,
@@ -29,7 +31,8 @@ const NONE = "none";
 
 export default function NewAnimalPage() {
   const router = useRouter();
-  const { token } = useAuth();
+  const db = useContext(PowerSyncContext);
+  const { token, user } = useAuth();
 
   const [tag, setTag] = useState("");
   const [name, setName] = useState("");
@@ -44,11 +47,12 @@ export default function NewAnimalPage() {
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!token) return;
+    if (!token || !user) return;
     setError(null);
     setIsSubmitting(true);
     try {
-      await createAnimalRequest(token, {
+      const now = new Date().toISOString();
+      const payload = {
         tag,
         name: name || undefined,
         gender,
@@ -57,7 +61,28 @@ export default function NewAnimalPage() {
         color: color || undefined,
         birthDate: birthDate || undefined,
         observation: observation || undefined,
-      });
+      };
+
+      if (db) {
+        await insertAnimal(db, {
+          id: crypto.randomUUID(),
+          tag,
+          name: name || null,
+          gender,
+          color: color || null,
+          category: category || null,
+          breed: breed || null,
+          birthDate: birthDate || null,
+          observation: observation || null,
+          status: "ACTIVE",
+          registerDate: now,
+          updateDate: now,
+          userId: user.id,
+          currentCorralId: null,
+        });
+      } else {
+        await createAnimalRequest(token, payload);
+      }
       router.push("/animals");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "No se pudo crear el animal");
