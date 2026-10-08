@@ -400,8 +400,7 @@ export class AnimalImportService {
     if (value instanceof Date) return value.toISOString().slice(0, 10);
     if (typeof value === 'object') {
       if ('richText' in value) {
-        return value.richText.map((part) => part.text).join('').trim();
-      }
+return value.richText.map((part: any) => part.text).join('').trim();      }
       if ('text' in value) return String(value.text).trim();
       if ('result' in value) return String(value.result ?? '').trim();
       return '';

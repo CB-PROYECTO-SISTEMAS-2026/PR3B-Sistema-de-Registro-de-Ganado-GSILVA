@@ -1,0 +1,590 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import ExcelJS from 'exceljs';
+import { Readable } from 'node:stream';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { ActivityCategory, ActivityPriority, ActivityStatus, Status, VaccineType } from '../../generated/prisma/enums';
+import { CreateVaccineDto } from './dto/create-vaccine.dto';
+import { ListAnimalQueryDto } from '../herd/dto/list-animal-query.dto';
+import { CreateVaccinationDto } from './dto/create-vaccination.dto';
+import { CreateWeightingDto } from './dto/create-weighting.dto';
+import { CreateArtificialInseminationDto } from './dto/create-artificial-insemination.dto';
+import { UpdateVaccinationDto } from './dto/update-vaccination.dto';
+import { UpdateWeightingDto } from './dto/update-weighting.dto';
+import { UpdateBreedingDto } from './dto/update-breeding.dto';
+
+const VACCINE_NAMES: Record<VaccineType, string> = {
+  BRUCELOSIS: 'Brucelosis',
+  FIEBRE_AFTOSA: 'Fiebre aftosa',
+  CARBUNCO: 'Carbunco',
+  IBR_DVB: 'IBR/DVB',
+  LEPTOSPIROSIS: 'Leptospirosis',
+  CLOSTRIDIOSIS: 'Clostridiosis',
+};
+
+interface WeightingImportRow {
+  rowNumber: number;
+  tag: string;
+  weight: number;
+  date: Date | null;
+  observation: string | null;
+}
+
+export interface ImportReport {
+  totalRows: number;
+  successCount: number;
+  errorCount: number;
+  errors: { row: number; reason: string }[];
+}
+
+@Injectable()
+export class LivestockRecordsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async listAnimals(userId: string, query: ListAnimalQueryDto) {
+    const ownerId = await this.ownerId(userId);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 100;
+    const where = {
+      userId: ownerId,
+      status: query.status ?? 'ACTIVE',
+      ...(query.category ? { category: query.category } : {}),
+      ...(query.breed ? { breed: query.breed } : {}),
+      ...(query.search ? {
+        OR: [
+          { name: { contains: query.search, mode: 'insensitive' as const } },
+          { tag: { contains: query.search, mode: 'insensitive' as const } },
+        ],
+      } : {}),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.animal.findMany({
+        where,
+        orderBy: { tag: 'asc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.animal.count({ where }),
+    ]);
+    return { items, total, page, limit };
+  }
+
+  async listVaccines(userId: string) {
+    const ownerId = await this.ownerId(userId);
+    const owner = await this.prisma.user.findUnique({
+      where: { id: ownerId },
+      select: { appliedVaccines: true },
+    });
+    const configuredTypes = owner?.appliedVaccines.length
+      ? owner.appliedVaccines
+      : Object.values(VaccineType);
+
+    await this.prisma.vaccine.createMany({
+      data: configuredTypes.map((type) => ({
+        userId: ownerId,
+        name: VACCINE_NAMES[type],
+        type,
+        dose: '1 dosis',
+        administrationRoute: 'Intramuscular',
+      })),
+      skipDuplicates: true,
+    });
+
+    return this.prisma.vaccine.findMany({
+      where: { userId: ownerId, status: Status.ACTIVE },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async createVaccine(userId: string, dto: CreateVaccineDto) {
+    const ownerId = await this.ownerId(userId);
+    const name = dto.name.trim();
+    if (!name) throw new BadRequestException('El nombre de la vacuna es obligatorio');
+
+    try {
+      return await this.prisma.vaccine.create({
+        data: {
+          userId: ownerId,
+          name,
+          lot: dto.lot?.trim() || undefined,
+          dose: dto.dose?.trim() || undefined,
+          administrationRoute: dto.administrationRoute?.trim() || undefined,
+          description: dto.description?.trim() || undefined,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Ya existe una vacuna con ese nombre');
+      }
+      throw error;
+    }
+  }
+
+  async createVaccination(userId: string, dto: CreateVaccinationDto) {
+    const ownerId = await this.ownerId(userId);
+    const [animals, vaccine] = await Promise.all([
+      this.prisma.animal.findMany({
+        where: { id: { in: dto.animalIds }, userId: ownerId, status: 'ACTIVE' },
+        select: { id: true },
+      }),
+      this.prisma.vaccine.findFirst({
+        where: { id: dto.vaccineId, userId: ownerId, status: Status.ACTIVE },
+      }),
+    ]);
+    if (animals.length !== dto.animalIds.length) {
+      throw new NotFoundException('Uno o más animales no pertenecen a la granja o no están activos');
+    }
+    if (!vaccine) throw new NotFoundException('La vacuna seleccionada no está disponible');
+
+    const date = new Date(dto.date);
+    const entries = await this.prisma.$transaction(async (tx) => {
+      const created = [];
+      for (const animal of animals) {
+        const activity = await tx.activity.create({
+          data: {
+            title: `Vacunación: ${vaccine.name}`,
+            description: dto.observation?.trim() || undefined,
+            category: ActivityCategory.VACCINATION,
+            priority: ActivityPriority.MEDIUM,
+            status: ActivityStatus.COMPLETED,
+            userId: ownerId,
+            responsibleId: userId === ownerId ? undefined : userId,
+            animalId: animal.id,
+          },
+        });
+        const vaccination = await tx.vaccination.create({
+          data: {
+            id: activity.id,
+            observation: dto.observation?.trim() || null,
+            date,
+            status: ActivityStatus.COMPLETED,
+            userId: ownerId,
+            animalId: animal.id,
+            VaccinationDetail: {
+              create: {
+                vaccineId: vaccine.id,
+                doseAmount: dto.doseAmount,
+              },
+            },
+          },
+          include: {
+            Animal: { select: { id: true, tag: true, name: true } },
+            VaccinationDetail: { include: { Vaccine: true } },
+          },
+        });
+        created.push(vaccination);
+      }
+      return created;
+    });
+
+    return { successCount: entries.length, entries };
+  }
+
+  async updateVaccination(userId: string, id: string, dto: UpdateVaccinationDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.VACCINATION);
+    const [vaccination, vaccine] = await Promise.all([
+      this.prisma.vaccination.findFirst({ where: { id, userId: ownerId }, select: { id: true } }),
+      this.prisma.vaccine.findFirst({ where: { id: dto.vaccineId, userId: ownerId, status: Status.ACTIVE }, select: { id: true } }),
+    ]);
+    if (!vaccination) throw new NotFoundException('Registro de vacunación no encontrado');
+    if (!vaccine) throw new NotFoundException('La vacuna seleccionada no está disponible');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
+      await tx.vaccination.update({ where: { id }, data: { date: new Date(dto.date), observation: dto.observation?.trim() || null } });
+      await tx.vaccinationDetail.deleteMany({ where: { vaccinationId: id } });
+      await tx.vaccinationDetail.create({ data: { vaccinationId: id, vaccineId: vaccine.id, doseAmount: dto.doseAmount } });
+      return tx.vaccination.findUnique({
+        where: { id },
+        include: { Animal: { select: { id: true, tag: true, name: true } }, VaccinationDetail: { include: { Vaccine: true } } },
+      });
+    });
+  }
+
+  async createArtificialInsemination(
+    userId: string,
+    dto: CreateArtificialInseminationDto,
+  ) {
+    const ownerId = await this.ownerId(userId);
+    const [father, mothers] = await Promise.all([
+      this.prisma.animal.findFirst({
+        where: {
+          id: dto.fatherId,
+          userId: ownerId,
+          status: 'ACTIVE',
+          gender: 'MALE',
+        },
+        select: { id: true, tag: true },
+      }),
+      this.prisma.animal.findMany({
+        where: {
+          id: { in: dto.motherIds },
+          userId: ownerId,
+          status: 'ACTIVE',
+          gender: 'FEMALE',
+        },
+        select: { id: true, tag: true },
+      }),
+    ]);
+    if (!father) {
+      throw new NotFoundException('El toro no pertenece a la granja o no está activo');
+    }
+    if (mothers.length !== dto.motherIds.length) {
+      throw new NotFoundException('Una o más vacas no pertenecen a la granja o no están activas');
+    }
+
+    const date = new Date(dto.date);
+    const dueDate = new Date(date);
+    dueDate.setUTCDate(dueDate.getUTCDate() + 283);
+    const observation = dto.observation?.trim() || undefined;
+
+    const entries = await this.prisma.$transaction(async (tx) => {
+      const created = [];
+      for (const mother of mothers) {
+        const activity = await tx.activity.create({
+          data: {
+            title: `Inseminación artificial: ${mother.tag}`,
+            description: observation,
+            category: ActivityCategory.INSEMINATION,
+            priority: ActivityPriority.MEDIUM,
+            status: ActivityStatus.COMPLETED,
+            userId: ownerId,
+            responsibleId: userId === ownerId ? undefined : userId,
+            animalId: mother.id,
+          },
+        });
+        const breeding = await tx.breeding.create({
+          data: {
+            id: activity.id,
+            type: 'ARTIFICIAL_INSEMINATION',
+            date,
+            dueDate,
+            status: ActivityStatus.COMPLETED,
+            userId: ownerId,
+            fatherId: father.id,
+            motherId: mother.id,
+          },
+          include: {
+            Father: { select: { id: true, tag: true, name: true } },
+            Mother: { select: { id: true, tag: true, name: true } },
+          },
+        });
+        created.push(breeding);
+      }
+      return created;
+    });
+
+    return { successCount: entries.length, entries };
+  }
+
+  async updateArtificialInsemination(userId: string, id: string, dto: UpdateBreedingDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.INSEMINATION);
+    const [father, mother, breeding] = await Promise.all([
+      this.prisma.animal.findFirst({ where: { id: dto.fatherId, userId: ownerId, status: 'ACTIVE', gender: 'MALE' }, select: { id: true } }),
+      this.prisma.animal.findFirst({ where: { id: dto.motherId, userId: ownerId, status: 'ACTIVE', gender: 'FEMALE' }, select: { id: true } }),
+      this.prisma.breeding.findFirst({ where: { id, userId: ownerId }, select: { id: true } }),
+    ]);
+    if (!breeding) throw new NotFoundException('Inseminación no encontrada');
+    if (!father || !mother) throw new NotFoundException('El toro o la vaca no pertenecen a la granja');
+    const date = new Date(dto.date);
+    const dueDate = new Date(date);
+    dueDate.setUTCDate(dueDate.getUTCDate() + 283);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.activity.update({ where: { id }, data: { animalId: mother.id, description: dto.observation?.trim() || null } });
+      return tx.breeding.update({
+        where: { id },
+        data: { fatherId: father.id, motherId: mother.id, date, dueDate },
+        include: { Father: { select: { id: true, tag: true, name: true } }, Mother: { select: { id: true, tag: true, name: true } } },
+      });
+    });
+  }
+
+  async createWeighting(userId: string, dto: CreateWeightingDto) {
+    const ownerId = await this.ownerId(userId);
+    const animalIds = dto.records.map((record) => record.animalId);
+    const animals = await this.prisma.animal.findMany({
+      where: { id: { in: animalIds }, userId: ownerId, status: 'ACTIVE' },
+      select: { id: true },
+    });
+    if (animals.length !== animalIds.length) {
+      throw new NotFoundException('Uno o más animales no pertenecen a la granja o no están activos');
+    }
+
+    const date = new Date(dto.date);
+    return this.prisma.$transaction(async (tx) => {
+      const activity = await tx.activity.create({
+        data: {
+          title: `Pesaje de ${dto.records.length} animales`,
+          description: dto.observation?.trim() || undefined,
+          category: ActivityCategory.WEIGHING,
+          priority: ActivityPriority.MEDIUM,
+          status: ActivityStatus.COMPLETED,
+          userId: ownerId,
+          responsibleId: userId === ownerId ? undefined : userId,
+        },
+      });
+      const weighting = await tx.weighting.create({
+        data: {
+          id: activity.id,
+          date,
+          observation: dto.observation?.trim() || null,
+          status: ActivityStatus.COMPLETED,
+          userId: ownerId,
+          details: {
+            create: dto.records.map((record) => ({
+              animalId: record.animalId,
+              weight: record.weight,
+              date,
+            })),
+          },
+        },
+        include: {
+          details: { include: { Animal: { select: { id: true, tag: true, name: true } } } },
+        },
+      });
+      return { activityId: activity.id, successCount: weighting.details.length, weighting };
+    });
+  }
+
+  async updateWeighting(userId: string, id: string, dto: UpdateWeightingDto) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.WEIGHING);
+    const [weighting, animals] = await Promise.all([
+      this.prisma.weighting.findFirst({ where: { id, userId: ownerId }, select: { id: true } }),
+      this.prisma.animal.findMany({ where: { id: { in: dto.records.map((record) => record.animalId) }, userId: ownerId }, select: { id: true } }),
+    ]);
+    if (!weighting) throw new NotFoundException('Pesaje no encontrado');
+    if (animals.length !== dto.records.length) throw new NotFoundException('Uno o más animales no pertenecen a la granja');
+    const date = new Date(dto.date);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
+      await tx.weighting.update({
+        where: { id },
+        data: {
+          date,
+          observation: dto.observation?.trim() || null,
+          details: {
+            deleteMany: {},
+            create: dto.records.map((record) => ({ animalId: record.animalId, weight: record.weight, date })),
+          },
+        },
+        include: { details: { include: { Animal: { select: { id: true, tag: true, name: true } } } } },
+      });
+      return tx.weighting.findUnique({
+        where: { id },
+        include: { details: { include: { Animal: { select: { id: true, tag: true, name: true } } } } },
+      });
+    });
+  }
+
+  async buildWeightingTemplate(): Promise<Buffer> {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Pesajes');
+    sheet.columns = [
+      { header: 'Identificación', key: 'tag', width: 22 },
+      { header: 'Peso (kg)', key: 'weight', width: 16 },
+      { header: 'Fecha (AAAA-MM-DD)', key: 'date', width: 24 },
+      { header: 'Observaciones', key: 'observation', width: 36 },
+    ];
+    sheet.getRow(1).font = { bold: true };
+    const example = sheet.addRow({
+      tag: 'EJ-001',
+      weight: 320.5,
+      date: new Date().toISOString().slice(0, 10),
+      observation: 'Fila de ejemplo, elimínela antes de importar',
+    });
+    example.font = { italic: true, color: { argb: 'FF888888' } };
+    const help = workbook.addWorksheet('Instrucciones');
+    help.addRows([
+      ['Columna', 'Requerida', 'Descripción'],
+      ['Identificación', 'Sí', 'Caravana o tag registrado del animal'],
+      ['Peso (kg)', 'Sí', 'Peso mayor a cero, expresado en kilogramos'],
+      ['Fecha (AAAA-MM-DD)', 'No', 'Fecha del pesaje'],
+      ['Observaciones', 'No', 'Nota asociada a este animal'],
+    ]);
+    help.getRow(1).font = { bold: true };
+    return Buffer.from(await workbook.xlsx.writeBuffer());
+  }
+
+  async importWeightings(userId: string, file: Express.Multer.File): Promise<ImportReport> {
+    if (!file?.buffer?.length) throw new BadRequestException('Seleccione un archivo para importar');
+    const fileName = file.originalname.toLowerCase();
+    const workbook = new ExcelJS.Workbook();
+    if (fileName.endsWith('.csv')) {
+      await workbook.csv.read(Readable.from(file.buffer));
+    } else if (fileName.endsWith('.xlsx')) {
+      await workbook.xlsx.load(
+        Buffer.from(file.buffer) as unknown as Parameters<typeof workbook.xlsx.load>[0],
+      );
+    } else {
+      throw new BadRequestException('Solo se aceptan archivos Excel (.xlsx) o CSV (.csv)');
+    }
+
+    const sheet = workbook.worksheets[0];
+    if (!sheet || sheet.rowCount < 2) throw new BadRequestException('El archivo no contiene filas de pesajes');
+    const headers = new Map<string, number>();
+    sheet.getRow(1).eachCell((cell, column) => {
+      headers.set(this.normalizeHeader(cell.text), column);
+    });
+    const tagColumn = this.findColumn(headers, ['identificacion', 'caravana', 'tag', 'id_tag', 'id']);
+    const weightColumn = this.findColumn(headers, ['peso_kg', 'peso', 'weight']);
+    const dateColumn = this.findColumn(headers, ['fecha', 'date']);
+    const observationColumn = this.findColumn(headers, ['observaciones', 'observacion', 'notas', 'notes']);
+    if (!tagColumn || !weightColumn) {
+      throw new BadRequestException('La plantilla debe incluir las columnas Identificación y Peso (kg)');
+    }
+
+    const rows: WeightingImportRow[] = [];
+    const report: ImportReport = { totalRows: 0, successCount: 0, errorCount: 0, errors: [] };
+    for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
+      const row = sheet.getRow(rowNumber);
+      const tag = row.getCell(tagColumn).text.trim();
+      const weightText = row.getCell(weightColumn).text.trim().replace(',', '.');
+      const observation = observationColumn ? row.getCell(observationColumn).text.trim() : '';
+      const dateValue = dateColumn ? row.getCell(dateColumn).value : null;
+      if (!tag && !weightText && !observation && !dateValue) continue;
+      report.totalRows++;
+      const weight = Number(weightText);
+      if (!tag) {
+        this.pushImportError(report, rowNumber, 'La identificación del animal es obligatoria');
+        continue;
+      }
+      if (!Number.isFinite(weight) || weight <= 0) {
+        this.pushImportError(report, rowNumber, 'El peso debe ser un número mayor a cero');
+        continue;
+      }
+      let date: Date | null;
+      try {
+        date = this.parseDate(dateValue);
+      } catch {
+        this.pushImportError(report, rowNumber, 'La fecha debe tener formato AAAA-MM-DD o DD/MM/AAAA');
+        continue;
+      }
+      rows.push({ rowNumber, tag: tag.toLocaleUpperCase(), weight, date, observation: observation || null });
+    }
+
+    const seenTags = new Set<string>();
+    const uniqueRows: WeightingImportRow[] = [];
+    for (const row of rows) {
+      if (seenTags.has(row.tag)) {
+        this.pushImportError(report, row.rowNumber, 'La identificación aparece más de una vez en el archivo');
+        continue;
+      }
+      seenTags.add(row.tag);
+      uniqueRows.push(row);
+    }
+
+    const ownerId = await this.ownerId(userId);
+    const animals = await this.prisma.animal.findMany({
+      where: { userId: ownerId, status: 'ACTIVE', tag: { in: uniqueRows.map((row) => row.tag) } },
+      select: { id: true, tag: true },
+    });
+    const animalsByTag = new Map(animals.map((animal) => [animal.tag.toLocaleUpperCase(), animal]));
+    const validRecords: { row: WeightingImportRow; animalId: string }[] = [];
+    for (const row of uniqueRows) {
+      const animal = animalsByTag.get(row.tag);
+      if (!animal) {
+        this.pushImportError(report, row.rowNumber, 'No existe un animal activo con esa identificación en la granja');
+      } else {
+        validRecords.push({ row, animalId: animal.id });
+      }
+    }
+
+    if (validRecords.length) {
+      const now = new Date();
+      await this.prisma.$transaction(async (tx) => {
+        const activity = await tx.activity.create({
+          data: {
+            title: `Carga masiva de pesajes (${validRecords.length} animales)`,
+            category: ActivityCategory.WEIGHING,
+            priority: ActivityPriority.MEDIUM,
+            status: ActivityStatus.COMPLETED,
+            userId: ownerId,
+            responsibleId: userId === ownerId ? undefined : userId,
+          },
+        });
+        await tx.weighting.create({
+          data: {
+            id: activity.id,
+            date: now,
+            status: ActivityStatus.COMPLETED,
+            userId: ownerId,
+            details: {
+              create: validRecords.map(({ row, animalId }) => ({
+                animalId,
+                weight: row.weight,
+                date: row.date,
+                observation: row.observation,
+              })),
+            },
+          },
+        });
+      });
+      report.successCount = validRecords.length;
+    }
+
+    report.errorCount = report.errors.length;
+    return report;
+  }
+
+  private async ownerId(userId: string): Promise<string> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, userId: true, role: true },
+    });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    return user.role === 'OWNER' ? user.id : user.userId ?? user.id;
+  }
+
+  private async getAssignedActivity(userId: string, id: string, category: ActivityCategory) {
+    const ownerId = await this.ownerId(userId);
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    const activity = await this.prisma.activity.findFirst({
+      where: { id, userId: ownerId, category },
+      select: { id: true, responsibleId: true },
+    });
+    if (!activity) throw new NotFoundException('Actividad especializada no encontrada');
+    if (actor?.role !== 'OWNER' && activity.responsibleId !== userId) {
+      throw new ForbiddenException('Solo puedes modificar actividades asignadas a ti');
+    }
+    return { ownerId };
+  }
+
+  private findColumn(headers: Map<string, number>, aliases: string[]): number | undefined {
+    for (const alias of aliases) {
+      const column = headers.get(this.normalizeHeader(alias));
+      if (column) return column;
+    }
+    return undefined;
+  }
+
+  private normalizeHeader(value: string): string {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[\s-]+/g, '_');
+  }
+
+  private parseDate(value: ExcelJS.CellValue | null): Date | null {
+    if (value === null || value === undefined || value === '') return null;
+    if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return new Date(Date.UTC(1899, 11, 30) + value * 24 * 60 * 60 * 1000);
+    }
+    const raw = String(value).trim();
+    const localDate = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
+    const date = localDate
+      ? new Date(Number(localDate[3]), Number(localDate[2]) - 1, Number(localDate[1]))
+      : new Date(raw);
+    if (Number.isNaN(date.getTime())) throw new Error('Invalid date');
+    return date;
+  }
+
+  private pushImportError(report: ImportReport, row: number, reason: string) {
+    report.errors.push({ row, reason });
+  }
+}

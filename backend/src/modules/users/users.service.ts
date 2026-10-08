@@ -1,0 +1,76 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import * as bcrypt from 'bcryptjs';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { CreateRoleDto } from './dto/create-role.dto';
+import { CreateUserDto } from './dto/create-user.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+
+@Injectable()
+export class UsersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async ownerId(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, userId: true, role: true } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    return user.role === 'OWNER' ? user.id : (user.userId ?? user.id);
+  }
+
+  private readonly select = {
+    id: true, firstName: true, secondName: true, lastName: true, email: true,
+    role: true, status: true, registerDate: true, customRoleId: true,
+    CustomRole: { select: { id: true, name: true, permissions: { select: { permission: true } } } },
+  } as const;
+
+  async list(currentUserId: string) {
+    const ownerId = await this.ownerId(currentUserId);
+    return this.prisma.user.findMany({ where: { OR: [{ id: ownerId }, { userId: ownerId }] }, select: this.select, orderBy: { firstName: 'asc' } });
+  }
+
+  async create(currentUserId: string, dto: CreateUserDto) {
+    const ownerId = await this.ownerId(currentUserId);
+    if (dto.role === 'OWNER') throw new ConflictException('No se puede crear otro administrador desde esta cuenta');
+    if (dto.customRoleId) await this.assertRoleOwner(dto.customRoleId, ownerId);
+    const password = await bcrypt.hash(dto.password, 10);
+    try {
+      return await this.prisma.user.create({ data: { firstName: dto.firstName, secondName: dto.secondName, lastName: dto.lastName, email: dto.email, password, role: dto.role, customRoleId: dto.customRoleId, userId: ownerId }, select: this.select });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') throw new ConflictException('Ya existe un usuario con ese correo');
+      throw error;
+    }
+  }
+
+  async update(currentUserId: string, id: string, dto: UpdateUserDto) {
+    const ownerId = await this.ownerId(currentUserId);
+    await this.assertMember(id, ownerId);
+    if (dto.customRoleId) await this.assertRoleOwner(dto.customRoleId, ownerId);
+    return this.prisma.user.update({ where: { id }, data: dto, select: this.select });
+  }
+
+  async remove(currentUserId: string, id: string) {
+    const ownerId = await this.ownerId(currentUserId);
+    await this.assertMember(id, ownerId);
+    if (id === ownerId) throw new ConflictException('El administrador principal no puede eliminarse');
+    await this.prisma.user.delete({ where: { id } });
+    return { message: 'Funcionario eliminado correctamente' };
+  }
+
+  async roles(currentUserId: string) {
+    const ownerId = await this.ownerId(currentUserId);
+    return this.prisma.customRole.findMany({ where: { ownerId }, include: { permissions: true }, orderBy: { name: 'asc' } });
+  }
+
+  async createRole(currentUserId: string, dto: CreateRoleDto) {
+    const ownerId = await this.ownerId(currentUserId);
+    return this.prisma.customRole.create({ data: { ownerId, name: dto.name, description: dto.description, permissions: { create: dto.permissions.map((permission) => ({ permission })) } }, include: { permissions: true } });
+  }
+
+  private async assertRoleOwner(roleId: string, ownerId: string) {
+    const role = await this.prisma.customRole.findFirst({ where: { id: roleId, ownerId } });
+    if (!role) throw new NotFoundException('Rol personalizado no encontrado');
+  }
+
+  private async assertMember(id: string, ownerId: string) {
+    const member = await this.prisma.user.findFirst({ where: { id, OR: [{ id: ownerId }, { userId: ownerId }] } });
+    if (!member) throw new NotFoundException('Funcionario no encontrado');
+  }
+}
