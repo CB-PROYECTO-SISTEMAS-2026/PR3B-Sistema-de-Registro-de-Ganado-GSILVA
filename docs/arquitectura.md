@@ -567,7 +567,7 @@ Se definen en `backend/prisma/seed/plans.ts` (única fuente) y se cargan con `np
 | | Esencial | Productor | Estancia | Empresa Ganadera |
 |---|---|---|---|---|
 | Precio mensual / anual (USD) | Gratis | 9 / 90 | 25 / 250 | 59 / 590 |
-| Animales / Usuarios / Corrales | 50 / 1 / 5 | 300 / 3 / 20 | 1.500 / 10 / 60 | Ilimitados |
+| Animales / Usuarios / Corrales | 50 / 5 / 5 | 300 / 10 / 20 | 1.500 / 15 / 60 | Ilimitados |
 | Mensajes asistente IA por mes | 20 | 100 | 500 | 2.000 |
 | Funciones (`PlanFeature`) | — | OFFLINE, REPRODUCTION, TASKS | + FINANCE | + FINANCE |
 
