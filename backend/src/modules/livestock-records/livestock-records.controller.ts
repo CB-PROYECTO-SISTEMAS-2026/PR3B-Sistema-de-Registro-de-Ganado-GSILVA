@@ -42,7 +42,7 @@ const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024;
 @Controller('livestock-records')
 @UseGuards(JwtAuthGuard)
 export class LivestockAnimalsController {
-  constructor(private readonly service: LivestockRecordsService) {}
+  constructor(private readonly service: LivestockRecordsService) { }
 
   @Get('animals')
   listAnimals(
@@ -56,7 +56,7 @@ export class LivestockAnimalsController {
 @Controller('vaccinations')
 @UseGuards(JwtAuthGuard)
 export class VaccinationController {
-  constructor(private readonly service: LivestockRecordsService) {}
+  constructor(private readonly service: LivestockRecordsService) { }
 
   @Get('vaccines')
   listVaccines(@CurrentUser() user: AuthenticatedUser) {
@@ -92,7 +92,7 @@ export class VaccinationController {
 @Controller('breedings')
 @UseGuards(JwtAuthGuard)
 export class BreedingController {
-  constructor(private readonly service: LivestockRecordsService) {}
+  constructor(private readonly service: LivestockRecordsService) { }
 
   @Get()
   list(@CurrentUser() user: AuthenticatedUser) {
@@ -120,7 +120,7 @@ export class BreedingController {
 @Controller('reproductive-records')
 @UseGuards(JwtAuthGuard)
 export class ReproductiveRecordsController {
-  constructor(private readonly service: LivestockRecordsService) {}
+  constructor(private readonly service: LivestockRecordsService) { }
 
   @Post('calvings')
   createCalving(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateCalvingDto) {
@@ -156,7 +156,7 @@ export class ReproductiveRecordsController {
 @Controller('weightings')
 @UseGuards(JwtAuthGuard)
 export class WeightingController {
-  constructor(private readonly service: LivestockRecordsService) {}
+  constructor(private readonly service: LivestockRecordsService) { }
 
   @Post()
   create(

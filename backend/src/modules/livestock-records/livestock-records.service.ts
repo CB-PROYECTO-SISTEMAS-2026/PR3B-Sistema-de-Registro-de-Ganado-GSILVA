@@ -53,7 +53,7 @@ export interface ImportReport {
 
 @Injectable()
 export class LivestockRecordsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   async listBreedings(userId: string) {
     const ownerId = await this.ownerId(userId);

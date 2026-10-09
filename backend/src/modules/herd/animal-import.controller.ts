@@ -22,7 +22,7 @@ const MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024;
 @UseGuards(JwtAuthGuard)
 @Controller('animals/import')
 export class AnimalImportController {
-  constructor(private readonly animalImportService: AnimalImportService) {}
+  constructor(private readonly animalImportService: AnimalImportService) { }
 
   @Get('template')
   async downloadTemplate(

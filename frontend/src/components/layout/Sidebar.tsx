@@ -48,11 +48,11 @@ export function Sidebar() {
   const navItems = user?.role === "OWNER"
     ? NAV_ITEMS
     : NAV_ITEMS.filter((item) => {
-        if (item.roles) {
-          return item.roles.includes(user?.role || "");
-        }
-        return item.href === "/reports" || item.href === "/activities";
-      });
+      if (item.roles) {
+        return item.roles.includes(user?.role || "");
+      }
+      return item.href === "/reports" || item.href === "/activities";
+    });
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r bg-card">

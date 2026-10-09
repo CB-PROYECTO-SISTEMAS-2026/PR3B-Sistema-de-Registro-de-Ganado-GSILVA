@@ -5,8 +5,8 @@ import { NoveltyController } from './novelty.controller';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 
 @Module({
-  imports: [AuthModule],
-  controllers: [NoveltyController],
-  providers: [NoveltyService, PermissionsGuard],
+    imports: [AuthModule],
+    controllers: [NoveltyController],
+    providers: [NoveltyService, PermissionsGuard],
 })
-export class NoveltyModule {}
+export class NoveltyModule { }

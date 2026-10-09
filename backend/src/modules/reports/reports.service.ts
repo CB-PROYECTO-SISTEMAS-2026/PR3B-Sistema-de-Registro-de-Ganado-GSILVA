@@ -14,7 +14,7 @@ const ALLOWED_EXTENSIONS = new Set([
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   private async scope(userId: string) {
     const user = await this.prisma.user.findUnique({

@@ -24,7 +24,7 @@ const MAX_REPORT_SIZE_BYTES = 25 * 1024 * 1024;
 @Controller('reports')
 @UseGuards(JwtAuthGuard)
 export class ReportsController {
-  constructor(private readonly reports: ReportsService) {}
+  constructor(private readonly reports: ReportsService) { }
 
   @Get()
   list(@CurrentUser() user: AuthenticatedUser) {
