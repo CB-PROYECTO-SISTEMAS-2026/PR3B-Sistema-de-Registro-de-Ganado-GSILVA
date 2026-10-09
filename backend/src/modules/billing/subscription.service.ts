@@ -1,12 +1,102 @@
-import { Injectable, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { env } from '../../config/env.config';
 import type { Subscription } from '../../generated/prisma/client';
+import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy';
+import type { CreateSubscriptionDto } from './dto/create-subscription.dto';
+import { PaymentProvider } from './payment-provider';
 
 export const DEFAULT_PLAN_KEY = 'esencial';
 
 @Injectable()
 export class SubscriptionService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(SubscriptionService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly payments: PaymentProvider,
+  ) {}
+
+  async checkout(user: AuthenticatedUser, dto: CreateSubscriptionDto) {
+    if (user.role !== 'OWNER') throw new ForbiddenException('Solo el dueño de la granja puede contratar un plan');
+    const plan = await this.prisma.subscription.findFirst({ where: { key: dto.planKey, status: 'ACTIVE' } });
+    if (!plan) throw new NotFoundException('Plan no encontrado');
+    const priceKey = dto.billingPeriod === 'YEARLY' ? plan.stripeYearPriceKey : plan.stripeMonthPriceKey;
+    if (!priceKey) throw new BadRequestException('Este plan no requiere pago');
+
+    const current = await this.prisma.userSubscription.findUnique({ where: { currentUserId: user.id } });
+    if (current) throw new ConflictException('Ya tenés una suscripción activa. Para cambiar de plan usá "Administrar suscripción".');
+
+    const previous = await this.prisma.userSubscription.findFirst({ where: { userId: user.id, stripeCustomerId: { not: null } }, orderBy: { registerDate: 'desc' }, select: { stripeCustomerId: true } });
+    const url = await this.payments.createCheckout({
+      ownerId: user.id,
+      email: user.email,
+      customerId: previous?.stripeCustomerId ?? null,
+      priceKey,
+      planKey: plan.key,
+      billingPeriod: dto.billingPeriod,
+      successUrl: `${env.frontendUrl}/subscription?checkout=success`,
+      cancelUrl: `${env.frontendUrl}/subscription?checkout=cancel`,
+    });
+    return { url };
+  }
+
+  async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined) {
+    if (!rawBody || !signature) throw new BadRequestException('Webhook sin firma');
+    const event = this.payments.parseWebhook(rawBody, signature);
+    if (event.kind === 'ignored') return { received: true };
+    if (await this.prisma.stripeEvent.findUnique({ where: { id: event.id } })) return { received: true };
+
+    const row = await this.syncSubscription(event.subscriptionId);
+    if (event.kind === 'payment' && row) {
+      const data = { amount: event.amount, currency: event.currency, status: event.status, paidAt: event.paidAt };
+      await this.prisma.payment.upsert({
+        where: { stripeInvoiceId: event.invoiceId },
+        create: { ...data, stripeInvoiceId: event.invoiceId, userId: row.userId, userSubscriptionId: row.id },
+        update: data,
+      });
+    }
+
+    await this.prisma.stripeEvent.upsert({ where: { id: event.id }, create: { id: event.id, type: event.type }, update: {} });
+    return { received: true };
+  }
+
+  private async syncSubscription(subscriptionId: string) {
+    const remote = await this.payments.getSubscription(subscriptionId);
+    if (!remote.ownerId || !remote.planKey || !remote.billingPeriod || !remote.status) {
+      this.logger.warn(`Suscripción ${subscriptionId} ignorada: faltan datos o está incompleta`);
+      return null;
+    }
+    const plan = await this.prisma.subscription.findUnique({ where: { key: remote.planKey } });
+    if (!plan) {
+      this.logger.warn(`Suscripción ${subscriptionId} con plan desconocido: ${remote.planKey}`);
+      return null;
+    }
+
+    const isCurrent = remote.status === 'ACTIVE' || remote.status === 'PAST_DUE';
+    const data = {
+      userId: remote.ownerId,
+      currentUserId: isCurrent ? remote.ownerId : null,
+      subscriptionId: plan.id,
+      billingPeriod: remote.billingPeriod,
+      status: remote.status,
+      startDate: remote.startDate,
+      endDate: remote.endDate,
+      cancelAtPeriodEnd: remote.cancelAtPeriodEnd,
+      stripeCustomerId: remote.customerId,
+    };
+
+    return this.prisma.$transaction(async (tx) => {
+      if (isCurrent) {
+        await tx.userSubscription.updateMany({ where: { currentUserId: remote.ownerId, NOT: { stripeSubscriptionId: remote.id } }, data: { currentUserId: null } });
+      }
+      return tx.userSubscription.upsert({
+        where: { stripeSubscriptionId: remote.id },
+        create: { ...data, stripeSubscriptionId: remote.id },
+        update: data,
+      });
+    });
+  }
 
   async plans() {
     const plans = await this.prisma.subscription.findMany({ where: { status: 'ACTIVE' }, orderBy: { sortOrder: 'asc' } });

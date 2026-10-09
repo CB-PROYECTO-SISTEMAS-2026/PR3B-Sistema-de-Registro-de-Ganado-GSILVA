@@ -31,4 +31,7 @@ export const env = {
 
   gmailUser: process.env.GMAIL_USER || undefined,
   gmailAppPassword: process.env.GMAIL_APP_PASSWORD || undefined,
+
+  stripeSecretKey: process.env.STRIPE_SECRET_KEY?.trim() || undefined,
+  stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET?.trim() || undefined,
 } as const;
