@@ -4,6 +4,7 @@ import type { BillingSummary, Plan, PlanFeature, UsageItem } from "./types";
 export interface PlanAccessSnapshot {
   userId: string;
   plan: Plan;
+  usage: BillingSummary["usage"];
   aiMessages: UsageItem;
   upgradeOptions: Pick<Plan, "key" | "name" | "features">[];
   savedAt: number;
@@ -48,6 +49,7 @@ export function primePlanAccess(userId: string, plans: Plan[], summary: BillingS
   persist({
     userId,
     plan: summary.plan,
+    usage: summary.usage,
     aiMessages: summary.usage.aiMessages,
     upgradeOptions: plans.map(({ key, name, features }) => ({ key, name, features })),
     savedAt: Date.now(),

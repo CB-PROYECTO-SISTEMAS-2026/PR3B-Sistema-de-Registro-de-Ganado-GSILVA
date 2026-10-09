@@ -141,6 +141,7 @@ export async function importAnimalsLocally(
   db: CommonPowerSyncDatabase,
   userId: string,
   file: File,
+  planLimit?: { remaining: number | null; message: string | null },
 ): Promise<ImportReport> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(await file.arrayBuffer());
@@ -251,6 +252,12 @@ export async function importAnimalsLocally(
     if (errors.length) {
       report.errorCount++;
       report.errors.push({ row: rowNumber, reason: errors.join("; ") });
+      continue;
+    }
+
+    if (planLimit?.remaining != null && report.successCount >= planLimit.remaining) {
+      report.errorCount++;
+      report.errors.push({ row: rowNumber, reason: planLimit.message ?? "Límite del plan alcanzado" });
       continue;
     }
 

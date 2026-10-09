@@ -16,6 +16,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { PowerSyncContext } from "@powersync/react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
 import { createAnimalRequest } from "@/features/herd/api";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
 import { insertAnimal } from "@/features/herd/db";
@@ -32,6 +33,7 @@ export default function NewAnimalPage() {
   const router = useRouter();
   const db = useContext(PowerSyncContext);
   const { token, user } = useAuth();
+  const { check: checkLimit } = usePlanLimits();
 
   const [tag, setTag] = useState("");
   const [name, setName] = useState("");
@@ -50,6 +52,11 @@ export default function NewAnimalPage() {
     setError(null);
     setIsSubmitting(true);
     try {
+      const planLimit = await checkLimit("animals");
+      if (!planLimit.allowed) {
+        setError(planLimit.message);
+        return;
+      }
       const now = new Date().toISOString();
       const payload = {
         tag,

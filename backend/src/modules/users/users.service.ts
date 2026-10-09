@@ -1,13 +1,17 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { PlanAccessService } from '../billing/plan-access.service';
 import { CreateRoleDto } from './dto/create-role.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly planAccess: PlanAccessService,
+  ) {}
 
   private async ownerId(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, userId: true, role: true } });
@@ -30,6 +34,7 @@ export class UsersService {
     const ownerId = await this.ownerId(currentUserId);
     if (dto.role === 'OWNER') throw new ConflictException('No se puede crear otro administrador desde esta cuenta');
     if (dto.customRoleId) await this.assertRoleOwner(dto.customRoleId, ownerId);
+    await this.planAccess.assertLimit(currentUserId, 'users');
     const password = await bcrypt.hash(dto.password, 10);
     try {
       return await this.prisma.user.create({ data: { firstName: dto.firstName, secondName: dto.secondName, lastName: dto.lastName, email: dto.email, password, role: dto.role, customRoleId: dto.customRoleId, userId: ownerId }, select: this.select });

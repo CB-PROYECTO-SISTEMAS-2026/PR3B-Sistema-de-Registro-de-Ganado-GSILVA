@@ -4,6 +4,7 @@ import { validate, ValidationError } from 'class-validator';
 import ExcelJS from 'exceljs';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
+import { PlanAccessService } from '../billing/plan-access.service';
 import {
   BREED_LABEL,
   CATEGORY_LABEL,
@@ -63,7 +64,10 @@ interface ReferenceList {
 
 @Injectable()
 export class AnimalImportService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly planAccess: PlanAccessService,
+  ) {}
 
   async buildCreateTemplate(userId: string): Promise<Buffer> {
     const corralNames = await this.getCorralNames(userId);
@@ -119,6 +123,7 @@ export class AnimalImportService {
       .filter((tag): tag is string => tag !== null);
     const duplicateRows = this.findDuplicateTagRows(rows);
     const existingTags = await this.findExistingTags(normalizedTags);
+    const quota = await this.planAccess.remaining(userId, 'animals');
 
     for (const { rowNumber, raw } of rows) {
       const normalizedTag = this.normalizeTag(raw.tag);
@@ -162,6 +167,11 @@ export class AnimalImportService {
           rowNumber,
           this.flattenValidationErrors(validationErrors),
         );
+        continue;
+      }
+
+      if (quota.remaining !== null && report.successCount >= quota.remaining) {
+        this.pushError(report, rowNumber, this.planAccess.limitMessage(quota.plan.name, 'animals', quota.limit!));
         continue;
       }
 

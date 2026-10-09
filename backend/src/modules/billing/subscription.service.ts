@@ -150,11 +150,7 @@ export class SubscriptionService {
 
   async me(userId: string) {
     const { ownerId, plan, subscription: current } = await this.planAccess.getAccess(userId);
-    const [animals, workers, corrals] = await Promise.all([
-      this.prisma.animal.count({ where: { userId: ownerId, status: 'ACTIVE' } }),
-      this.prisma.user.count({ where: { userId: ownerId, status: 'ACTIVE' } }),
-      this.prisma.corral.count({ where: { userId: ownerId, status: 'ACTIVE' } }),
-    ]);
+    const usage = await this.planAccess.countUsage(ownerId);
 
     return {
       plan: this.toPlan(plan),
@@ -162,9 +158,9 @@ export class SubscriptionService {
         ? { status: current.status, billingPeriod: current.billingPeriod, startDate: current.startDate, endDate: current.endDate, cancelAtPeriodEnd: current.cancelAtPeriodEnd }
         : null,
       usage: {
-        animals: { used: animals, limit: plan.maxAnimals },
-        users: { used: workers + 1, limit: plan.maxUsers },
-        corrals: { used: corrals, limit: plan.maxCorrals },
+        animals: { used: usage.animals, limit: plan.maxAnimals },
+        users: { used: usage.users, limit: plan.maxUsers },
+        corrals: { used: usage.corrals, limit: plan.maxCorrals },
         aiMessages: { used: 0, limit: plan.maxAiMessages },
       },
     };
