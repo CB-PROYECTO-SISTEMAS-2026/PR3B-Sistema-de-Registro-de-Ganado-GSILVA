@@ -58,7 +58,17 @@ await this.planAccess.assertFeature(user.id, 'REPRODUCTION'); // lanza 403 si no
 const canSync = await this.planAccess.hasFeature(user.id, 'OFFLINE'); // true / false
 ```
 
-### 2c. Límite de mensajes del asistente IA
+### 2c. Límites de cantidad (animales, usuarios, corrales)
+
+```ts
+await this.planAccess.assertLimit(user.id, 'users');          // lanza 403 si ya llegó al tope
+await this.planAccess.assertLimit(user.id, 'animals', 20);    // ¿entran 20 más?
+const { remaining } = await this.planAccess.remaining(user.id, 'animals'); // null = ilimitado
+```
+
+Ya aplicado en `UsersService.create` y en la importación de Excel del servidor. **No usar** en endpoints que recibe PowerSync (`POST /animals`, `POST /corrales`): un 403 traba la cola de sincronización.
+
+### 2d. Límite de mensajes del asistente IA
 
 `billing` no cuenta los mensajes (la tabla de chat no es suya). El módulo de chat cuenta los del mes y pregunta:
 
@@ -85,6 +95,18 @@ requiredPlanFor("FINANCE"); // "Estancia"
 - Guarda el último plan conocido en el navegador: **funciona sin conexión** con el último plan verificado.
 - `isStale` es `true` cuando no se pudo verificar ahora y se usa el guardado.
 - `isLoading` es `true` solo la primera vez, cuando todavía no hay nada guardado.
+
+### Hook `usePlanLimits`
+
+```tsx
+import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
+
+const { check } = usePlanLimits();
+const limit = await check("animals");          // consulta el uso actual (con red)
+if (!limit.allowed) return setError(limit.message);
+```
+
+Sin conexión devuelve `allowed: true` para no frenar el trabajo en el campo. Ya se usa al crear animales, corrales y en la carga masiva local.
 
 ### Componente `PlanGate`
 
