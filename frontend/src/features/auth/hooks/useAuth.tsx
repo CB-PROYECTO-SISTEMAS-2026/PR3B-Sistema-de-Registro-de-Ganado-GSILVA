@@ -18,6 +18,11 @@ import {
   signupRequest,
   updateUserVaccinesRequest,
 } from "../api";
+import {
+  clearStoredSession,
+  readStoredSession,
+  writeStoredSession,
+} from "../session-storage";
 import type { AuthUser, LoginPayload, SignupPayload } from "../types";
 import { ApiError } from "@/lib/api/client";
 import { setPowerSyncAccessToken } from "@/lib/powersync/access-token";
@@ -37,11 +42,37 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const userRef = useRef<AuthUser | null>(null);
+  const tokenRef = useRef<string | null>(null);
+
+  userRef.current = user;
+  tokenRef.current = token;
+
+  const persistSession = useCallback((accessToken: string | null, nextUser: AuthUser | null) => {
+    if (!nextUser) {
+      clearStoredSession();
+      return;
+    }
+    writeStoredSession({ accessToken, user: nextUser });
+  }, []);
+
+  const applySession = useCallback(
+    (accessToken: string | null, nextUser: AuthUser | null) => {
+      setToken(accessToken);
+      setUser(nextUser);
+      persistSession(accessToken, nextUser);
+    },
+    [persistSession],
+  );
 
   const stopSilentRefresh = useCallback(() => {
     if (intervalRef.current) {
@@ -50,36 +81,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const restoreSession = useCallback(
+    async (keepOnNetworkError = Boolean(userRef.current)) => {
+      try {
+        const { accessToken, user: restoredUser } = await refreshRequest();
+        applySession(accessToken, restoredUser);
+        return true;
+      } catch (error) {
+        if (isUnauthorized(error) || !keepOnNetworkError) {
+          applySession(null, null);
+          return false;
+        }
+        return true;
+      }
+    },
+    [applySession],
+  );
+
   const startSilentRefresh = useCallback(() => {
     stopSilentRefresh();
     intervalRef.current = setInterval(() => {
-      refreshRequest()
-        .then(({ accessToken, user: refreshedUser }) => {
-          setToken(accessToken);
-          setUser(refreshedUser);
-        })
-        .catch(() => {
-          setToken(null);
-          setUser(null);
-          stopSilentRefresh();
-        });
+      void restoreSession().then((ok) => {
+        if (!ok) stopSilentRefresh();
+      });
     }, SILENT_REFRESH_INTERVAL_MS);
-  }, [stopSilentRefresh]);
+  }, [restoreSession, stopSilentRefresh]);
 
   useEffect(() => {
-    refreshRequest()
-      .then(({ accessToken, user: restoredUser }) => {
-        setToken(accessToken);
-        setUser(restoredUser);
-        startSilentRefresh();
-      })
-      .catch(() => {
-        setToken(null);
-        setUser(null);
+    const cached = readStoredSession();
+    if (cached) {
+      setToken(cached.accessToken);
+      setUser(cached.user);
+    }
+
+    void restoreSession(Boolean(cached))
+      .then((ok) => {
+        if (ok && (userRef.current || cached)) {
+          startSilentRefresh();
+        }
       })
       .finally(() => setIsLoading(false));
 
-    return stopSilentRefresh;
+    const handleOnline = () => {
+      void restoreSession().then((ok) => {
+        if (ok) startSilentRefresh();
+        else stopSilentRefresh();
+      });
+    };
+    window.addEventListener("online", handleOnline);
+
+    return () => {
+      stopSilentRefresh();
+      window.removeEventListener("online", handleOnline);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -90,53 +144,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (payload: LoginPayload) => {
       const { accessToken, user: loggedUser } = await loginRequest(payload);
-      setToken(accessToken);
-      setUser(loggedUser);
+      applySession(accessToken, loggedUser);
       startSilentRefresh();
     },
-    [startSilentRefresh],
+    [applySession, startSilentRefresh],
   );
 
   const signup = useCallback(
     async (payload: SignupPayload) => {
       const { accessToken, user: newUser } = await signupRequest(payload);
-      setToken(accessToken);
-      setUser(newUser);
+      applySession(accessToken, newUser);
       startSilentRefresh();
     },
-    [startSilentRefresh],
+    [applySession, startSilentRefresh],
   );
 
   const logout = useCallback(async () => {
     stopSilentRefresh();
-    setToken(null);
-    setUser(null);
+    applySession(null, null);
     try {
       await logoutRequest();
     } catch (err) {
       if (!(err instanceof ApiError)) throw err;
     }
-  }, [stopSilentRefresh]);
+  }, [applySession, stopSilentRefresh]);
 
   const refreshUser = useCallback(async () => {
-    if (!token) {
+    const accessToken = tokenRef.current;
+    if (!accessToken) {
       return;
     }
 
-    const currentUser = await getCurrentUser(token);
-    setUser(currentUser);
-  }, [token]);
+    const currentUser = await getCurrentUser(accessToken);
+    applySession(accessToken, currentUser);
+  }, [applySession]);
 
   const updateUserVaccines = useCallback(
     async (vaccines: string[]) => {
-      if (!token) {
+      const accessToken = tokenRef.current;
+      if (!accessToken) {
         return;
       }
 
-      const { user: updatedUser } = await updateUserVaccinesRequest(token, vaccines);
-      setUser(updatedUser);
+      const { user: updatedUser } = await updateUserVaccinesRequest(accessToken, vaccines);
+      applySession(accessToken, updatedUser);
     },
-    [token],
+    [applySession],
   );
 
   const value = useMemo<AuthContextValue>(

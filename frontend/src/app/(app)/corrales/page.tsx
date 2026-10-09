@@ -1,123 +1,86 @@
 "use client";
 
-import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowRightLeft, Plus, UserPlus, Warehouse } from "lucide-react";
-import { useMemo, useState, type FormEvent } from "react";
-import { DataTable } from "@/components/data-table/DataTable";
+import { Move, Plus, Warehouse } from "lucide-react";
+import { PowerSyncContext } from "@powersync/react";
+import { useContext, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { CATEGORY_LABEL } from "@/features/herd/labels";
-import type { AnimalCategory, AnimalGender } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
-import {
-    createCorralRequest,
-    moveAnimalsMassRequest,
-} from "@/features/corrals/api";
+import { createCorralRequest, updateCorralRequest } from "@/features/corrals/api";
 import { useCorrals } from "@/features/corrals/hooks/useCorrals";
 import type { Corral } from "@/features/corrals/types";
-import { AssignAnimalsDialog } from "@/features/corrals/components/AssignAnimalsDialog";
-
-const ALL = "all";
-const GENDER_LABEL: Record<AnimalGender, string> = {
-    MALE: "Macho",
-    FEMALE: "Hembra",
-};
-const GENDER_OPTIONS = ["MALE", "FEMALE"] as const;
-const CATEGORY_OPTIONS = Object.keys(CATEGORY_LABEL) as AnimalCategory[];
-
-type MoveStep = 1 | 2 | 3;
+import { CorralListItem } from "@/features/corrals/components/CorralListItem";
+import { MoveAnimalsWizard } from "@/features/corrals/components/MoveAnimalsWizard";
+import { deactivateCorral, insertCorral, updateCorral } from "@/features/herd/db";
 
 export default function CorralesPage() {
-    const { token } = useAuth();
+    const db = useContext(PowerSyncContext);
+    const { token, user } = useAuth();
     const { list, isLoading, error, refresh } = useCorrals();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
+    const [editingCorral, setEditingCorral] = useState<Corral | null>(null);
     const [isMoveOpen, setIsMoveOpen] = useState(false);
-    const [isAssignOpen, setIsAssignOpen] = useState(false);
-    const [assignNotice, setAssignNotice] = useState<string | null>(null);
-    const [nombre, setNombre] = useState("");
-    const [hectareas, setHectareas] = useState("");
-    const [capacidadMaxima, setCapacidadMaxima] = useState("");
+    const [moveNotice, setMoveNotice] = useState<string | null>(null);
+    const [name, setName] = useState("");
+    const [size, setSize] = useState("");
+    const [capacity, setCapacity] = useState("");
     const [formError, setFormError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
-    const [moveStep, setMoveStep] = useState<MoveStep>(1);
-    const [moveError, setMoveError] = useState<string | null>(null);
-    const [moveLoading, setMoveLoading] = useState(false);
-    const [moveSubmitting, setMoveSubmitting] = useState(false);
-    const [moveResult, setMoveResult] = useState<{
-        matched: number;
-        moved: number;
-        corralOrigen: Corral | null;
-        corralDestino: Corral | null;
-    } | null>(null);
-    const [moveFilters, setMoveFilters] = useState({
-        corralOrigen: "",
-        sexo: "" as AnimalGender | "",
-        categoria: "" as AnimalCategory | "",
-        corralDestino: "",
-        edadMinima: "",
-        edadMaxima: "",
-    });
-
-    const columns = useMemo<ColumnDef<Corral>[]>(
-        () => [
-            {
-                header: "Nombre",
-                accessorKey: "nombre",
-                cell: ({ getValue }) => (
-                    <span className="font-medium">{getValue<string>()}</span>
-                ),
-            },
-            {
-                header: "Capacidad Máxima",
-                accessorKey: "capacidadMaxima",
-                cell: ({ row, getValue }) => (
-                    <div className="flex flex-col">
-                        <span>{getValue<number>()} cabezas</span>
-                        <span className="text-xs text-muted-foreground">
-                            {row.original.animalesActuales} ocupadas · {row.original.capacidadDisponible} libres
-                        </span>
-                    </div>
-                ),
-            },
-            {
-                header: "Ocupación",
-                accessorKey: "ocupacionPorcentaje",
-                cell: ({ getValue }) => {
-                    const value = getValue<number>();
-                    return <span className="font-medium text-primary">{value}%</span>;
-                },
-            },
-        ],
-        [],
-    );
 
     async function handleCreate(event: FormEvent) {
         event.preventDefault();
         setFormError(null);
 
-        if (!token) return;
+        if (!user) return;
 
         setIsSubmitting(true);
         try {
-            await createCorralRequest(token, {
-                nombre,
-                hectareas: hectareas ? Number(hectareas) : undefined,
-                capacidadMaxima: Number(capacidadMaxima),
-            });
-            setNombre("");
-            setHectareas("");
-            setCapacidadMaxima("");
+            if (db) {
+                const now = new Date().toISOString();
+                if (editingCorral) {
+                    await updateCorral(db, editingCorral.id, {
+                        name,
+                        size: Number(size),
+                        capacity: Number(capacity),
+                    });
+                } else {
+                    await insertCorral(db, {
+                        id: crypto.randomUUID(),
+                        name,
+                        size: Number(size),
+                        capacity: Number(capacity),
+                        status: "ACTIVE",
+                        registerDate: now,
+                        lastUpdate: now,
+                        userId: user.id,
+                    });
+                }
+            } else if (token) {
+                if (editingCorral) {
+                    await updateCorralRequest(token, editingCorral.id, {
+                        name,
+                        size: Number(size),
+                        capacity: Number(capacity),
+                    });
+                } else {
+                    await createCorralRequest(token, {
+                        name,
+                        size: Number(size),
+                        capacity: Number(capacity),
+                    });
+                }
+            } else {
+                setFormError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
+                return;
+            }
+            setName("");
+            setSize("");
+            setCapacity("");
             setIsCreateOpen(false);
+            setEditingCorral(null);
             refresh();
         } catch (err) {
             setFormError(
@@ -128,114 +91,48 @@ export default function CorralesPage() {
         }
     }
 
-    function openMoveModal() {
-        setIsMoveOpen(true);
-        setMoveStep(1);
-        setMoveError(null);
-        setMoveResult(null);
-    }
-
-    function resetMoveModal() {
-        setIsMoveOpen(false);
-        setMoveStep(1);
-        setMoveError(null);
-        setMoveLoading(false);
-        setMoveSubmitting(false);
-        setMoveResult(null);
-        setMoveFilters({
-            corralOrigen: "",
-            sexo: "",
-            categoria: "",
-            corralDestino: "",
-            edadMinima: "",
-            edadMaxima: "",
-        });
-    }
-
-    function buildMovePayload(preview: boolean) {
-        return {
-            corralOrigen: moveFilters.corralOrigen,
-            corralDestino: moveFilters.corralDestino,
-            sexo: moveFilters.sexo || undefined,
-            categoria: moveFilters.categoria || undefined,
-            edadMinima: moveFilters.edadMinima ? Number(moveFilters.edadMinima) : undefined,
-            edadMaxima: moveFilters.edadMaxima ? Number(moveFilters.edadMaxima) : undefined,
-            preview,
-        };
-    }
-
-    async function handlePreviewMove() {
-        if (!token) return;
-
-        if (!moveFilters.corralOrigen || !moveFilters.corralDestino) {
-            setMoveError("Selecciona corral de origen y destino.");
-            return;
-        }
-
-        if (moveFilters.corralOrigen === moveFilters.corralDestino) {
-            setMoveError("El corral de origen y destino debe ser distinto.");
-            return;
-        }
-
-        if (
-            moveFilters.edadMinima &&
-            moveFilters.edadMaxima &&
-            Number(moveFilters.edadMinima) > Number(moveFilters.edadMaxima)
-        ) {
-            setMoveError("La edad mínima no puede ser mayor que la edad máxima.");
-            return;
-        }
-
-        setMoveError(null);
-        setMoveLoading(true);
-        try {
-            const result = await moveAnimalsMassRequest(token, buildMovePayload(true));
-            setMoveResult({
-                matched: result.matched,
-                moved: result.moved,
-                corralOrigen: result.corralOrigen,
-                corralDestino: result.corralDestino,
-            });
-            setMoveStep(2);
-        } catch (err) {
-            setMoveError(
-                err instanceof ApiError
-                    ? err.message
-                    : "No se pudo calcular la vista previa",
-            );
-        } finally {
-            setMoveLoading(false);
-        }
-    }
-
-    async function handleConfirmMove() {
-        if (!token) return;
-
-        setMoveError(null);
-        setMoveSubmitting(true);
-        try {
-            await moveAnimalsMassRequest(token, buildMovePayload(false));
-            refresh();
-            resetMoveModal();
-        } catch (err) {
-            setMoveError(
-                err instanceof ApiError
-                    ? err.message
-                    : "No se pudo ejecutar el movimiento masivo",
-            );
-        } finally {
-            setMoveSubmitting(false);
-        }
-    }
-
     const totalCapacity = list?.items.reduce(
-        (sum, corral) => sum + corral.capacidadMaxima,
+        (sum, corral) => sum + corral.capacity,
         0,
     );
     const occupiedAnimals = list?.items.reduce(
         (sum, corral) => sum + corral.animalesActuales,
         0,
     );
+
+    function openEdit(corral: Corral) {
+        setEditingCorral(corral);
+        setName(corral.name);
+        setSize(String(corral.size));
+        setCapacity(String(corral.capacity));
+        setFormError(null);
+        setIsCreateOpen(true);
+    }
+
+    async function handleDeactivate(corral: Corral) {
+        if (!window.confirm(`¿Desactivar el corral “${corral.name}”?`)) return;
+        try {
+            if (db) {
+                await deactivateCorral(db, corral.id);
+            } else if (token) {
+                await updateCorralRequest(token, corral.id, { status: "INACTIVE" });
+            }
+            refresh();
+        } catch (err) {
+            setFormError(
+                err instanceof ApiError ? err.message : "No se pudo desactivar el corral",
+            );
+        }
+    }
+
+    function closeForm() {
+        setIsCreateOpen(false);
+        setEditingCorral(null);
+        setName("");
+        setSize("");
+        setCapacity("");
+        setFormError(null);
+    }
 
     return (
         <div className="mx-auto max-w-7xl px-6 py-8">
@@ -249,28 +146,33 @@ export default function CorralesPage() {
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-3">
-                    <Button type="button" variant="outline" onClick={() => { setAssignNotice(null); setIsAssignOpen(true); }}>
-                        <UserPlus className="h-4 w-4" />
-                        Asignar animales
+                    <Button type="button" variant="outline" onClick={() => { setMoveNotice(null); setIsMoveOpen(true); }}>
+                        <Move className="h-4 w-4" />
+                        Mover animales
                     </Button>
-                    <Button type="button" variant="outline" onClick={openMoveModal}>
-                        <ArrowRightLeft className="h-4 w-4" />
-                        Mover en Masa
-                    </Button>
-                    <Button type="button" onClick={() => setIsCreateOpen(true)}>
+                    <Button type="button" onClick={() => {
+                        setEditingCorral(null);
+                        setName("");
+                        setSize("");
+                        setCapacity("");
+                        setFormError(null);
+                        setIsCreateOpen(true);
+                    }}>
                         <Plus className="h-4 w-4" />
                         Agregar corral
                     </Button>
                 </div>
             </div>
 
-            {assignNotice && <p role="status" className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-primary">{assignNotice}</p>}
-            <AssignAnimalsDialog
-                open={isAssignOpen}
+            {moveNotice && <p role="status" className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-primary">{moveNotice}</p>}
+            <MoveAnimalsWizard
+                open={isMoveOpen}
                 corrals={list?.items ?? []}
-                onOpenChange={setIsAssignOpen}
-                onAssigned={async (count) => {
-                    setAssignNotice(`${count} animales asignados al corral.`);
+                onOpenChange={setIsMoveOpen}
+                onMoved={(count, destinationName) => {
+                    setMoveNotice(
+                        `${count} ${count === 1 ? "animal trasladado" : "animales trasladados"} a ${destinationName}.`,
+                    );
                     refresh();
                 }}
             />
@@ -337,13 +239,23 @@ export default function CorralesPage() {
 
                 {error && <p className="px-4 pt-3 text-sm text-destructive">{error}</p>}
 
-                <div className="overflow-x-auto">
-                    <DataTable
-                        columns={columns}
-                        data={list?.items ?? []}
-                        isLoading={isLoading}
-                        emptyMessage="No hay corrales registrados todavía."
-                    />
+                <div className="flex flex-col gap-3 p-4">
+                    {isLoading ? (
+                        <p className="text-sm text-muted-foreground">Cargando corrales...</p>
+                    ) : list?.items.length ? (
+                        list.items.map((corral) => (
+                            <CorralListItem
+                                key={corral.id}
+                                corral={corral}
+                                onEdit={openEdit}
+                                onDeactivate={handleDeactivate}
+                            />
+                        ))
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            No hay corrales registrados todavía.
+                        </p>
+                    )}
                 </div>
             </Card>
 
@@ -353,16 +265,18 @@ export default function CorralesPage() {
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <h2 className="text-xl font-semibold tracking-tight">
-                                    Agregar corral
+                                    {editingCorral ? "Editar corral" : "Agregar corral"}
                                 </h2>
                                 <p className="mt-1 text-sm text-muted-foreground">
-                                    Crea un nuevo corral para organizar tu ganado.
+                                    {editingCorral
+                                        ? "Actualiza el nombre, el tamaño y la capacidad del corral."
+                                        : "Crea un nuevo corral para organizar tu ganado."}
                                 </p>
                             </div>
                             <button
                                 type="button"
                                 className="text-muted-foreground transition hover:text-foreground"
-                                onClick={() => setIsCreateOpen(false)}
+                                onClick={closeForm}
                                 aria-label="Cerrar"
                             >
                                 ×
@@ -371,39 +285,40 @@ export default function CorralesPage() {
 
                         <form onSubmit={handleCreate} className="mt-6 flex flex-col gap-4">
                             <div className="flex flex-col gap-1.5">
-                                <Label htmlFor="nombre">Nombre</Label>
+                                <Label htmlFor="name">Nombre</Label>
                                 <Input
-                                    id="nombre"
+                                    id="name"
                                     required
-                                    value={nombre}
-                                    onChange={(event) => setNombre(event.target.value)}
+                                    value={name}
+                                    onChange={(event) => setName(event.target.value)}
                                     placeholder="Corral 1"
                                 />
                             </div>
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <div className="flex flex-col gap-1.5">
-                                    <Label htmlFor="hectareas">Hectáreas (opcional)</Label>
+                                    <Label htmlFor="size">Tamaño (hectáreas)</Label>
                                     <Input
-                                        id="hectareas"
+                                        id="size"
                                         type="number"
-                                        step="0.01"
                                         min="0"
-                                        value={hectareas}
-                                        onChange={(event) => setHectareas(event.target.value)}
+                                        step="0.01"
+                                        required
+                                        value={size}
+                                        onChange={(event) => setSize(event.target.value)}
                                         placeholder="12.5"
                                     />
                                 </div>
-
                                 <div className="flex flex-col gap-1.5">
-                                    <Label htmlFor="capacidadMaxima">Capacidad máxima</Label>
+                                    <Label htmlFor="capacity">Capacidad (animales)</Label>
                                     <Input
-                                        id="capacidadMaxima"
+                                        id="capacity"
                                         type="number"
                                         min="1"
+                                        step="1"
                                         required
-                                        value={capacidadMaxima}
-                                        onChange={(event) => setCapacidadMaxima(event.target.value)}
+                                        value={capacity}
+                                        onChange={(event) => setCapacity(event.target.value)}
                                         placeholder="120"
                                     />
                                 </div>
@@ -415,12 +330,16 @@ export default function CorralesPage() {
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    onClick={() => setIsCreateOpen(false)}
+                                    onClick={closeForm}
                                 >
                                     Cancelar
                                 </Button>
                                 <Button type="submit" disabled={isSubmitting}>
-                                    {isSubmitting ? "Guardando..." : "Crear corral"}
+                                    {isSubmitting
+                                        ? "Guardando..."
+                                        : editingCorral
+                                          ? "Guardar cambios"
+                                          : "Crear corral"}
                                 </Button>
                             </div>
                         </form>
@@ -428,270 +347,6 @@ export default function CorralesPage() {
                 </div>
             )}
 
-            {isMoveOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4 py-6">
-                    <div className="w-full max-w-2xl rounded-2xl bg-background p-6 shadow-2xl ring-1 ring-border">
-                        <div className="flex items-start justify-between gap-4 border-b pb-4">
-                            <div>
-                                <h2 className="text-xl font-semibold tracking-tight">
-                                    Movimiento Masivo - Paso {moveStep} de 3
-                                </h2>
-                                <p className="mt-1 text-sm text-muted-foreground">
-                                    Selecciona filtros, revisa la vista previa y confirma el movimiento.
-                                </p>
-                            </div>
-                            <button
-                                type="button"
-                                className="text-muted-foreground transition hover:text-foreground"
-                                onClick={resetMoveModal}
-                                aria-label="Cerrar"
-                            >
-                                ×
-                            </button>
-                        </div>
-
-                        {moveStep === 1 && (
-                            <div className="mt-6 flex flex-col gap-4">
-                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                    <div className="flex flex-col gap-1.5 sm:col-span-2">
-                                        <Label>Corral de origen</Label>
-                                        <Select
-                                            value={moveFilters.corralOrigen || ALL}
-                                            onValueChange={(value) => {
-                                                const selected = value ?? ALL;
-                                                setMoveFilters((current) => ({
-                                                    ...current,
-                                                    corralOrigen: selected === ALL ? "" : selected,
-                                                }))
-                                            }
-                                            }
-                                        >
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder="Selecciona un corral" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value={ALL}>Selecciona un corral</SelectItem>
-                                                {list?.items.map((corral) => (
-                                                    <SelectItem
-                                                        key={corral.id}
-                                                        value={corral.id}
-                                                        label={corral.nombre}
-                                                    >
-                                                        {corral.nombre}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="flex flex-col gap-1.5">
-                                        <Label>Sexo</Label>
-                                        <Select
-                                            value={moveFilters.sexo || ALL}
-                                            onValueChange={(value) =>
-                                                setMoveFilters((current) => ({
-                                                    ...current,
-                                                    sexo: value === ALL ? "" : (value as AnimalGender),
-                                                }))
-                                            }
-                                        >
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder="Todos" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value={ALL}>Todos</SelectItem>
-                                                {GENDER_OPTIONS.map((value) => (
-                                                    <SelectItem key={value} value={value}>
-                                                        {GENDER_LABEL[value]}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="flex flex-col gap-1.5">
-                                        <Label>Categoría</Label>
-                                        <Select
-                                            value={moveFilters.categoria || ALL}
-                                            onValueChange={(value) =>
-                                                setMoveFilters((current) => ({
-                                                    ...current,
-                                                    categoria: value === ALL ? "" : (value as AnimalCategory),
-                                                }))
-                                            }
-                                        >
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder="Todas" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value={ALL}>Todas</SelectItem>
-                                                {CATEGORY_OPTIONS.map((value) => (
-                                                    <SelectItem key={value} value={value}>
-                                                        {CATEGORY_LABEL[value]}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="flex flex-col gap-1.5 sm:col-span-2">
-                                        <Label>Corral destino</Label>
-                                        <Select
-                                            value={moveFilters.corralDestino || ALL}
-                                            onValueChange={(value) => {
-                                                const selected = value ?? ALL;
-                                                setMoveFilters((current) => ({
-                                                    ...current,
-                                                    corralDestino: selected === ALL ? "" : selected,
-                                                }))
-                                            }
-                                            }
-                                        >
-                                            <SelectTrigger className="w-full">
-                                                <SelectValue placeholder="Selecciona un corral destino" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value={ALL}>Selecciona un corral destino</SelectItem>
-                                                {list?.items.map((corral) => (
-                                                    <SelectItem
-                                                        key={corral.id}
-                                                        value={corral.id}
-                                                        label={corral.nombre}
-                                                    >
-                                                        {corral.nombre}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="flex flex-col gap-1.5">
-                                        <Label htmlFor="edadMinima">Edad mínima (meses)</Label>
-                                        <Input
-                                            id="edadMinima"
-                                            type="number"
-                                            min="0"
-                                            value={moveFilters.edadMinima}
-                                            onChange={(event) =>
-                                                setMoveFilters((current) => ({
-                                                    ...current,
-                                                    edadMinima: event.target.value,
-                                                }))
-                                            }
-                                            placeholder="0"
-                                        />
-                                    </div>
-
-                                    <div className="flex flex-col gap-1.5">
-                                        <Label htmlFor="edadMaxima">Edad máxima (meses)</Label>
-                                        <Input
-                                            id="edadMaxima"
-                                            type="number"
-                                            min="0"
-                                            value={moveFilters.edadMaxima}
-                                            onChange={(event) =>
-                                                setMoveFilters((current) => ({
-                                                    ...current,
-                                                    edadMaxima: event.target.value,
-                                                }))
-                                            }
-                                            placeholder="Sin límite"
-                                        />
-                                    </div>
-                                </div>
-
-                                {moveError && <p className="text-sm text-destructive">{moveError}</p>}
-
-                                <div className="flex justify-end gap-3">
-                                    <Button type="button" variant="outline" onClick={resetMoveModal}>
-                                        Cancelar
-                                    </Button>
-                                    <Button type="button" disabled={moveLoading} onClick={handlePreviewMove}>
-                                        {moveLoading ? "Calculando..." : "Vista Previa"}
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-
-                        {moveStep === 2 && moveResult && (
-                            <div className="mt-6 flex flex-col gap-5">
-                                <Card>
-                                    <CardContent className="flex items-center justify-between">
-                                        <div>
-                                            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                                                Animales que coinciden
-                                            </p>
-                                            <div className="mt-2 flex items-baseline gap-2">
-                                                <span className="text-2xl font-semibold">{moveResult.matched}</span>
-                                                <span className="text-xs font-medium text-primary">animales</span>
-                                            </div>
-                                        </div>
-                                        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-foreground">
-                                            <ArrowRightLeft className="h-5 w-5" />
-                                        </div>
-                                    </CardContent>
-                                </Card>
-
-                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                                    <Card size="sm">
-                                        <CardContent>
-                                            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                                                Origen
-                                            </p>
-                                            <p className="mt-2 font-medium">{moveResult.corralOrigen?.nombre}</p>
-                                            <p className="text-sm text-muted-foreground">
-                                                {moveResult.corralOrigen?.animalesActuales} ocupadas · {moveResult.corralOrigen?.capacidadDisponible} libres
-                                            </p>
-                                        </CardContent>
-                                    </Card>
-
-                                    <Card size="sm">
-                                        <CardContent>
-                                            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                                                Destino
-                                            </p>
-                                            <p className="mt-2 font-medium">{moveResult.corralDestino?.nombre}</p>
-                                            <p className="text-sm text-muted-foreground">
-                                                {moveResult.corralDestino?.animalesActuales} ocupadas · {moveResult.corralDestino?.capacidadDisponible} libres
-                                            </p>
-                                        </CardContent>
-                                    </Card>
-                                </div>
-
-                                <div className="flex justify-between gap-3">
-                                    <Button type="button" variant="outline" onClick={() => setMoveStep(1)}>
-                                        Volver
-                                    </Button>
-                                    <Button type="button" onClick={() => setMoveStep(3)}>
-                                        Confirmar movimiento
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-
-                        {moveStep === 3 && moveResult && (
-                            <div className="mt-6 flex flex-col gap-5">
-                                <div className="rounded-xl border bg-muted/30 p-4">
-                                    <p className="text-sm text-muted-foreground">
-                                        Vas a mover <span className="font-semibold text-foreground">{moveResult.matched}</span> animales desde <span className="font-semibold text-foreground">{moveResult.corralOrigen?.nombre}</span> hacia <span className="font-semibold text-foreground">{moveResult.corralDestino?.nombre}</span>.
-                                    </p>
-                                </div>
-
-                                {moveError && <p className="text-sm text-destructive">{moveError}</p>}
-
-                                <div className="flex justify-between gap-3">
-                                    <Button type="button" variant="outline" onClick={() => setMoveStep(2)}>
-                                        Volver
-                                    </Button>
-                                    <Button type="button" disabled={moveSubmitting} onClick={handleConfirmMove}>
-                                        {moveSubmitting ? "Moviendo..." : "Confirmar"}
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            )}
         </div>
     );
 }

@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import { SerwistProvider } from "@serwist/turbopack/react";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/features/auth/hooks/useAuth";
 import { PowerSyncProvider } from "@/lib/powersync/PowerSyncProvider";
@@ -27,6 +28,16 @@ export const metadata: Metadata = {
   title: "Registro de Ganado",
   description:
     "Sistema para el registro y control del hato, disponible incluso sin conexión.",
+  applicationName: "Registro de Ganado",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Registro de Ganado",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#059669",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -40,11 +51,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body className="min-h-full flex flex-col">
-        <ThemeProvider>
-          <AuthProvider>
-            <PowerSyncProvider>{children}</PowerSyncProvider>
-          </AuthProvider>
-        </ThemeProvider>
+        <SerwistProvider swUrl="/serwist/sw.js" cacheOnNavigation>
+          <ThemeProvider>
+            <AuthProvider>
+              <PowerSyncProvider>{children}</PowerSyncProvider>
+            </AuthProvider>
+          </ThemeProvider>
+        </SerwistProvider>
       </body>
     </html>
   );

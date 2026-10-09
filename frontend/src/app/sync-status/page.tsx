@@ -2,7 +2,7 @@
 
 import { PowerSyncContext, useQuery, useStatus } from "@powersync/react";
 import { useContext } from "react";
-import type { AnimalRecord, CorralRecord } from "@/lib/powersync/schema";
+import type { AnimalRecord, CorralRecord, DeathRecord } from "@/lib/powersync/schema";
 
 export default function SyncStatusPage() {
   const db = useContext(PowerSyncContext);
@@ -22,6 +22,7 @@ function SyncStatusView() {
   const status = useStatus();
   const { data: animals } = useQuery<AnimalRecord>("SELECT * FROM Animal");
   const { data: corrals } = useQuery<CorralRecord>("SELECT * FROM Corral");
+  const { data: deaths } = useQuery<DeathRecord>("SELECT * FROM Death");
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-8">
@@ -54,6 +55,14 @@ function SyncStatusView() {
         </h2>
         <pre className="overflow-auto rounded bg-black/5 p-3 text-xs">
           {JSON.stringify(animals, null, 2)}
+        </pre>
+      </section>
+      <section>
+        <h2 className="mb-2 text-lg font-medium">
+          Defunciones locales ({deaths.length})
+        </h2>
+        <pre className="overflow-auto rounded bg-black/5 p-3 text-xs">
+          {JSON.stringify(deaths, null, 2)}
         </pre>
       </section>
     </main>

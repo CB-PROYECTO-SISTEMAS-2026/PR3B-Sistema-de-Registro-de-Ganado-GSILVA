@@ -89,7 +89,7 @@ export class LivestockRecordsService {
         const corral = await tx.corral.findFirst({ where: { id: dto.corralId, userId: ownerId } });
         if (!corral) throw new NotFoundException('Corral no encontrado');
         const occupied = await tx.animal.count({ where: { userId: ownerId, currentCorralId: corral.id } });
-        if (occupied + dto.calves.length > corral.capacidadMaxima) {
+        if (occupied + dto.calves.length > corral.capacity) {
           throw new ConflictException('El corral seleccionado no tiene capacidad suficiente para los terneros');
         }
       }

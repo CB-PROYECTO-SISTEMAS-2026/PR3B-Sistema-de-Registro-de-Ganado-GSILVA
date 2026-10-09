@@ -11,7 +11,7 @@ export class DashboardService {
     const ownerId = user.role === 'OWNER' ? user.id : (user.userId ?? user.id);
     const [animals, corrals, pending, myTasks, created, recent, completedPregnancyChecks] = await Promise.all([
       this.prisma.animal.count({ where: { userId: ownerId } }),
-      this.prisma.corral.findMany({ where: { userId: ownerId }, select: { id: true, nombre: true, capacidadMaxima: true, _count: { select: { Animal: true } } }, orderBy: { nombre: 'asc' } }),
+      this.prisma.corral.findMany({ where: { userId: ownerId, status: 'ACTIVE' }, select: { id: true, name: true, size: true, capacity: true, _count: { select: { Animal: true } } }, orderBy: { name: 'asc' } }),
       this.prisma.activity.count({ where: { userId: ownerId, status: 'PENDING' } }),
       this.prisma.activity.findMany({ where: { responsibleId: userId, status: 'PENDING' }, orderBy: { expirationDate: 'asc' }, take: 5, select: { id: true, title: true, priority: true, category: true, expirationDate: true } }),
       this.prisma.activity.findMany({ where: { userId: ownerId, status: 'PENDING' }, orderBy: { expirationDate: 'asc' }, take: 5, select: { id: true, title: true, priority: true, category: true, expirationDate: true, responsibleId: true } }),

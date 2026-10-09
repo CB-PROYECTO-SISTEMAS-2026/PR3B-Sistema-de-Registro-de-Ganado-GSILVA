@@ -4,10 +4,12 @@ import { AnimalImportController } from './animal-import.controller';
 import { AnimalImportService } from './animal-import.service';
 import { AnimalController } from './animal.controller';
 import { AnimalService } from './animal.service';
+import { DeathController } from './death.controller';
+import { DeathService } from './death.service';
 
 @Module({
   imports: [AuthModule],
-  controllers: [AnimalController, AnimalImportController],
-  providers: [AnimalService, AnimalImportService],
+  controllers: [AnimalController, AnimalImportController, DeathController],
+  providers: [AnimalService, AnimalImportService, DeathService],
 })
 export class HerdModule {}

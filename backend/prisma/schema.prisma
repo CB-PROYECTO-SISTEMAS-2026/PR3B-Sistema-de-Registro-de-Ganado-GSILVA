@@ -63,7 +63,7 @@ model Animal {
   birthDate         DateTime?
   category          AnimalCategory?
   breed             AnimalBreed?
-  calvingId         String?         @db.Uuid
+  calvingId         String?           @db.Uuid
   Activity          Activity[]
   Vaccination       Vaccination[]
   WeightingDetail   WeightingDetail[]
@@ -72,20 +72,55 @@ model Animal {
   Calving           Calving?          @relation(fields: [calvingId], references: [id], onDelete: SetNull)
   Corral            Corral?           @relation(fields: [currentCorralId], references: [id])
   User              User              @relation(fields: [userId], references: [id])
+  Death             Death?
+  TransferDetail    TransferDetail[]
 }
 
 model Corral {
-  id              String           @id @default(uuid()) @db.Uuid
-  nombre          String
-  hectareas       Float?
-  capacidadMaxima Int
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  userId          String           @db.Uuid
-  Activity        Activity[]
-  ActivityCorral  ActivityCorral[]
-  Animal          Animal[]
-  User            User             @relation(fields: [userId], references: [id])
+  id           String           @id @default(uuid()) @db.Uuid
+  name         String
+  size         Float            @default(0)
+  capacity     Int
+  status       Status           @default(ACTIVE)
+  registerDate DateTime         @default(now())
+  lastUpdate   DateTime         @updatedAt
+  userId       String           @db.Uuid
+  Activity     Activity[]
+  ActivityCorral ActivityCorral[]
+  Animal       Animal[]
+  User         User             @relation(fields: [userId], references: [id])
+  TransfersTo         Transfer[]       @relation("TransferCorralTo")
+  TransferDetailsFrom TransferDetail[] @relation("TransferDetailCorralFrom")
+}
+
+model Transfer {
+  id             String           @id @default(uuid()) @db.Uuid
+  observation    String?
+  date           DateTime         @default(now())
+  status         Status           @default(ACTIVE)
+  registerDate   DateTime         @default(now())
+  updateDate     DateTime         @updatedAt
+  userId         String           @db.Uuid
+  corralToId     String?          @db.Uuid
+  User           User             @relation(fields: [userId], references: [id])
+  CorralTo       Corral?          @relation("TransferCorralTo", fields: [corralToId], references: [id], onDelete: SetNull)
+  TransferDetail TransferDetail[]
+
+  @@index([userId, date])
+  @@index([corralToId])
+}
+
+model TransferDetail {
+  id           String   @id @default(uuid()) @db.Uuid
+  transferId   String   @db.Uuid
+  animalId     String   @db.Uuid
+  corralFromId String?  @db.Uuid
+  Transfer     Transfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  Animal       Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  CorralFrom   Corral?  @relation("TransferDetailCorralFrom", fields: [corralFromId], references: [id], onDelete: SetNull)
+
+  @@unique([transferId, animalId])
+  @@index([animalId])
 }
 
 model PasswordResetToken {
@@ -101,36 +136,38 @@ model PasswordResetToken {
 }
 
 model User {
-  id                                    String        @id @default(uuid()) @db.Uuid
+  id                                    String           @id @default(uuid()) @db.Uuid
   firstName                             String
   secondName                            String?
   lastName                              String
-  email                                 String        @unique
+  email                                 String           @unique
   password                              String
-  role                                  UserRole      @default(WORKER)
-  status                                Status        @default(ACTIVE)
-  registerDate                          DateTime      @default(now())
-  updateDate                            DateTime      @updatedAt
-  userId                                String?       @db.Uuid
-  Activity_Activity_responsibleIdToUser Activity[]    @relation("Activity_responsibleIdToUser")
-  Activity_Activity_userIdToUser        Activity[]    @relation("Activity_userIdToUser")
+  role                                  UserRole         @default(WORKER)
+  status                                Status           @default(ACTIVE)
+  registerDate                          DateTime         @default(now())
+  updateDate                            DateTime         @updatedAt
+  userId                                String?          @db.Uuid
+  Activity_Activity_responsibleIdToUser Activity[]       @relation("Activity_responsibleIdToUser")
+  Activity_Activity_userIdToUser        Activity[]       @relation("Activity_userIdToUser")
   Animal                                Animal[]
   Corral                                Corral[]
-  User                                  User?         @relation("UserToUser", fields: [userId], references: [id])
-  other_User                            User[]        @relation("UserToUser")
+  User                                  User?            @relation("UserToUser", fields: [userId], references: [id])
+  other_User                            User[]           @relation("UserToUser")
   Vaccines                              Vaccine[]
   Vaccinations                          Vaccination[]
   Weightings                            Weighting[]
   Breedings                             Breeding[]
   Calvings                              Calving[]
-  PregnancyChecks                      PregnancyCheck[]
-  PregnancyLosses                      PregnancyLoss[]
-  ReportsUploaded                       Report[]      @relation("ReportUploader")
-  ReportsOwned                          Report[]      @relation("ReportOwner")
-  appliedVaccines                       VaccineType[] @default([])
-  customRoleId                          String?       @db.Uuid
-  CustomRole                            CustomRole?   @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
-  customRolesOwned                      CustomRole[]  @relation("CustomRoleOwner")
+  PregnancyChecks                       PregnancyCheck[]
+  PregnancyLosses                       PregnancyLoss[]
+  ReportsUploaded                       Report[]         @relation("ReportUploader")
+  ReportsOwned                          Report[]         @relation("ReportOwner")
+  appliedVaccines                       VaccineType[]    @default([])
+  customRoleId                          String?          @db.Uuid
+  CustomRole                            CustomRole?      @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+  customRolesOwned                      CustomRole[]     @relation("CustomRoleOwner")
+  Death                                 Death[]
+  Transfer                              Transfer[]
 }
 
 model CustomRole {
@@ -232,22 +269,22 @@ model WeightingDetail {
 }
 
 model Breeding {
-  id           String         @id @db.Uuid
-  type         BreedingType   @default(ARTIFICIAL_INSEMINATION)
-  pregnancyState BreedingState @default(SERVICE_RECORDED)
-  date         DateTime
-  dueDate      DateTime?
-  status       ActivityStatus @default(COMPLETED)
-  registerDate DateTime       @default(now())
-  updateDate   DateTime       @updatedAt
-  userId       String         @db.Uuid
-  fatherId     String?        @db.Uuid
-  motherId     String         @db.Uuid
-  Activity     Activity       @relation(fields: [id], references: [id], onDelete: Cascade)
-  User         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  Father       Animal?        @relation("BreedingFather", fields: [fatherId], references: [id], onDelete: SetNull)
-  Mother       Animal         @relation("BreedingMother", fields: [motherId], references: [id], onDelete: Cascade)
-  Calvings     Calving[]
+  id              String           @id @db.Uuid
+  type            BreedingType     @default(ARTIFICIAL_INSEMINATION)
+  pregnancyState  BreedingState    @default(SERVICE_RECORDED)
+  date            DateTime
+  dueDate         DateTime?
+  status          ActivityStatus   @default(COMPLETED)
+  registerDate    DateTime         @default(now())
+  updateDate      DateTime         @updatedAt
+  userId          String           @db.Uuid
+  fatherId        String?          @db.Uuid
+  motherId        String           @db.Uuid
+  Activity        Activity         @relation(fields: [id], references: [id], onDelete: Cascade)
+  User            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Father          Animal?          @relation("BreedingFather", fields: [fatherId], references: [id], onDelete: SetNull)
+  Mother          Animal           @relation("BreedingMother", fields: [motherId], references: [id], onDelete: Cascade)
+  Calvings        Calving[]
   PregnancyChecks PregnancyCheck[]
   PregnancyLosses PregnancyLoss[]
 
@@ -274,38 +311,38 @@ model Calving {
 }
 
 model PregnancyCheck {
-  id           String              @id @db.Uuid
+  id           String               @id @db.Uuid
   method       PregnancyCheckMethod
   diagnosis    PregnancyDiagnosis
   observation  String?
   date         DateTime
-  registerDate DateTime            @default(now())
-  updateDate   DateTime            @updatedAt
-  userId       String              @db.Uuid
-  breedingId   String              @db.Uuid
-  Activity     Activity            @relation(fields: [id], references: [id], onDelete: Cascade)
-  User         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  Breeding     Breeding            @relation(fields: [breedingId], references: [id], onDelete: Cascade)
+  registerDate DateTime             @default(now())
+  updateDate   DateTime             @updatedAt
+  userId       String               @db.Uuid
+  breedingId   String               @db.Uuid
+  Activity     Activity             @relation(fields: [id], references: [id], onDelete: Cascade)
+  User         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Breeding     Breeding             @relation(fields: [breedingId], references: [id], onDelete: Cascade)
 
   @@index([userId, date])
   @@index([breedingId, date])
 }
 
 model PregnancyLoss {
-  id            String           @id @default(uuid()) @db.Uuid
+  id            String            @id @default(uuid()) @db.Uuid
   type          PregnancyLossType
   date          DateTime
   probableCause String?
   observation   String?
-  status        ActivityStatus   @default(COMPLETED)
-  registerDate  DateTime         @default(now())
-  updateDate    DateTime         @updatedAt
-  userId        String           @db.Uuid
-  breedingId    String           @db.Uuid
-  activityId    String           @unique @db.Uuid
-  User          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  Breeding      Breeding         @relation(fields: [breedingId], references: [id], onDelete: Cascade)
-  Activity      Activity         @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  status        ActivityStatus    @default(COMPLETED)
+  registerDate  DateTime          @default(now())
+  updateDate    DateTime          @updatedAt
+  userId        String            @db.Uuid
+  breedingId    String            @db.Uuid
+  activityId    String            @unique @db.Uuid
+  User          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  Breeding      Breeding          @relation(fields: [breedingId], references: [id], onDelete: Cascade)
+  Activity      Activity          @relation(fields: [activityId], references: [id], onDelete: Cascade)
 
   @@index([userId, registerDate])
   @@index([breedingId])
@@ -440,10 +477,27 @@ enum AnimalGender {
   FEMALE
 }
 
+model Death {
+  id           String   @id @default(uuid()) @db.Uuid
+  animalId     String   @unique @db.Uuid
+  observations String?
+  cause        String
+  date         DateTime @db.Date
+  registerDate DateTime @default(now())
+  lastUpdate   DateTime @updatedAt
+  userId       String   @db.Uuid
+  Animal       Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  User         User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([date])
+}
+
 enum AnimalStatus {
   ACTIVE
   SOLD
   DEAD
+  INACTIVE
 }
 
 enum Status {

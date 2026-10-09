@@ -2,6 +2,7 @@ import { ActivityCategory, ActivityPriority } from '../../../generated/prisma/en
 import { IsArray, IsDateString, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class CreateActivityDto {
+  @IsOptional() @IsUUID() id?: string;
   @IsString() title!: string;
   @IsOptional() @IsString() description?: string;
   @IsEnum(ActivityPriority) priority!: ActivityPriority;

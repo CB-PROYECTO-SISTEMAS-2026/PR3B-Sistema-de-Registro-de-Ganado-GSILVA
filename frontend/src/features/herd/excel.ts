@@ -114,7 +114,7 @@ export async function downloadLocalAnimalTemplate(
     { label: "Raza", values: Object.values(BREED_LABEL) },
     { label: "Color", values: Object.values(COLOR_LABEL) },
     { label: "Estado", values: Object.values(STATUS_LABEL) },
-    { label: "Corral", values: corrals.map((corral) => corral.nombre ?? "") },
+    { label: "Corral", values: corrals.map((corral) => corral.name ?? "") },
   ];
   lists.forEach((list, index) => {
     const col = index + 1;
@@ -166,8 +166,8 @@ export async function importAnimalsLocally(
   const corrals = await listCorrals(db);
   const corralMap = new Map(
     corrals
-      .filter((corral) => corral.nombre)
-      .map((corral) => [corral.nombre!.trim().toLowerCase(), corral.id]),
+      .filter((corral) => corral.name)
+      .map((corral) => [corral.name!.trim().toLowerCase(), corral.id]),
   );
   const existingTags = new Set(
     (await listAnimals(db))

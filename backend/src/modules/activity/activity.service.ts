@@ -1,5 +1,6 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { Prisma } from '../../generated/prisma/client';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { UpdateActivityDto } from './dto/update-activity.dto';
 
@@ -21,9 +22,9 @@ export class ActivityService {
       select: { id: true, firstName: true, lastName: true },
     },
     Animal: { select: { id: true, tag: true, name: true } },
-    Corral: { select: { id: true, nombre: true } },
+    Corral: { select: { id: true, name: true } },
     ActivityCorral: {
-      include: { Corral: { select: { id: true, nombre: true } } },
+      include: { Corral: { select: { id: true, name: true } } },
     },
     Vaccination: {
       include: {
@@ -103,7 +104,36 @@ export class ActivityService {
     const responsibleId = actor.role === 'OWNER' ? dto.responsibleId : userId;
     const corralIds = [...new Set([...(dto.corralIds ?? []), ...(dto.corralId ? [dto.corralId] : [])])];
     await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds);
-    return this.prisma.activity.create({ data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, userId: ownerId, responsibleId, animalId: dto.animalId, corralId: corralIds[0], ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } }, include: this.include });
+    try {
+      return await this.prisma.activity.create({
+        data: {
+          id: dto.id,
+          title: dto.title,
+          description: dto.description,
+          priority: dto.priority,
+          category: dto.category,
+          expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined,
+          userId: ownerId,
+          responsibleId,
+          animalId: dto.animalId,
+          corralId: corralIds[0],
+          ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) },
+        },
+        include: this.include,
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && dto.id) {
+        const existing = await this.prisma.activity.findFirst({
+          where: { id: dto.id, userId: ownerId },
+          include: this.include,
+        });
+        if (existing) return existing;
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Ya existe una actividad con ese identificador');
+      }
+      throw error;
+    }
   }
 
   async update(userId: string, id: string, dto: UpdateActivityDto) {

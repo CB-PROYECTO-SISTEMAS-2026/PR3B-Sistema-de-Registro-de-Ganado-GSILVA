@@ -24,7 +24,20 @@ export const STATUS_LABEL: Record<AnimalStatus, string> = {
   ACTIVE: "Activo",
   SOLD: "Vendido",
   DEAD: "Muerto",
+  INACTIVE: "Inactivo",
 };
+
+export const DEATH_CAUSE_LABEL = {
+  DISEASE: "Enfermedad",
+  ACCIDENT: "Accidente",
+  CALVING: "Parto",
+  OLD_AGE: "Vejez",
+  PREDATION: "Depredación",
+  UNKNOWN: "Desconocido",
+  OTHER: "Otra",
+} as const;
+
+export type DeathCause = keyof typeof DEATH_CAUSE_LABEL;
 
 export const COLOR_LABEL: Record<AnimalColor, string> = {
   NEGRO: "Negro",

@@ -22,28 +22,23 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { DataTableToolbar } from "@/components/data-table/DataTableToolbar";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { PowerSyncContext } from "@powersync/react";
 import { BulkImportDialog } from "@/features/herd/components/BulkImportDialog";
-import { deleteAnimal } from "@/features/herd/db";
+import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
+import { RegisterDeathDialog } from "@/features/herd/components/RegisterDeathDialog";
+import { deactivateAnimal } from "@/features/herd/db";
 import { useAnimals } from "@/features/herd/hooks/useAnimals";
 import { BREED_LABEL, CATEGORY_LABEL, STATUS_LABEL } from "@/features/herd/labels";
 import type { Animal, AnimalBreed, AnimalCategory, AnimalStatus } from "@/features/herd/types";
 import { formatCalendarDate } from "@/lib/utils";
 
 const PAGE_SIZE = 10;
-const ALL = "all";
 
 const STATUS_BADGE_CLASS: Record<AnimalStatus, string> = {
   ACTIVE: "border-transparent bg-success text-success-foreground",
   SOLD: "border-transparent bg-secondary text-secondary-foreground",
   DEAD: "border-transparent bg-destructive/10 text-destructive",
+  INACTIVE: "border-transparent bg-muted text-muted-foreground",
 };
 
 export default function AnimalsPage() {
@@ -68,6 +63,7 @@ function AnimalsLocalView() {
   const [status, setStatus] = useState<AnimalStatus | "">("");
   const [page, setPage] = useState(1);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [deathAnimal, setDeathAnimal] = useState<Animal | null>(null);
 
   const { list, summary, isLoading, error, refresh } = useAnimals({
     search: search || undefined,
@@ -78,10 +74,16 @@ function AnimalsLocalView() {
     limit: PAGE_SIZE,
   });
 
-  async function handleDelete(animal: Animal) {
+  async function handleDeactivate(animal: Animal) {
     if (!db) return;
-    if (!confirm(`¿Eliminar el animal ${animal.tag}?`)) return;
-    await deleteAnimal(db, animal.id);
+    if (
+      !confirm(
+        `¿Dar de baja al animal ${animal.tag}? El registro se conservará con estado inactivo.`,
+      )
+    ) {
+      return;
+    }
+    await deactivateAnimal(db, animal.id);
   }
 
   const columns = useMemo<ColumnDef<Animal>[]>(
@@ -149,27 +151,39 @@ function AnimalsLocalView() {
           return (
             <div className="flex items-center justify-end gap-1">
               <Link
-                href={`/animals/${animal.id}`}
+                href={`/animals/detail?id=${animal.id}`}
                 className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
                 title="Ver"
               >
                 <Eye className="h-4 w-4" />
               </Link>
               <Link
-                href={`/animals/${animal.id}/edit`}
+                href={`/animals/edit?id=${animal.id}`}
                 className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
                 title="Editar"
               >
                 <Pencil className="h-4 w-4" />
               </Link>
-              <button
-                type="button"
-                onClick={() => handleDelete(animal)}
-                className="rounded-md p-1.5 text-destructive hover:bg-destructive/10"
-                title="Eliminar"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+              {animal.status !== "DEAD" && (
+                <button
+                  type="button"
+                  onClick={() => setDeathAnimal(animal)}
+                  className="rounded-md p-1.5 text-destructive hover:bg-destructive/10"
+                  title="Registrar muerte"
+                >
+                  <Skull className="h-4 w-4" />
+                </button>
+              )}
+              {animal.status !== "INACTIVE" && animal.status !== "DEAD" && (
+                <button
+                  type="button"
+                  onClick={() => handleDeactivate(animal)}
+                  className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
+                  title="Dar de baja"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="button"
                 className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
@@ -254,65 +268,38 @@ function AnimalsLocalView() {
           }}
           searchPlaceholder="Buscar por nombre o ID..."
         >
-          <Select
-            value={category || ALL}
+          <LabeledSelect<AnimalCategory>
+            value={category}
             onValueChange={(value) => {
               setPage(1);
-              setCategory(value === ALL ? "" : (value as AnimalCategory));
+              setCategory(value);
             }}
-          >
-            <SelectTrigger className="w-[200px]">
-              <SelectValue placeholder="Todas las categorías" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Todas las categorías</SelectItem>
-              {Object.entries(CATEGORY_LABEL).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={CATEGORY_LABEL}
+            emptyLabel="Todas las categorías"
+            triggerClassName="w-[200px]"
+          />
 
-          <Select
-            value={breed || ALL}
+          <LabeledSelect<AnimalBreed>
+            value={breed}
             onValueChange={(value) => {
               setPage(1);
-              setBreed(value === ALL ? "" : (value as AnimalBreed));
+              setBreed(value);
             }}
-          >
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Todas las razas" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Todas las razas</SelectItem>
-              {Object.entries(BREED_LABEL).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={BREED_LABEL}
+            emptyLabel="Todas las razas"
+            triggerClassName="w-[180px]"
+          />
 
-          <Select
-            value={status || ALL}
+          <LabeledSelect<AnimalStatus>
+            value={status}
             onValueChange={(value) => {
               setPage(1);
-              setStatus(value === ALL ? "" : (value as AnimalStatus));
+              setStatus(value);
             }}
-          >
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Todos los estados" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Todos los estados</SelectItem>
-              {Object.entries(STATUS_LABEL).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={STATUS_LABEL}
+            emptyLabel="Todos los estados"
+            triggerClassName="w-[180px]"
+          />
         </DataTableToolbar>
 
         {error && <p className="px-4 pt-3 text-sm text-destructive">{error}</p>}
@@ -340,6 +327,13 @@ function AnimalsLocalView() {
         open={importDialogOpen}
         onOpenChange={setImportDialogOpen}
         onImported={refresh}
+      />
+      <RegisterDeathDialog
+        animal={deathAnimal}
+        open={deathAnimal !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeathAnimal(null);
+        }}
       />
     </div>
   );

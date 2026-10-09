@@ -1,6 +1,6 @@
 export type AnimalGender = "MALE" | "FEMALE";
 
-export type AnimalStatus = "ACTIVE" | "SOLD" | "DEAD";
+export type AnimalStatus = "ACTIVE" | "SOLD" | "DEAD" | "INACTIVE";
 
 export type AnimalCategory =
   | "TORO"

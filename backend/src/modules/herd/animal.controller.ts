@@ -3,8 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  HttpCode,
-  HttpStatus,
   Param,
   Patch,
   Post,
@@ -57,7 +55,6 @@ export class AnimalController {
   }
 
   @Delete(':id')
-  @HttpCode(HttpStatus.NO_CONTENT)
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.animalService.remove(user.id, id);
   }

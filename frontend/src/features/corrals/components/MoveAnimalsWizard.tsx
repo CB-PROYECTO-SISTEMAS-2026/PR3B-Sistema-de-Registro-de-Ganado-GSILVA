@@ -1,0 +1,703 @@
+"use client";
+
+import { PowerSyncContext, useQuery } from "@powersync/react";
+import {
+  ArrowRight,
+  Check,
+  ChevronLeft,
+  ListChecks,
+  MapPin,
+  MapPinOff,
+  Move,
+  Search,
+  TriangleAlert,
+} from "lucide-react";
+import { useContext, useMemo, useState, type ReactNode } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { createTransfer } from "@/features/herd/db";
+import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
+import { BREED_LABEL, CATEGORY_LABEL, GENDER_LABEL } from "@/features/herd/labels";
+import type { AnimalBreed, AnimalCategory, AnimalGender } from "@/features/herd/types";
+import { ApiError } from "@/lib/api/client";
+import type { AnimalRecord } from "@/lib/powersync/schema";
+import { cn } from "cn";
+import { createTransferRequest } from "../api";
+import type { Corral } from "../types";
+
+type Step = "destino" | "animales" | "confirmar";
+
+const STEPS: Array<{ id: Step; label: string }> = [
+  { id: "destino", label: "Destino" },
+  { id: "animales", label: "Animales" },
+  { id: "confirmar", label: "Confirmar" },
+];
+
+const NO_CORRAL = "__none__";
+const MAX_PREVIEW_TAGS = 24;
+const MONTH_MS = 30.4375 * 24 * 60 * 60 * 1000;
+
+interface Filters {
+  origin: string;
+  gender: AnimalGender | "";
+  category: AnimalCategory | "";
+  minAge: string;
+  maxAge: string;
+}
+
+const EMPTY_FILTERS: Filters = { origin: "", gender: "", category: "", minAge: "", maxAge: "" };
+
+interface MoveAnimalsWizardProps {
+  open: boolean;
+  corrals: Corral[];
+  onOpenChange: (open: boolean) => void;
+  onMoved: (count: number, destinationName: string) => void;
+}
+
+function today() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60_000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10);
+}
+
+function corralLabel(corralById: Map<string, Corral>, id: string | null | undefined) {
+  if (!id || id === NO_CORRAL) return "Sin corral";
+  return corralById.get(id)?.name ?? "Corral inactivo";
+}
+
+function ageInMonths(birthDate: string | null | undefined) {
+  if (!birthDate) return null;
+  const born = new Date(birthDate).getTime();
+  if (Number.isNaN(born)) return null;
+  return (Date.now() - born) / MONTH_MS;
+}
+
+function toTransferDate(date: string) {
+  return date === today() ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString();
+}
+
+export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: MoveAnimalsWizardProps) {
+  const db = useContext(PowerSyncContext);
+  const { token, user } = useAuth();
+  const animalsQuery = useQuery<AnimalRecord>(
+    "SELECT id, tag, name, breed, gender, category, birthDate, currentCorralId, status, userId FROM Animal WHERE status = 'ACTIVE' ORDER BY tag",
+  );
+
+  const [step, setStep] = useState<Step>("destino");
+  const [destination, setDestination] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
+  const [date, setDate] = useState(today);
+  const [observation, setObservation] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const corralById = useMemo(() => new Map(corrals.map((corral) => [corral.id, corral])), [corrals]);
+  const destinationId = destination === NO_CORRAL ? null : destination || undefined;
+  const destinationCorral = destinationId ? corralById.get(destinationId) : undefined;
+  const destinationName =
+    destination === NO_CORRAL ? "Sin corral asignado" : destinationCorral?.name ?? "";
+  const freeSpaces = destinationCorral ? destinationCorral.capacidadDisponible : Infinity;
+
+  const userId = user?.id;
+  const animals = useMemo(
+    () => animalsQuery.data.filter((row) => !userId || row.userId === userId),
+    [animalsQuery.data, userId],
+  );
+
+  const eligible = useMemo(
+    () =>
+      destinationId === undefined
+        ? []
+        : animals.filter((animal) => (animal.currentCorralId ?? null) !== destinationId),
+    [animals, destinationId],
+  );
+
+  const originOptions = useMemo(() => {
+    const options: Record<string, string> = {};
+    for (const animal of eligible) {
+      const key = animal.currentCorralId ?? NO_CORRAL;
+      options[key] = corralLabel(corralById, key);
+    }
+    return options;
+  }, [eligible, corralById]);
+
+  const minAge = filters.minAge === "" ? null : Number(filters.minAge);
+  const maxAge = filters.maxAge === "" ? null : Number(filters.maxAge);
+  const invalidAgeRange = minAge !== null && maxAge !== null && minAge > maxAge;
+  const hasFilters =
+    search.trim() !== "" || Object.values(filters).some((value) => value !== "");
+
+  const visible = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return eligible.filter((animal) => {
+      if (filters.origin && (animal.currentCorralId ?? NO_CORRAL) !== filters.origin) return false;
+      if (filters.gender && animal.gender !== filters.gender) return false;
+      if (filters.category && animal.category !== filters.category) return false;
+      if (minAge !== null || maxAge !== null) {
+        const age = ageInMonths(animal.birthDate);
+        if (age === null) return false;
+        if (minAge !== null && age < minAge) return false;
+        if (maxAge !== null && age > maxAge) return false;
+      }
+      if (!term) return true;
+      return [animal.tag, animal.name, animal.breed ? BREED_LABEL[animal.breed as AnimalBreed] : null]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(term));
+    });
+  }, [eligible, search, filters, minAge, maxAge]);
+
+  const selectedAnimals = useMemo(
+    () => eligible.filter((animal) => selected.has(animal.id)),
+    [eligible, selected],
+  );
+
+  const originGroups = useMemo(() => {
+    const groups = new Map<string, number>();
+    for (const animal of selectedAnimals) {
+      const key = animal.currentCorralId ?? NO_CORRAL;
+      groups.set(key, (groups.get(key) ?? 0) + 1);
+    }
+    return [...groups.entries()].map(([key, count]) => ({
+      key,
+      name: corralLabel(corralById, key),
+      count,
+    }));
+  }, [selectedAnimals, corralById]);
+
+  const allVisibleSelected = visible.length > 0 && visible.every((animal) => selected.has(animal.id));
+  const isFull = selected.size >= freeSpaces;
+  const stepIndex = STEPS.findIndex((item) => item.id === step);
+
+  function corralName(id: string | null | undefined) {
+    return corralLabel(corralById, id);
+  }
+
+  function canReach(target: Step) {
+    if (target === "destino") return true;
+    if (target === "animales") return destinationId !== undefined;
+    return destinationId !== undefined && selectedAnimals.length > 0;
+  }
+
+  function reset() {
+    setStep("destino");
+    setDestination("");
+    setSelected(new Set());
+    setSearch("");
+    setFilters(EMPTY_FILTERS);
+    setDate(today());
+    setObservation("");
+    setError(null);
+    setIsSubmitting(false);
+  }
+
+  function close() {
+    reset();
+    onOpenChange(false);
+  }
+
+  function chooseDestination(value: string) {
+    if (value !== destination) {
+      setSelected(new Set());
+      setFilters((current) => ({ ...current, origin: "" }));
+    }
+    setDestination(value);
+    setError(null);
+  }
+
+  function toggleAnimal(id: string) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else if (next.size < freeSpaces) next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllVisible() {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (allVisibleSelected) {
+        for (const animal of visible) next.delete(animal.id);
+        return next;
+      }
+      for (const animal of visible) {
+        if (next.size >= freeSpaces) break;
+        next.add(animal.id);
+      }
+      return next;
+    });
+  }
+
+  function goNext() {
+    const next = STEPS[stepIndex + 1];
+    if (next && canReach(next.id)) {
+      setError(null);
+      setStep(next.id);
+    }
+  }
+
+  function goBack() {
+    const previous = STEPS[stepIndex - 1];
+    if (previous) {
+      setError(null);
+      setStep(previous.id);
+    }
+  }
+
+  async function confirm() {
+    if (!user || destinationId === undefined || selectedAnimals.length === 0) return;
+    if (selectedAnimals.length > freeSpaces) {
+      setError(`El corral de destino solo tiene ${freeSpaces} espacios libres.`);
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError(null);
+    const id = crypto.randomUUID();
+    const transferDate = toTransferDate(date);
+    const note = observation.trim() || null;
+    try {
+      if (db) {
+        await createTransfer(db, {
+          id,
+          corralToId: destinationId,
+          date: transferDate,
+          observation: note,
+          userId: user.id,
+          animals: selectedAnimals.map((animal) => ({
+            id: animal.id,
+            currentCorralId: animal.currentCorralId ?? null,
+          })),
+        });
+      } else if (token) {
+        await createTransferRequest(token, {
+          id,
+          corralToId: destinationId,
+          date: transferDate,
+          observation: note ?? undefined,
+          details: selectedAnimals.map((animal) => ({ animalId: animal.id })),
+        });
+      } else {
+        setError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
+        setIsSubmitting(false);
+        return;
+      }
+      onMoved(selectedAnimals.length, destinationName);
+      close();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo realizar el traslado");
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+      <DialogPopup className="flex max-h-[90vh] max-w-2xl flex-col gap-0 p-0">
+        <div className="flex items-center gap-3 px-6 pt-6">
+          <span className="flex size-10 items-center justify-center rounded-lg bg-muted">
+            <Move className="size-5" />
+          </span>
+          <div>
+            <DialogTitle className="text-xl">Mover Animales entre Corrales</DialogTitle>
+            <DialogDescription className="sr-only">
+              Elegí el destino, seleccioná los animales y confirmá el traslado.
+            </DialogDescription>
+          </div>
+        </div>
+
+        <Tabs
+          value={step}
+          onValueChange={(value) => canReach(value as Step) && setStep(value as Step)}
+          className="min-h-0 flex-1 gap-0"
+        >
+          <TabsList
+            variant="line"
+            className="h-auto w-full justify-between gap-2 border-b px-6 py-4 group-data-horizontal/tabs:h-auto"
+          >
+            {STEPS.map((item, index) => {
+              const done = index < stepIndex;
+              return (
+                <div key={item.id} className="flex flex-1 items-center gap-2 last:flex-none">
+                  <TabsTrigger
+                    value={item.id}
+                    disabled={!canReach(item.id)}
+                    className="h-auto flex-none gap-2 px-0 after:hidden"
+                  >
+                    <span
+                      className={cn(
+                        "flex size-8 items-center justify-center rounded-full border text-xs font-semibold",
+                        index === stepIndex && "border-primary bg-primary text-primary-foreground",
+                        done && "border-primary/40 bg-primary/10 text-primary",
+                      )}
+                    >
+                      {done ? <Check className="size-4" /> : index + 1}
+                    </span>
+                    {item.label}
+                  </TabsTrigger>
+                  {index < STEPS.length - 1 && (
+                    <span className={cn("h-px flex-1 bg-border", done && "bg-primary/40")} />
+                  )}
+                </div>
+              );
+            })}
+          </TabsList>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+            <TabsContent value="destino" className="flex flex-col gap-4">
+              <p className="text-muted-foreground">Seleccioná el corral al que querés mover los animales.</p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <DestinationCard
+                  icon={<MapPinOff className="size-5" />}
+                  title="Sin corral asignado"
+                  subtitle="Quitar asignación"
+                  selected={destination === NO_CORRAL}
+                  onSelect={() => chooseDestination(NO_CORRAL)}
+                />
+                {corrals.map((corral) => (
+                  <DestinationCard
+                    key={corral.id}
+                    icon={<MapPin className="size-5" />}
+                    title={corral.name}
+                    subtitle={
+                      corral.capacidadDisponible > 0
+                        ? `${corral.animalesActuales} animales · ${corral.capacidadDisponible} libres`
+                        : `${corral.animalesActuales} animales · Lleno`
+                    }
+                    selected={destination === corral.id}
+                    disabled={corral.capacidadDisponible === 0}
+                    onSelect={() => chooseDestination(corral.id)}
+                  />
+                ))}
+              </div>
+            </TabsContent>
+
+            <TabsContent value="animales" className="flex flex-col gap-4">
+              <p className="text-muted-foreground">
+                Seleccioná los animales que querés mover a{" "}
+                <span className="font-medium text-foreground">{destinationName}</span>.
+                {destinationCorral && (
+                  <> Quedan {Math.max(freeSpaces - selected.size, 0)} espacios libres.</>
+                )}
+              </p>
+              <div className="grid grid-cols-2 gap-3 rounded-xl border bg-muted/20 p-3 sm:grid-cols-3">
+                <div className="flex flex-col gap-1.5">
+                  <Label className="text-xs">Origen</Label>
+                  <LabeledSelect
+                    value={filters.origin}
+                    onValueChange={(origin) => setFilters((current) => ({ ...current, origin }))}
+                    options={originOptions}
+                    emptyLabel="Todos"
+                    triggerClassName="w-full"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label className="text-xs">Sexo</Label>
+                  <LabeledSelect
+                    value={filters.gender}
+                    onValueChange={(gender) => setFilters((current) => ({ ...current, gender }))}
+                    options={GENDER_LABEL}
+                    emptyLabel="Todos"
+                    triggerClassName="w-full"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label className="text-xs">Categoría</Label>
+                  <LabeledSelect
+                    value={filters.category}
+                    onValueChange={(category) => setFilters((current) => ({ ...current, category }))}
+                    options={CATEGORY_LABEL}
+                    emptyLabel="Todas"
+                    triggerClassName="w-full"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="min-age" className="text-xs">Edad mín. (meses)</Label>
+                  <Input
+                    id="min-age"
+                    type="number"
+                    min="0"
+                    value={filters.minAge}
+                    onChange={(event) =>
+                      setFilters((current) => ({ ...current, minAge: event.target.value }))
+                    }
+                    placeholder="0"
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="max-age" className="text-xs">Edad máx. (meses)</Label>
+                  <Input
+                    id="max-age"
+                    type="number"
+                    min="0"
+                    value={filters.maxAge}
+                    onChange={(event) =>
+                      setFilters((current) => ({ ...current, maxAge: event.target.value }))
+                    }
+                    placeholder="Sin límite"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="w-full"
+                    disabled={!hasFilters}
+                    onClick={() => {
+                      setFilters(EMPTY_FILTERS);
+                      setSearch("");
+                    }}
+                  >
+                    Limpiar filtros
+                  </Button>
+                </div>
+                {invalidAgeRange && (
+                  <p className="col-span-full text-xs text-destructive">
+                    La edad mínima no puede ser mayor que la edad máxima.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex gap-3">
+                <div className="relative flex-1">
+                  <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder="Buscar animales..."
+                    className="pl-9"
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={toggleAllVisible}
+                  disabled={visible.length === 0}
+                >
+                  <ListChecks className="size-4" />
+                  {allVisibleSelected ? "Quitar selección" : "Seleccionar todos"}
+                </Button>
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                Mostrando {visible.length} de {eligible.length} animales · {selectedAnimals.length}{" "}
+                {selectedAnimals.length === 1 ? "seleccionado" : "seleccionados"}
+              </p>
+
+              {visible.length === 0 ? (
+                <p className="rounded-xl border p-6 text-center text-muted-foreground">
+                  {eligible.length === 0
+                    ? "No hay animales para mover a este destino."
+                    : "Ningún animal coincide con los filtros."}
+                </p>
+              ) : (
+                <ul className="divide-y rounded-xl border">
+                  {visible.map((animal) => {
+                    const checked = selected.has(animal.id);
+                    const blocked = !checked && isFull;
+                    return (
+                      <li key={animal.id}>
+                        <label
+                          className={cn(
+                            "flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-muted/50",
+                            blocked && "cursor-not-allowed opacity-50",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-primary"
+                            checked={checked}
+                            disabled={blocked}
+                            onChange={() => toggleAnimal(animal.id)}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate font-medium">
+                              {animal.tag}
+                              {animal.name ? ` · ${animal.name}` : ""}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {[
+                                animal.breed ? BREED_LABEL[animal.breed as AnimalBreed] : null,
+                                animal.gender ? GENDER_LABEL[animal.gender as AnimalGender] : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </span>
+                          </span>
+                          <Badge variant="secondary">{corralName(animal.currentCorralId)}</Badge>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {isFull && destinationCorral && (
+                <p className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
+                  <TriangleAlert className="size-4" />
+                  Alcanzaste la capacidad de {destinationCorral.name}.
+                </p>
+              )}
+            </TabsContent>
+
+            <TabsContent value="confirmar" className="flex flex-col gap-5">
+              <p className="text-muted-foreground">Revisá los detalles y confirmá el traslado.</p>
+
+              <div className="rounded-xl border p-5">
+                <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-4">
+                  <div className="flex flex-col gap-2">
+                    <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      Origen
+                    </p>
+                    {originGroups.map((group) => (
+                      <p key={group.key} className="flex items-center justify-between gap-2 text-sm">
+                        <span className="truncate font-medium">{group.name}</span>
+                        <Badge variant="outline">{group.count}</Badge>
+                      </p>
+                    ))}
+                  </div>
+                  <ArrowRight className="mt-6 size-5 text-muted-foreground" />
+                  <div className="flex flex-col gap-2">
+                    <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+                      Destino
+                    </p>
+                    <p className="text-sm font-medium">{destinationName}</p>
+                    {destinationCorral && (
+                      <p className="text-xs text-muted-foreground">
+                        {destinationCorral.animalesActuales} →{" "}
+                        {destinationCorral.animalesActuales + selectedAnimals.length} de{" "}
+                        {destinationCorral.capacity} animales
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="mt-5 border-t pt-4 text-center">
+                  <p className="text-3xl font-semibold">{selectedAnimals.length}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {selectedAnimals.length === 1 ? "animal a mover" : "animales a mover"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {selectedAnimals.slice(0, MAX_PREVIEW_TAGS).map((animal) => (
+                  <Badge key={animal.id} variant="secondary">
+                    {animal.tag}
+                  </Badge>
+                ))}
+                {selectedAnimals.length > MAX_PREVIEW_TAGS && (
+                  <Badge variant="outline">+{selectedAnimals.length - MAX_PREVIEW_TAGS} más</Badge>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[180px_1fr]">
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="transfer-date">Fecha</Label>
+                  <Input
+                    id="transfer-date"
+                    type="date"
+                    max={today()}
+                    required
+                    value={date}
+                    onChange={(event) => setDate(event.target.value)}
+                  />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="transfer-observation">Observación (opcional)</Label>
+                  <Textarea
+                    id="transfer-observation"
+                    rows={2}
+                    maxLength={500}
+                    value={observation}
+                    onChange={(event) => setObservation(event.target.value)}
+                    placeholder="Ej.: rotación de pastura"
+                  />
+                </div>
+              </div>
+
+              <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
+                Al confirmar se actualizará el corral actual de {selectedAnimals.length}{" "}
+                {selectedAnimals.length === 1 ? "animal" : "animales"} y el traslado quedará
+                registrado en el historial.
+              </p>
+            </TabsContent>
+
+            {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
+          </div>
+        </Tabs>
+
+        <div className="flex items-center justify-between gap-3 border-t px-6 py-4">
+          {stepIndex > 0 ? (
+            <Button type="button" variant="outline" onClick={goBack} disabled={isSubmitting}>
+              <ChevronLeft className="size-4" />
+              Atrás
+            </Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-3">
+            <Button type="button" variant="outline" onClick={close} disabled={isSubmitting}>
+              Cancelar
+            </Button>
+            {step === "confirmar" ? (
+              <Button
+                type="button"
+                onClick={confirm}
+                disabled={isSubmitting || selectedAnimals.length === 0 || !date}
+              >
+                <Move className="size-4" />
+                {isSubmitting ? "Moviendo..." : `Confirmar traslado (${selectedAnimals.length})`}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                onClick={goNext}
+                disabled={!canReach(STEPS[stepIndex + 1].id)}
+              >
+                Siguiente
+                {step === "animales" && selectedAnimals.length > 0 ? ` (${selectedAnimals.length})` : ""}
+              </Button>
+            )}
+          </div>
+        </div>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+interface DestinationCardProps {
+  icon: ReactNode;
+  title: string;
+  subtitle: string;
+  selected: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+}
+
+function DestinationCard({ icon, title, subtitle, selected, disabled, onSelect }: DestinationCardProps) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={cn(
+        "flex items-center gap-3 rounded-xl border p-4 text-left transition hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50",
+        selected && "border-primary ring-1 ring-primary",
+      )}
+    >
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{title}</span>
+        <span className="block truncate text-sm text-muted-foreground">{subtitle}</span>
+      </span>
+      {selected && <Check className="size-4 text-primary" />}
+    </button>
+  );
+}

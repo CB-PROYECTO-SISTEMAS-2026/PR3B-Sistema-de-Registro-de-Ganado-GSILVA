@@ -130,6 +130,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [nombre, setNombre] = useState("");
     const [capacidadMaxima, setCapacidadMaxima] = useState("");
+    const [hectareas, setHectareas] = useState("");
     const [formError, setFormError] = useState<string | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [registrationMethod, setRegistrationMethod] =
@@ -171,14 +172,23 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
         () => [
             {
                 header: "Nombre del Corral",
-                accessorKey: "nombre",
+                accessorKey: "name",
                 cell: ({ getValue }) => (
                     <span className="font-medium">{getValue<string>()}</span>
                 ),
             },
             {
+                header: "Tamaño",
+                accessorKey: "size",
+                cell: ({ getValue }) => (
+                    <span className="text-muted-foreground">
+                        {getValue<number>()} ha
+                    </span>
+                ),
+            },
+            {
                 header: "Capacidad Máxima",
-                accessorKey: "capacidadMaxima",
+                accessorKey: "capacity",
                 cell: ({ getValue }) => (
                     <span className="text-muted-foreground">
                         {getValue<number>()} cabezas
@@ -198,10 +208,12 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
         setIsSubmitting(true);
         try {
             await createCorralRequest(token, {
-                nombre,
-                capacidadMaxima: Number(capacidadMaxima),
+                name: nombre,
+                size: Number(hectareas),
+                capacity: Number(capacidadMaxima),
             });
             setNombre("");
+            setHectareas("");
             setCapacidadMaxima("");
             setIsCreateOpen(false);
             refresh();
@@ -216,7 +228,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
 
     const totalCorrals = list?.total ?? 0;
     const totalCapacity = list?.items.reduce(
-        (sum, corral) => sum + corral.capacidadMaxima,
+        (sum, corral) => sum + corral.capacity,
         0,
     );
     const generatedCount =
@@ -810,7 +822,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                     Agregar corral
                                 </h2>
                                 <p className="mt-1 text-sm text-muted-foreground">
-                                    Completa el nombre y la capacidad máxima.
+                                    Completa el nombre, el tamaño y la capacidad máxima.
                                 </p>
                             </div>
                             <button
@@ -832,6 +844,20 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                                     value={nombre}
                                     onChange={(event) => setNombre(event.target.value)}
                                     placeholder="Corral 1"
+                                />
+                            </div>
+
+                            <div className="flex flex-col gap-1.5">
+                                <Label htmlFor="hectareas">Tamaño (hectáreas)</Label>
+                                <Input
+                                    id="hectareas"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    required
+                                    value={hectareas}
+                                    onChange={(event) => setHectareas(event.target.value)}
+                                    placeholder="12.5"
                                 />
                             </div>
 
