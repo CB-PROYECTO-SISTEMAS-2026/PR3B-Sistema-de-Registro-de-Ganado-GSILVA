@@ -8,6 +8,7 @@ import {
 import ExcelJS from 'exceljs';
 import { Readable } from 'node:stream';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import type { UploadedFile } from '../../common/types/uploaded-file.type';
 import { ActivityCategory, ActivityPriority, ActivityStatus, AnimalCategory, BreedingState, Status, VaccineType } from '../../generated/prisma/enums';
 import { CreateVaccineDto } from './dto/create-vaccine.dto';
 import { ListAnimalQueryDto } from '../herd/dto/list-animal-query.dto';
@@ -645,7 +646,7 @@ export class LivestockRecordsService {
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 
-  async importWeightings(userId: string, file: Express.Multer.File): Promise<ImportReport> {
+  async importWeightings(userId: string, file: UploadedFile): Promise<ImportReport> {
     if (!file?.buffer?.length) throw new BadRequestException('Seleccione un archivo para importar');
     const fileName = file.originalname.toLowerCase();
     const workbook = new ExcelJS.Workbook();

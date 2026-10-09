@@ -14,6 +14,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import type { UploadedFile as UploadedFileType } from '../../common/types/uploaded-file.type';
 import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy';
 import { CreateReportDto } from './dto/create-report.dto';
 import { ReportsService } from './reports.service';
@@ -37,7 +38,7 @@ export class ReportsController {
   create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateReportDto,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: UploadedFileType,
   ) {
     return this.reports.create(user.id, dto, file);
   }

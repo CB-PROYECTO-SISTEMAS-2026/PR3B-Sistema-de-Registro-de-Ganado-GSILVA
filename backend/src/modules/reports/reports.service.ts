@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import type { UploadedFile } from '../../common/types/uploaded-file.type';
 import { CreateReportDto } from './dto/create-report.dto';
 
 const ALLOWED_EXTENSIONS = new Set([
@@ -48,7 +49,7 @@ export class ReportsService {
     });
   }
 
-  async create(userId: string, dto: CreateReportDto, file?: Express.Multer.File) {
+  async create(userId: string, dto: CreateReportDto, file?: UploadedFile) {
     if (!file?.buffer?.length) throw new BadRequestException('Selecciona un archivo para subir');
     const extension = file.originalname.match(/\.[^.]+$/)?.[0].toLowerCase() ?? '';
     if (!ALLOWED_EXTENSIONS.has(extension)) {

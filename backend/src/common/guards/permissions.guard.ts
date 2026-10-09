@@ -12,7 +12,7 @@ import type { AuthenticatedUser } from '../../modules/auth/strategies/jwt.strate
 
 @Injectable()
 export class PermissionsGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(private readonly reflector: Reflector) { }
 
   canActivate(context: ExecutionContext): boolean {
     const requiredPermissions =

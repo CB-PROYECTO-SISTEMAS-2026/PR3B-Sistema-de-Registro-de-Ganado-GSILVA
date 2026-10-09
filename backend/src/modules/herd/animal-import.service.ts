@@ -3,6 +3,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate, ValidationError } from 'class-validator';
 import ExcelJS from 'exceljs';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import type { UploadedFile } from '../../common/types/uploaded-file.type';
 import { Prisma } from '../../generated/prisma/client';
 import {
   BREED_LABEL,
@@ -92,7 +93,7 @@ export class AnimalImportService {
 
   async importCreate(
     userId: string,
-    file: Express.Multer.File,
+    file: UploadedFile,
   ): Promise<ImportReportDto> {
     const sheet = await this.loadWorksheet(file);
     this.assertHeaders(sheet, ANIMAL_COLUMNS);
@@ -340,7 +341,7 @@ export class AnimalImportService {
   }
 
   private async loadWorksheet(
-    file: Express.Multer.File,
+    file: UploadedFile,
   ): Promise<ExcelJS.Worksheet> {
     if (!file) {
       throw new BadRequestException('Debe adjuntar un archivo');

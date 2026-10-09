@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertCircle,
   BarChart3,
   Beef,
   CalendarDays,
@@ -23,6 +24,7 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   enabled: boolean;
+  roles?: string[];
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -30,6 +32,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Animales", href: "/animals", icon: Beef, enabled: true },
   { label: "Corrales", href: "/corrales", icon: Warehouse, enabled: true },
   { label: "Actividades", href: "/activities", icon: CalendarDays, enabled: true },
+  { label: "Novedades", href: "/novedades", icon: AlertCircle, enabled: true, roles: ["OWNER", "WORKER", "VETERINARIAN", "PARTNER"] },
   { label: "Usuarios", href: "/users", icon: Users, enabled: true },
   { label: "Finanzas", href: "/finance", icon: Wallet, enabled: false },
   { label: "Reportes", href: "/reports", icon: BarChart3, enabled: true },
@@ -41,9 +44,15 @@ const NAV_ITEMS: NavItem[] = [
 export function Sidebar() {
   const pathname = usePathname();
   const { user } = useAuth();
+
   const navItems = user?.role === "OWNER"
     ? NAV_ITEMS
-    : NAV_ITEMS.filter((item) => item.href === "/reports" || item.href === "/activities");
+    : NAV_ITEMS.filter((item) => {
+        if (item.roles) {
+          return item.roles.includes(user?.role || "");
+        }
+        return item.href === "/reports" || item.href === "/activities";
+      });
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r bg-card">

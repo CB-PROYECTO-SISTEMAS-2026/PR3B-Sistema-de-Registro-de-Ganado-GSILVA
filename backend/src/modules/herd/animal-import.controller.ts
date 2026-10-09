@@ -11,6 +11,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import type { UploadedFile as UploadedFileType } from '../../common/types/uploaded-file.type';
 import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy';
 import { AnimalImportService } from './animal-import.service';
 
@@ -45,7 +46,7 @@ export class AnimalImportController {
   )
   import(
     @CurrentUser() user: AuthenticatedUser,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: UploadedFileType,
   ) {
     return this.animalImportService.importCreate(user.id, file);
   }

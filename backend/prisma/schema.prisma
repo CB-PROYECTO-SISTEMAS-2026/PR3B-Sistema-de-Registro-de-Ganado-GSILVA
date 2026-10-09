@@ -127,6 +127,8 @@ model User {
   PregnancyLosses                      PregnancyLoss[]
   ReportsUploaded                       Report[]      @relation("ReportUploader")
   ReportsOwned                          Report[]      @relation("ReportOwner")
+  NoveltyAuthor                         Novelty[]     @relation("NoveltyAuthor")
+  NoveltyOwner                          Novelty[]     @relation("NoveltyOwner")
   appliedVaccines                       VaccineType[] @default([])
   customRoleId                          String?       @db.Uuid
   CustomRole                            CustomRole?   @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
@@ -329,6 +331,23 @@ model Report {
   @@index([uploadedById, registerDate])
 }
 
+model Novelty {
+  id           String      @id @default(uuid()) @db.Uuid
+  title        String
+  description  String?
+  type         NoveltyType
+  location     String?
+  registerDate DateTime    @default(now())
+  updateDate   DateTime    @updatedAt
+  userId       String      @db.Uuid
+  ownerId      String      @db.Uuid
+  User         User        @relation("NoveltyAuthor", fields: [userId], references: [id], onDelete: Restrict)
+  Owner        User        @relation("NoveltyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, registerDate])
+  @@index([userId, registerDate])
+}
+
 model RolePermission {
   id         String     @id @default(uuid()) @db.Uuid
   roleId     String     @db.Uuid
@@ -456,4 +475,12 @@ enum UserRole {
   WORKER
   VETERINARIAN
   PARTNER
+}
+
+enum NoveltyType {
+  PATRULLAJE
+  INTRUSION
+  INCIDENTE
+  MANTENIMIENTO
+  OTRO
 }

@@ -2,6 +2,9 @@ export const PERMISSIONS = {
   CORRALES_READ: 'corrales:read',
   CORRALES_WRITE: 'corrales:write',
   CORRALES_DELETE: 'corrales:delete',
+  NOVEDADES_READ: 'novedades:read',
+  NOVEDADES_WRITE: 'novedades:write',
+  NOVEDADES_DELETE: 'novedades:delete',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -10,9 +13,19 @@ export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 // el modelo dinámico de Role/permissions de US5.
 const TEMPORARY_ROLE_TO_PERMISSIONS: Record<string, Permission[]> = {
   OWNER: Object.values(PERMISSIONS),
-  WORKER: [PERMISSIONS.CORRALES_READ, PERMISSIONS.CORRALES_WRITE],
-  VETERINARIAN: [PERMISSIONS.CORRALES_READ, PERMISSIONS.CORRALES_WRITE],
-  PARTNER: [PERMISSIONS.CORRALES_READ],
+  WORKER: [
+    PERMISSIONS.CORRALES_READ,
+    PERMISSIONS.CORRALES_WRITE,
+    PERMISSIONS.NOVEDADES_READ,
+    PERMISSIONS.NOVEDADES_WRITE,
+  ],
+  VETERINARIAN: [
+    PERMISSIONS.CORRALES_READ,
+    PERMISSIONS.CORRALES_WRITE,
+    PERMISSIONS.NOVEDADES_READ,
+    PERMISSIONS.NOVEDADES_WRITE,
+  ],
+  PARTNER: [PERMISSIONS.CORRALES_READ, PERMISSIONS.NOVEDADES_READ],
 };
 
 export function getUserPermissions(

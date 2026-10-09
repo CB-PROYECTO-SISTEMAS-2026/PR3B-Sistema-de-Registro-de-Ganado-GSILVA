@@ -15,6 +15,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import type { UploadedFile as UploadedFileType } from '../../common/types/uploaded-file.type';
 import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy';
 import { CreateVaccineDto } from './dto/create-vaccine.dto';
 import { ListAnimalQueryDto } from '../herd/dto/list-animal-query.dto';
@@ -192,7 +193,7 @@ export class WeightingController {
   )
   import(
     @CurrentUser() user: AuthenticatedUser,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: UploadedFileType,
   ) {
     return this.service.importWeightings(user.id, file);
   }
