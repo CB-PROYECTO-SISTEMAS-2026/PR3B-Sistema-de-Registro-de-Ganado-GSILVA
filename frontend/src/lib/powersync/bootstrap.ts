@@ -17,7 +17,7 @@ export function getPowerSyncDb(): PowerSyncDatabase {
 
   dbInstance = new PowerSyncDatabase({
     database: {
-      dbFilename: "powersync.db",
+      dbFilename: "powersync-v2.db",
       // Sin `@` en la URL: en App Router `/@powersync` se interpreta como ruta paralela y cuelga.
       worker: "/powersync/worker.js",
       disableSSRWarning: true,

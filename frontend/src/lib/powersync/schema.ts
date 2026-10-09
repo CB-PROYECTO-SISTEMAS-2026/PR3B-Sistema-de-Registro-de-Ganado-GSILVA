@@ -2,11 +2,12 @@ import { column, Schema, Table } from "@powersync/web";
 
 const Corral = new Table(
   {
-    nombre: column.text,
-    hectareas: column.real,
-    capacidadMaxima: column.integer,
-    createdAt: column.text,
-    updatedAt: column.text,
+    name: column.text,
+    size: column.real,
+    capacity: column.integer,
+    status: column.text,
+    registerDate: column.text,
+    lastUpdate: column.text,
     userId: column.text,
   },
   { indexes: { user: ["userId"] } },
@@ -62,11 +63,35 @@ const Death = new Table(
   { indexes: { animal: ["animalId"], user: ["userId"] } },
 );
 
+const Transfer = new Table(
+  {
+    observation: column.text,
+    date: column.text,
+    status: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+    corralToId: column.text,
+  },
+  { indexes: { user: ["userId"], corralTo: ["corralToId"] } },
+);
+
+const TransferDetail = new Table(
+  {
+    transferId: column.text,
+    animalId: column.text,
+    corralFromId: column.text,
+  },
+  { indexes: { transfer: ["transferId"], animal: ["animalId"] } },
+);
+
 export const AppSchema = new Schema({
   Corral,
   Animal,
   Death,
   Activity,
+  Transfer,
+  TransferDetail,
 });
 
 export type Database = (typeof AppSchema)["types"];
@@ -74,3 +99,5 @@ export type CorralRecord = Database["Corral"];
 export type AnimalRecord = Database["Animal"];
 export type DeathRecord = Database["Death"];
 export type ActivityRecord = Database["Activity"];
+export type TransferRecord = Database["Transfer"];
+export type TransferDetailRecord = Database["TransferDetail"];

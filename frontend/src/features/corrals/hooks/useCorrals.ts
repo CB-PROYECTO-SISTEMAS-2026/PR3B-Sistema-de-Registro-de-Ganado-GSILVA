@@ -2,7 +2,7 @@ import { useQuery } from "@powersync/react";
 import { useCallback, useMemo } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { AnimalRecord, CorralRecord } from "@/lib/powersync/schema";
-import type { Corral, CorralListResponse } from "../types";
+import type { Corral, CorralListResponse, CorralStatus } from "../types";
 
 interface UseCorralsResult {
   list: CorralListResponse | null;
@@ -13,20 +13,24 @@ interface UseCorralsResult {
 
 function decorate(
   corral: CorralRecord,
-  occupied: number,
+  occupied: { total: number; males: number; females: number },
 ): Corral {
-  const capacidadMaxima = corral.capacidadMaxima ?? 0;
-  const capacidadDisponible = Math.max(0, capacidadMaxima - occupied);
+  const capacity = corral.capacity ?? 0;
+  const capacidadDisponible = Math.max(0, capacity - occupied.total);
   const ocupacionPorcentaje =
-    capacidadMaxima > 0 ? Math.round((occupied / capacidadMaxima) * 100) : 0;
+    capacity > 0 ? Math.round((occupied.total / capacity) * 100) : 0;
   return {
     id: corral.id,
-    nombre: corral.nombre ?? "",
-    hectareas: corral.hectareas,
-    capacidadMaxima,
-    createdAt: corral.createdAt ?? "",
-    updatedAt: corral.updatedAt ?? "",
-    animalesActuales: occupied,
+    name: corral.name ?? "",
+    size: corral.size ?? 0,
+    capacity,
+    status: (corral.status as CorralStatus) || "ACTIVE",
+    registerDate: corral.registerDate ?? "",
+    lastUpdate: corral.lastUpdate ?? "",
+    userId: corral.userId ?? undefined,
+    animalesActuales: occupied.total,
+    males: occupied.males,
+    females: occupied.females,
     capacidadDisponible,
     ocupacionPorcentaje,
   };
@@ -35,25 +39,34 @@ function decorate(
 export function useCorrals(): UseCorralsResult {
   const { user } = useAuth();
   const corralsQuery = useQuery<CorralRecord>(
-    "SELECT * FROM Corral ORDER BY nombre",
+    "SELECT * FROM Corral ORDER BY name",
   );
-  const animalsQuery = useQuery<AnimalRecord>("SELECT id, currentCorralId FROM Animal");
+  const animalsQuery = useQuery<AnimalRecord>(
+    "SELECT id, gender, currentCorralId, status FROM Animal",
+  );
 
+  const userId = user?.id;
   const list = useMemo<CorralListResponse>(() => {
-    const counts = new Map<string, number>();
+    const counts = new Map<string, { total: number; males: number; females: number }>();
     for (const animal of animalsQuery.data) {
-      if (animal.currentCorralId) {
-        counts.set(
-          animal.currentCorralId,
-          (counts.get(animal.currentCorralId) ?? 0) + 1,
-        );
-      }
+      if (!animal.currentCorralId || (animal.status ?? "ACTIVE") !== "ACTIVE") continue;
+      const current = counts.get(animal.currentCorralId) ?? {
+        total: 0,
+        males: 0,
+        females: 0,
+      };
+      current.total += 1;
+      if (animal.gender === "MALE") current.males += 1;
+      if (animal.gender === "FEMALE") current.females += 1;
+      counts.set(animal.currentCorralId, current);
     }
     const items = corralsQuery.data
-      .filter((row) => !user?.id || row.userId === user.id)
-      .map((row) => decorate(row, counts.get(row.id) ?? 0));
+      .filter((row) => (!userId || row.userId === userId) && row.status !== "INACTIVE")
+      .map((row) =>
+        decorate(row, counts.get(row.id) ?? { total: 0, males: 0, females: 0 }),
+      );
     return { items, total: items.length };
-  }, [animalsQuery.data, corralsQuery.data, user?.id]);
+  }, [animalsQuery.data, corralsQuery.data, userId]);
 
   const refresh = useCallback(() => undefined, []);
 

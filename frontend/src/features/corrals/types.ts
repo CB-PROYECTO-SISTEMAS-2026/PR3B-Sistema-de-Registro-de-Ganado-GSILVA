@@ -1,11 +1,17 @@
+export type CorralStatus = "ACTIVE" | "INACTIVE";
+
 export interface Corral {
     id: string;
-    nombre: string;
-    hectareas: number | null;
-    capacidadMaxima: number;
-    createdAt: string;
-    updatedAt: string;
+    name: string;
+    size: number;
+    capacity: number;
+    status: CorralStatus;
+    registerDate: string;
+    lastUpdate: string;
+    userId?: string;
     animalesActuales: number;
+    males: number;
+    females: number;
     capacidadDisponible: number;
     ocupacionPorcentaje: number;
 }
@@ -16,7 +22,23 @@ export interface CorralListResponse {
 }
 
 export interface CreateCorralPayload {
-    nombre: string;
-    hectareas?: number;
-    capacidadMaxima: number;
+    id?: string;
+    name: string;
+    size: number;
+    capacity: number;
+}
+
+export interface CreateTransferPayload {
+    id?: string;
+    corralToId: string | null;
+    date?: string;
+    observation?: string;
+    details: Array<{ id?: string; animalId: string }>;
+}
+
+export interface UpdateCorralPayload {
+    name?: string;
+    size?: number;
+    capacity?: number;
+    status?: CorralStatus;
 }

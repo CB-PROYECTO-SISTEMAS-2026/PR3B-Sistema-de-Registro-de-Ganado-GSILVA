@@ -73,20 +73,54 @@ model Animal {
   Corral            Corral?           @relation(fields: [currentCorralId], references: [id])
   User              User              @relation(fields: [userId], references: [id])
   Death             Death?
+  TransferDetail    TransferDetail[]
 }
 
 model Corral {
-  id              String           @id @default(uuid()) @db.Uuid
-  nombre          String
-  hectareas       Float?
-  capacidadMaxima Int
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  userId          String           @db.Uuid
-  Activity        Activity[]
-  ActivityCorral  ActivityCorral[]
-  Animal          Animal[]
-  User            User             @relation(fields: [userId], references: [id])
+  id           String           @id @default(uuid()) @db.Uuid
+  name         String
+  size         Float            @default(0)
+  capacity     Int
+  status       Status           @default(ACTIVE)
+  registerDate DateTime         @default(now())
+  lastUpdate   DateTime         @updatedAt
+  userId       String           @db.Uuid
+  Activity     Activity[]
+  ActivityCorral ActivityCorral[]
+  Animal       Animal[]
+  User         User             @relation(fields: [userId], references: [id])
+  TransfersTo         Transfer[]       @relation("TransferCorralTo")
+  TransferDetailsFrom TransferDetail[] @relation("TransferDetailCorralFrom")
+}
+
+model Transfer {
+  id             String           @id @default(uuid()) @db.Uuid
+  observation    String?
+  date           DateTime         @default(now())
+  status         Status           @default(ACTIVE)
+  registerDate   DateTime         @default(now())
+  updateDate     DateTime         @updatedAt
+  userId         String           @db.Uuid
+  corralToId     String?          @db.Uuid
+  User           User             @relation(fields: [userId], references: [id])
+  CorralTo       Corral?          @relation("TransferCorralTo", fields: [corralToId], references: [id], onDelete: SetNull)
+  TransferDetail TransferDetail[]
+
+  @@index([userId, date])
+  @@index([corralToId])
+}
+
+model TransferDetail {
+  id           String   @id @default(uuid()) @db.Uuid
+  transferId   String   @db.Uuid
+  animalId     String   @db.Uuid
+  corralFromId String?  @db.Uuid
+  Transfer     Transfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  Animal       Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  CorralFrom   Corral?  @relation("TransferDetailCorralFrom", fields: [corralFromId], references: [id], onDelete: SetNull)
+
+  @@unique([transferId, animalId])
+  @@index([animalId])
 }
 
 model PasswordResetToken {
@@ -133,6 +167,7 @@ model User {
   CustomRole                            CustomRole?      @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
   customRolesOwned                      CustomRole[]     @relation("CustomRoleOwner")
   Death                                 Death[]
+  Transfer                              Transfer[]
 }
 
 model CustomRole {

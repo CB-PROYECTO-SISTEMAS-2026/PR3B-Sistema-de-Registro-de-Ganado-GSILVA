@@ -6,7 +6,7 @@ export interface DashboardSummary {
     pendingActivities: number;
     pregnancyRate: number;
   };
-  corrals: Array<{ id: string; nombre: string; capacidadMaxima: number; _count: { Animal: number } }>;
+  corrals: Array<{ id: string; name: string; size: number; capacity: number; _count: { Animal: number } }>;
   tasks: {
     mine: Array<{ id: string; title: string; priority: string; category: string; expirationDate: string | null }>;
     created: Array<{ id: string; title: string; priority: string; category: string; expirationDate: string | null; responsibleId: string | null }>;

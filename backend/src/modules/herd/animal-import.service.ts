@@ -300,10 +300,10 @@ export class AnimalImportService {
   private async getCorralNames(userId: string): Promise<string[]> {
     const corrals = await this.prisma.corral.findMany({
       where: { userId },
-      select: { nombre: true },
-      orderBy: { nombre: 'asc' },
+      select: { name: true },
+      orderBy: { name: 'asc' },
     });
-    return corrals.map((corral) => corral.nombre);
+    return corrals.map((corral) => corral.name);
   }
 
   private async resolveCorralMap(
@@ -311,11 +311,11 @@ export class AnimalImportService {
   ): Promise<Map<string, string>> {
     const corrals = await this.prisma.corral.findMany({
       where: { userId },
-      select: { id: true, nombre: true },
+      select: { id: true, name: true },
     });
     return new Map(
       corrals.map((corral) => [
-        corral.nombre.trim().toLowerCase(),
+        corral.name.trim().toLowerCase(),
         corral.id,
       ]),
     );

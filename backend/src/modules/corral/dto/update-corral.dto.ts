@@ -1,21 +1,26 @@
-import { IsNumber, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { Type } from 'class-transformer';
+import { Status } from '../../../generated/prisma/enums';
 
 export class UpdateCorralDto {
     @IsOptional()
     @IsString()
     @MinLength(1)
-    nombre?: string;
+    name?: string;
 
     @IsOptional()
     @Type(() => Number)
     @IsNumber()
     @Min(0)
-    hectareas?: number;
+    size?: number;
 
     @IsOptional()
     @Type(() => Number)
-    @IsNumber()
+    @IsInt()
     @Min(1)
-    capacidadMaxima?: number;
+    capacity?: number;
+
+    @IsOptional()
+    @IsEnum(Status)
+    status?: Status;
 }

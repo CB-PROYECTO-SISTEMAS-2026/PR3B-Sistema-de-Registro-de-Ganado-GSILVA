@@ -22,9 +22,9 @@ export class ActivityService {
       select: { id: true, firstName: true, lastName: true },
     },
     Animal: { select: { id: true, tag: true, name: true } },
-    Corral: { select: { id: true, nombre: true } },
+    Corral: { select: { id: true, name: true } },
     ActivityCorral: {
-      include: { Corral: { select: { id: true, nombre: true } } },
+      include: { Corral: { select: { id: true, name: true } } },
     },
     Vaccination: {
       include: {

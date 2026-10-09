@@ -1,5 +1,6 @@
 import {
   type CommonPowerSyncDatabase,
+  type CrudEntry,
   type PowerSyncBackendConnector,
   UpdateType,
 } from "@powersync/web";
@@ -32,6 +33,18 @@ export class BackendConnector implements PowerSyncBackendConnector {
     }
 
     try {
+      if (transaction.crud.some((op) => op.table === "Transfer" && op.op === UpdateType.PUT)) {
+        await request(
+          apiUrl,
+          accessToken,
+          "POST",
+          "/transfers",
+          toTransferBody(transaction.crud),
+        );
+        await transaction.complete();
+        return;
+      }
+
       for (const op of transaction.crud) {
         const record = { ...(op.opData ?? {}), id: op.id } as Record<string, unknown>;
 
@@ -74,6 +87,19 @@ export class BackendConnector implements PowerSyncBackendConnector {
             });
             if (status === 404) {
               await ensureAnimalExists(database, apiUrl, accessToken, op.id);
+            }
+          } else if (op.table === "Corral") {
+            const status = await request(apiUrl, accessToken, "PATCH", `/corrales/${op.id}`, {
+              status: "INACTIVE",
+            });
+            if (status === 404) {
+              await request(
+                apiUrl,
+                accessToken,
+                "POST",
+                "/corrales",
+                toCreateBody("Corral", record),
+              );
             }
           } else {
             await request(apiUrl, accessToken, "DELETE", `${tableToPath(op.table)}/${op.id}`);
@@ -123,6 +149,8 @@ function tableToPath(table: string): string {
       return "/deaths";
     case "Activity":
       return "/activities";
+    case "Transfer":
+      return "/transfers";
     default:
       throw new Error(`Tabla sin ruta de upload: ${table}`);
   }
@@ -193,10 +221,26 @@ function toCreateBody(table: string, record: Record<string, unknown>) {
 
   return compact({
     id: record.id,
-    nombre: record.nombre,
-    hectareas: record.hectareas === "" ? undefined : record.hectareas,
-    capacidadMaxima: record.capacidadMaxima,
+    name: record.name,
+    size: record.size,
+    capacity: record.capacity,
   });
+}
+
+function toTransferBody(crud: CrudEntry[]) {
+  const transfer = crud.find((op) => op.table === "Transfer" && op.op === UpdateType.PUT)!;
+  const data = transfer.opData ?? {};
+  return {
+    id: transfer.id,
+    corralToId: toUuid(data.corralToId) ?? null,
+    ...compact({
+      date: data.date,
+      observation: data.observation,
+    }),
+    details: crud
+      .filter((op) => op.table === "TransferDetail" && op.op === UpdateType.PUT)
+      .map((op) => ({ id: op.id, animalId: op.opData?.animalId })),
+  };
 }
 
 function toPatchBody(table: string, record: Record<string, unknown>) {
@@ -239,9 +283,10 @@ function toPatchBody(table: string, record: Record<string, unknown>) {
   }
 
   return changed({
-    nombre: record.nombre,
-    hectareas: record.hectareas,
-    capacidadMaxima: record.capacidadMaxima,
+    name: record.name,
+    size: record.size,
+    capacity: record.capacity,
+    status: record.status,
   });
 }
 
@@ -269,7 +314,8 @@ async function request(
   if (
     response.ok ||
     response.status === 409 ||
-    (response.status === 404 && (method === "PATCH" || method === "DELETE" || path === "/deaths"))
+    (response.status === 404 &&
+      (method === "PATCH" || method === "DELETE" || path === "/deaths" || path === "/transfers"))
   ) {
     return response.status;
   }

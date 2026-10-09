@@ -17,8 +17,9 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO powersync_ro
 
 -- Recorta la publication cuando existan tablas que no deban replicarse (billing, chat, etc.).
 -- No publiques "User": contiene password. El login sigue yendo a NestJS, no a SQLite.
-CREATE PUBLICATION powersync FOR TABLE "Corral", "Animal", "Death", "Activity";
+CREATE PUBLICATION powersync FOR TABLE "Corral", "Animal", "Death", "Activity", "Transfer", "TransferDetail";
 
 -- Si la publication ya existe, agregá la tabla nueva así:
 -- ALTER PUBLICATION powersync ADD TABLE "Death";
 -- ALTER PUBLICATION powersync ADD TABLE "Activity";
+-- ALTER PUBLICATION powersync ADD TABLE "Transfer", "TransferDetail";

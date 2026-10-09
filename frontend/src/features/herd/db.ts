@@ -11,7 +11,9 @@ export async function listAnimals(db: CommonPowerSyncDatabase) {
 }
 
 export async function listCorrals(db: CommonPowerSyncDatabase) {
-  return db.getAll<CorralRecord>("SELECT * FROM Corral ORDER BY nombre");
+  return db.getAll<CorralRecord>(
+    "SELECT * FROM Corral WHERE status IS NULL OR status != 'INACTIVE' ORDER BY name",
+  );
 }
 
 export async function insertCorral(
@@ -19,17 +21,36 @@ export async function insertCorral(
   corral: Omit<CorralRecord, "id"> & { id: string },
 ) {
   await db.execute(
-    `INSERT INTO Corral (id, nombre, hectareas, capacidadMaxima, createdAt, updatedAt, userId)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO Corral (id, name, size, capacity, status, registerDate, lastUpdate, userId)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       corral.id,
-      corral.nombre,
-      corral.hectareas,
-      corral.capacidadMaxima,
-      corral.createdAt,
-      corral.updatedAt,
+      corral.name,
+      corral.size,
+      corral.capacity,
+      corral.status,
+      corral.registerDate,
+      corral.lastUpdate,
       corral.userId,
     ],
+  );
+}
+
+export async function updateCorral(
+  db: CommonPowerSyncDatabase,
+  id: string,
+  corral: { name: string; size: number; capacity: number },
+) {
+  await db.execute(
+    "UPDATE Corral SET name = ?, size = ?, capacity = ?, lastUpdate = ? WHERE id = ?",
+    [corral.name, corral.size, corral.capacity, new Date().toISOString(), id],
+  );
+}
+
+export async function deactivateCorral(db: CommonPowerSyncDatabase, id: string) {
+  await db.execute(
+    "UPDATE Corral SET status = ?, lastUpdate = ? WHERE id = ?",
+    ["INACTIVE", new Date().toISOString(), id],
   );
 }
 
@@ -205,4 +226,45 @@ export async function updateActivityRecord(
 
 export async function deleteActivityRecord(db: CommonPowerSyncDatabase, id: string) {
   await db.execute("DELETE FROM Activity WHERE id = ?", [id]);
+}
+
+export async function createTransfer(
+  db: CommonPowerSyncDatabase,
+  transfer: {
+    id: string;
+    corralToId: string | null;
+    date: string;
+    observation: string | null;
+    userId: string;
+    animals: Array<{ id: string; currentCorralId: string | null }>;
+  },
+) {
+  const now = new Date().toISOString();
+  await db.writeTransaction(async (tx) => {
+    await tx.execute(
+      `INSERT INTO Transfer (
+        id, observation, date, status, registerDate, updateDate, userId, corralToId
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        transfer.id,
+        transfer.observation,
+        transfer.date,
+        "ACTIVE",
+        now,
+        now,
+        transfer.userId,
+        transfer.corralToId,
+      ],
+    );
+    for (const animal of transfer.animals) {
+      await tx.execute(
+        "INSERT INTO TransferDetail (id, transferId, animalId, corralFromId) VALUES (?, ?, ?, ?)",
+        [crypto.randomUUID(), transfer.id, animal.id, animal.currentCorralId],
+      );
+      await tx.execute(
+        "UPDATE Animal SET currentCorralId = ?, updateDate = ? WHERE id = ?",
+        [transfer.corralToId, now, animal.id],
+      );
+    }
+  });
 }
