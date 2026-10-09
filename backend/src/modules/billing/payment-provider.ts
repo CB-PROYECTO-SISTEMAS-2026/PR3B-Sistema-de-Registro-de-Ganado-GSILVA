@@ -5,10 +5,16 @@ export interface CheckoutRequest {
   email: string;
   customerId: string | null;
   priceKey: string;
-  planKey: string;
   billingPeriod: BillingPeriod;
   successUrl: string;
   cancelUrl: string;
+}
+
+export interface PortalRequest {
+  customerId: string;
+  returnUrl: string;
+  availablePriceKeys: string[];
+  change?: { subscriptionId: string; priceKey: string };
 }
 
 export interface ProviderSubscription {
@@ -16,7 +22,7 @@ export interface ProviderSubscription {
   customerId: string;
   status: SubscriptionStatus | null;
   ownerId: string | null;
-  planKey: string | null;
+  priceKey: string | null;
   billingPeriod: BillingPeriod | null;
   startDate: Date;
   endDate: Date | null;
@@ -30,6 +36,7 @@ export type ProviderEvent =
 
 export abstract class PaymentProvider {
   abstract createCheckout(request: CheckoutRequest): Promise<string>;
+  abstract createPortal(request: PortalRequest): Promise<string>;
   abstract parseWebhook(rawBody: Buffer, signature: string): ProviderEvent;
   abstract getSubscription(subscriptionId: string): Promise<ProviderSubscription>;
 }

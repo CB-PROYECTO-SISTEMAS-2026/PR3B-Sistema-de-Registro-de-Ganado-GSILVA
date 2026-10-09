@@ -18,27 +18,72 @@ export class SubscriptionService {
   ) {}
 
   async checkout(user: AuthenticatedUser, dto: CreateSubscriptionDto) {
-    if (user.role !== 'OWNER') throw new ForbiddenException('Solo el dueño de la granja puede contratar un plan');
-    const plan = await this.prisma.subscription.findFirst({ where: { key: dto.planKey, status: 'ACTIVE' } });
-    if (!plan) throw new NotFoundException('Plan no encontrado');
-    const priceKey = dto.billingPeriod === 'YEARLY' ? plan.stripeYearPriceKey : plan.stripeMonthPriceKey;
-    if (!priceKey) throw new BadRequestException('Este plan no requiere pago');
+    this.assertOwner(user);
+    const priceKey = await this.resolvePriceKey(dto);
 
     const current = await this.prisma.userSubscription.findUnique({ where: { currentUserId: user.id } });
     if (current) throw new ConflictException('Ya tenés una suscripción activa. Para cambiar de plan usá "Administrar suscripción".');
 
-    const previous = await this.prisma.userSubscription.findFirst({ where: { userId: user.id, stripeCustomerId: { not: null } }, orderBy: { registerDate: 'desc' }, select: { stripeCustomerId: true } });
     const url = await this.payments.createCheckout({
       ownerId: user.id,
       email: user.email,
-      customerId: previous?.stripeCustomerId ?? null,
+      customerId: await this.findCustomerId(user.id),
       priceKey,
-      planKey: plan.key,
       billingPeriod: dto.billingPeriod,
       successUrl: `${env.frontendUrl}/subscription?checkout=success`,
       cancelUrl: `${env.frontendUrl}/subscription?checkout=cancel`,
     });
     return { url };
+  }
+
+  async portal(user: AuthenticatedUser) {
+    this.assertOwner(user);
+    const customerId = await this.findCustomerId(user.id);
+    if (!customerId) throw new BadRequestException('Todavía no tenés una suscripción para administrar');
+    const url = await this.payments.createPortal({ customerId, returnUrl: this.portalReturnUrl(), availablePriceKeys: await this.availablePriceKeys() });
+    return { url };
+  }
+
+  async changePlan(user: AuthenticatedUser, dto: CreateSubscriptionDto) {
+    this.assertOwner(user);
+    const current = await this.prisma.userSubscription.findUnique({ where: { currentUserId: user.id }, include: { Subscription: true } });
+    if (!current?.stripeSubscriptionId || !current.stripeCustomerId) throw new BadRequestException('No tenés una suscripción activa para cambiar');
+    if (current.Subscription.key === dto.planKey && current.billingPeriod === dto.billingPeriod) throw new BadRequestException('Ya estás en ese plan');
+    const priceKey = await this.resolvePriceKey(dto);
+
+    const url = await this.payments.createPortal({
+      customerId: current.stripeCustomerId,
+      returnUrl: this.portalReturnUrl(),
+      availablePriceKeys: await this.availablePriceKeys(),
+      change: { subscriptionId: current.stripeSubscriptionId, priceKey },
+    });
+    return { url };
+  }
+
+  private assertOwner(user: AuthenticatedUser) {
+    if (user.role !== 'OWNER') throw new ForbiddenException('Solo el dueño de la granja puede administrar la suscripción');
+  }
+
+  private async resolvePriceKey(dto: CreateSubscriptionDto) {
+    const plan = await this.prisma.subscription.findFirst({ where: { key: dto.planKey, status: 'ACTIVE' } });
+    if (!plan) throw new NotFoundException('Plan no encontrado');
+    const priceKey = dto.billingPeriod === 'YEARLY' ? plan.stripeYearPriceKey : plan.stripeMonthPriceKey;
+    if (!priceKey) throw new BadRequestException('Este plan no requiere pago');
+    return priceKey;
+  }
+
+  private async findCustomerId(ownerId: string) {
+    const row = await this.prisma.userSubscription.findFirst({ where: { userId: ownerId, stripeCustomerId: { not: null } }, orderBy: { registerDate: 'desc' }, select: { stripeCustomerId: true } });
+    return row?.stripeCustomerId ?? null;
+  }
+
+  private async availablePriceKeys() {
+    const plans = await this.prisma.subscription.findMany({ where: { status: 'ACTIVE' }, select: { stripeMonthPriceKey: true, stripeYearPriceKey: true } });
+    return plans.flatMap((plan) => [plan.stripeMonthPriceKey, plan.stripeYearPriceKey]).filter((key): key is string => Boolean(key));
+  }
+
+  private portalReturnUrl() {
+    return `${env.frontendUrl}/subscription?portal=return`;
   }
 
   async handleWebhook(rawBody: Buffer | undefined, signature: string | undefined) {
@@ -63,13 +108,13 @@ export class SubscriptionService {
 
   private async syncSubscription(subscriptionId: string) {
     const remote = await this.payments.getSubscription(subscriptionId);
-    if (!remote.ownerId || !remote.planKey || !remote.billingPeriod || !remote.status) {
+    if (!remote.ownerId || !remote.priceKey || !remote.billingPeriod || !remote.status) {
       this.logger.warn(`Suscripción ${subscriptionId} ignorada: faltan datos o está incompleta`);
       return null;
     }
-    const plan = await this.prisma.subscription.findUnique({ where: { key: remote.planKey } });
+    const plan = await this.prisma.subscription.findFirst({ where: { OR: [{ stripeMonthPriceKey: remote.priceKey }, { stripeYearPriceKey: remote.priceKey }] } });
     if (!plan) {
-      this.logger.warn(`Suscripción ${subscriptionId} con plan desconocido: ${remote.planKey}`);
+      this.logger.warn(`Suscripción ${subscriptionId} con precio desconocido: ${remote.priceKey}`);
       return null;
     }
 

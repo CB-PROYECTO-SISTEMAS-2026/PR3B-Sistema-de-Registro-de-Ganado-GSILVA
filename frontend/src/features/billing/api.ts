@@ -12,3 +12,11 @@ export function getBillingSummary(token: string) {
 export function createCheckout(token: string, payload: { planKey: string; billingPeriod: BillingPeriod }) {
   return apiFetch<{ url: string }>("/billing/checkout", { method: "POST", token, body: payload });
 }
+
+export function openBillingPortal(token: string) {
+  return apiFetch<{ url: string }>("/billing/portal", { method: "POST", token });
+}
+
+export function changePlan(token: string, payload: { planKey: string; billingPeriod: BillingPeriod }) {
+  return apiFetch<{ url: string }>("/billing/change-plan", { method: "POST", token, body: payload });
+}

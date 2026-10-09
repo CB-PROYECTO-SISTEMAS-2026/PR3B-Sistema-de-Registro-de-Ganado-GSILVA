@@ -16,5 +16,9 @@ export class SubscriptionController {
 
   @Post('checkout') @UseGuards(JwtAuthGuard) checkout(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateSubscriptionDto) { return this.service.checkout(user, dto); }
 
+  @Post('portal') @UseGuards(JwtAuthGuard) portal(@CurrentUser() user: AuthenticatedUser) { return this.service.portal(user); }
+
+  @Post('change-plan') @UseGuards(JwtAuthGuard) changePlan(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateSubscriptionDto) { return this.service.changePlan(user, dto); }
+
   @Post('webhook') @HttpCode(200) webhook(@Req() req: RawBodyRequest<Request>, @Headers('stripe-signature') signature?: string) { return this.service.handleWebhook(req.rawBody, signature); }
 }

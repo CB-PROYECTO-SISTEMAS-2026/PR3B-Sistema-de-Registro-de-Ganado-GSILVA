@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
-import { Bot, Check, CheckCircle2, CircleHelp, CreditCard, Fence, Loader2, ShieldCheck, Users, Warehouse, X, XCircle } from "lucide-react";
+import { AlertTriangle, Bot, Check, CheckCircle2, CircleHelp, CreditCard, ExternalLink, Fence, Loader2, ShieldCheck, Users, Warehouse, X, XCircle } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { createCheckout } from "@/features/billing/api";
+import { changePlan, createCheckout, openBillingPortal } from "@/features/billing/api";
 import { useBilling } from "@/features/billing/hooks/useBilling";
-import type { BillingSummary, Plan, PlanFeature, UsageItem } from "@/features/billing/types";
+import type { BillingPeriod, BillingSummary, Plan, PlanFeature, UsageItem } from "@/features/billing/types";
 import { ApiError } from "@/lib/api/client";
 
 type PeriodView = "month" | "year";
@@ -73,25 +73,27 @@ function useCountUp(target: number, duration = 900) {
   return value;
 }
 
-type CheckoutResult = "success" | "cancel" | null;
+type CheckoutResult = "success" | "cancel" | "portal" | null;
 
 function useCheckoutResult(refresh: () => void, hasSubscription: boolean) {
   const [result, setResult] = useState<CheckoutResult>(null);
 
   useEffect(() => {
-    const value = new URLSearchParams(window.location.search).get("checkout");
-    if (value !== "success" && value !== "cancel") return;
+    const params = new URLSearchParams(window.location.search);
+    const value = params.get("portal") === "return" ? "portal" : params.get("checkout");
+    if (value !== "success" && value !== "cancel" && value !== "portal") return;
     setResult(value);
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
   useEffect(() => {
-    if (result !== "success" || hasSubscription) return;
+    const maxAttempts = result === "portal" ? 3 : result === "success" && !hasSubscription ? 6 : 0;
+    if (maxAttempts === 0) return;
     let attempts = 0;
     const interval = window.setInterval(() => {
       attempts += 1;
       refresh();
-      if (attempts >= 6) window.clearInterval(interval);
+      if (attempts >= maxAttempts) window.clearInterval(interval);
     }, 2000);
     return () => window.clearInterval(interval);
   }, [result, hasSubscription, refresh]);
@@ -103,21 +105,28 @@ export default function SubscriptionPage() {
   const { user, token } = useAuth();
   const { plans, summary, isLoading, error, refresh } = useBilling();
   const [period, setPeriod] = useState<PeriodView>("month");
-  const [pendingPlan, setPendingPlan] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const checkout = useCheckoutResult(refresh, Boolean(summary?.subscription));
 
-  const selectPlan = async (plan: Plan) => {
+  const redirect = async (action: string, request: (token: string) => Promise<{ url: string }>) => {
     if (!token) return;
-    setPendingPlan(plan.key);
+    setPendingAction(action);
     setCheckoutError(null);
     try {
-      const { url } = await createCheckout(token, { planKey: plan.key, billingPeriod: period === "year" ? "YEARLY" : "MONTHLY" });
+      const { url } = await request(token);
       window.location.assign(url);
     } catch (err) {
-      setCheckoutError(err instanceof ApiError ? err.message : "No se pudo iniciar el pago");
-      setPendingPlan(null);
+      setCheckoutError(err instanceof ApiError ? err.message : "No se pudo abrir Stripe");
+      setPendingAction(null);
     }
+  };
+
+  const selectPlan = (plan: Plan) => {
+    const payload = { planKey: plan.key, billingPeriod: toBillingPeriod(period) };
+    if (!summary?.subscription) return redirect(plan.key, (value) => createCheckout(value, payload));
+    if (plan.isFree) return redirect(plan.key, openBillingPortal);
+    return redirect(plan.key, (value) => changePlan(value, payload));
   };
 
   if (user?.role !== "OWNER") return <div className="mx-auto max-w-3xl p-6 md:p-8"><h1 className="text-2xl font-semibold">Suscripción</h1><p className="mt-2 text-sm text-muted-foreground">Esta vista está disponible para administración.</p></div>;
@@ -129,21 +138,29 @@ export default function SubscriptionPage() {
     {isLoading && !summary ? <LoadingSkeleton />
       : error ? <div className={`rounded-lg border border-destructive/40 bg-card p-6 ${enter}`}><p className="text-sm text-destructive">{error}</p><button type="button" onClick={refresh} className="mt-3 h-9 rounded-md border px-3 text-sm font-medium transition-colors hover:bg-muted active:scale-95">Reintentar</button></div>
       : summary && <>
-        <CurrentPlan summary={summary} />
+        <CurrentPlan summary={summary} isManaging={pendingAction === "portal"} isDisabled={pendingAction !== null} onManage={() => redirect("portal", openBillingPortal)} />
         <section className="space-y-4">
           <div className={`flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between ${enter}`} style={delay(200)}><div><h2 className="font-semibold">Planes disponibles</h2><p className="mt-1 text-sm text-muted-foreground">Compara opciones para las necesidades de tu granja.</p></div><PeriodToggle period={period} onChange={setPeriod} /></div>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{plans.map((plan, index) => <PlanCard key={plan.id} plan={plan} period={period} isCurrent={plan.key === summary.plan.key} hasSubscription={Boolean(summary.subscription)} isPending={pendingPlan === plan.key} isDisabled={pendingPlan !== null} onSelect={() => selectPlan(plan)} index={index} />)}</div>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{plans.map((plan, index) => <PlanCard key={plan.id} plan={plan} period={period} isCurrent={plan.key === summary.plan.key} subscriptionPeriod={summary.subscription?.billingPeriod ?? null} isPending={pendingAction === plan.key} isDisabled={pendingAction !== null} onSelect={() => selectPlan(plan)} index={index} />)}</div>
         </section>
         <p className={`text-xs text-muted-foreground ${enter}`} style={delay(700)}>Precios en dólares estadounidenses. Pagos en modo de prueba de Stripe: usa la tarjeta 4242 4242 4242 4242.</p>
       </>}
   </div>;
 }
 
+function toBillingPeriod(period: PeriodView): BillingPeriod {
+  return period === "year" ? "YEARLY" : "MONTHLY";
+}
+
+function formatDate(value: string | null) {
+  return value ? new Date(value).toLocaleDateString("es-BO", { day: "numeric", month: "long", year: "numeric" }) : "";
+}
+
 function CheckoutBanner({ result, activated, planName, onClose }: { result: Exclude<CheckoutResult, null>; activated: boolean; planName?: string; onClose: () => void }) {
-  const success = result === "success";
-  const message = !success ? "El pago fue cancelado. No se realizó ningún cobro." : activated ? `¡Listo! Tu plan ${planName ?? ""} está activo.` : "Pago recibido. Estamos activando tu plan…";
+  const success = result !== "cancel";
+  const message = result === "portal" ? "Volviste del portal de Stripe. Los cambios se reflejan en unos segundos." : !success ? "El pago fue cancelado. No se realizó ningún cobro." : activated ? `¡Listo! Tu plan ${planName ?? ""} está activo.` : "Pago recibido. Estamos activando tu plan…";
   return <div className={`flex items-center justify-between gap-3 rounded-lg border p-4 text-sm animate-in fade-in slide-in-from-top-2 duration-500 motion-reduce:animate-none ${success ? "border-primary/40 bg-primary/5" : "border-muted-foreground/30 bg-muted/40"}`}>
-    <span className="flex items-center gap-2">{!success ? <XCircle className="h-5 w-5 text-muted-foreground" /> : activated ? <CheckCircle2 className="h-5 w-5 text-primary animate-in zoom-in-50 duration-500 motion-reduce:animate-none" /> : <Loader2 className="h-5 w-5 animate-spin text-primary" />}{message}</span>
+    <span className="flex items-center gap-2">{!success ? <XCircle className="h-5 w-5 text-muted-foreground" /> : activated || result === "portal" ? <CheckCircle2 className="h-5 w-5 text-primary animate-in zoom-in-50 duration-500 motion-reduce:animate-none" /> : <Loader2 className="h-5 w-5 animate-spin text-primary" />}{message}</span>
     <button type="button" onClick={onClose} aria-label="Cerrar" className="text-muted-foreground transition-colors hover:text-foreground"><X className="h-4 w-4" /></button>
   </div>;
 }
@@ -155,10 +172,12 @@ function LoadingSkeleton() {
   </div>;
 }
 
-function CurrentPlan({ summary }: { summary: BillingSummary }) {
+function CurrentPlan({ summary, isManaging, isDisabled, onManage }: { summary: BillingSummary; isManaging: boolean; isDisabled: boolean; onManage: () => void }) {
   const { plan, subscription, usage } = summary;
   const periodText = subscription?.billingPeriod === "YEARLY" ? "anual" : "mensual";
-  const description = plan.isFree || !subscription ? "Tu granja está usando el plan gratuito." : `Suscripción ${periodText}${subscription.endDate ? `, se renueva el ${new Date(subscription.endDate).toLocaleDateString("es-BO")}` : ""}.`;
+  const description = plan.isFree || !subscription ? "Tu granja está usando el plan gratuito."
+    : subscription.cancelAtPeriodEnd ? `Tu suscripción ${periodText} se cancelará el ${formatDate(subscription.endDate)}. Después pasarás al plan Esencial.`
+    : `Suscripción ${periodText}${subscription.endDate ? `, se renueva el ${formatDate(subscription.endDate)}` : ""}.`;
   const usageRows: { label: string; icon: typeof Warehouse; item: UsageItem }[] = [
     { label: "Animales", icon: Warehouse, item: usage.animals },
     { label: "Usuarios", icon: Users, item: usage.users },
@@ -168,9 +187,9 @@ function CurrentPlan({ summary }: { summary: BillingSummary }) {
 
   return <section className="grid gap-5 lg:grid-cols-[1fr_1.35fr]">
     <div className={`flex flex-col justify-between gap-6 rounded-lg border bg-card p-6 ${enter}`} style={delay(80)}>
-      <div><div className="flex items-center gap-3"><div className="rounded-md bg-primary/10 p-2 text-primary animate-in zoom-in-50 duration-500 motion-reduce:animate-none" style={delay(250)}><CreditCard className="h-5 w-5" /></div><div><p className="text-sm text-muted-foreground">Plan actual</p><h2 className="text-xl font-semibold">{plan.name}</h2></div></div><p className="mt-5 text-sm text-muted-foreground">{description}</p></div>
+      <div><div className="flex items-center gap-3"><div className="rounded-md bg-primary/10 p-2 text-primary animate-in zoom-in-50 duration-500 motion-reduce:animate-none" style={delay(250)}><CreditCard className="h-5 w-5" /></div><div><p className="text-sm text-muted-foreground">Plan actual</p><h2 className="text-xl font-semibold">{plan.name}</h2></div></div><p className="mt-5 text-sm text-muted-foreground">{description}</p>{subscription?.status === "PAST_DUE" && <div className="mt-4 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive animate-in fade-in duration-500 motion-reduce:animate-none"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />No pudimos cobrar la última factura. Actualiza tu método de pago para no perder el plan.</div>}</div>
       <div className="grid grid-cols-2 gap-3"><Usage icon={Warehouse} label="Animales" item={usage.animals} /><Usage icon={Users} label="Usuarios" item={usage.users} /></div>
-      <div className="flex items-center gap-2 border-t pt-4 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4" />{subscription ? "Facturación gestionada por Stripe" : "Sin datos de facturación configurados"}</div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><span className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4" />{subscription ? "Facturación gestionada por Stripe" : "Sin datos de facturación configurados"}</span>{subscription && <button type="button" onClick={onManage} disabled={isDisabled} className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-all hover:bg-muted active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none">{isManaging ? <Loader2 className="h-4 w-4 animate-spin" /> : <ExternalLink className="h-4 w-4" />}{isManaging ? "Abriendo Stripe…" : "Administrar suscripción"}</button>}</div>
     </div>
     <div className={`rounded-lg border bg-card p-6 ${enter}`} style={delay(160)}>
       <div className="flex items-center gap-3"><CircleHelp className="h-5 w-5 text-primary" /><div><h2 className="font-semibold">Uso del plan</h2><p className="text-sm text-muted-foreground">Límites y detalles de tu suscripción</p></div></div>
@@ -199,11 +218,19 @@ function PeriodToggle({ period, onChange }: { period: PeriodView; onChange: (per
   </div>;
 }
 
-function PlanCard({ plan, period, isCurrent, hasSubscription, isPending, isDisabled, onSelect, index }: { plan: Plan; period: PeriodView; isCurrent: boolean; hasSubscription: boolean; isPending: boolean; isDisabled: boolean; onSelect: () => void; index: number }) {
+function PlanCard({ plan, period, isCurrent, subscriptionPeriod, isPending, isDisabled, onSelect, index }: { plan: Plan; period: PeriodView; isCurrent: boolean; subscriptionPeriod: BillingPeriod | null; isPending: boolean; isDisabled: boolean; onSelect: () => void; index: number }) {
   const price = period === "month" ? plan.monthPrice : plan.yearPrice;
   const periodLabel = plan.isFree ? "para siempre" : period === "month" ? "por mes" : "por año";
-  const canSelect = !isCurrent && !plan.isFree && !hasSubscription;
-  const buttonLabel = isCurrent ? "Plan actual" : plan.isFree ? "Plan gratuito" : hasSubscription ? "Cambio de plan próximamente" : `Elegir ${plan.name}`;
+  const viewPeriod = toBillingPeriod(period);
+  const hasSubscription = subscriptionPeriod !== null;
+  const isActiveChoice = isCurrent && (plan.isFree || subscriptionPeriod === viewPeriod);
+  const canSelect = !isActiveChoice;
+  const isPrimary = canSelect && !plan.isFree;
+  const buttonLabel = isActiveChoice ? "Plan actual"
+    : !hasSubscription ? `Elegir ${plan.name}`
+    : plan.isFree ? "Volver a Esencial"
+    : isCurrent ? `Cambiar a ${viewPeriod === "YEARLY" ? "anual" : "mensual"}`
+    : `Cambiar a ${plan.name}`;
 
   return <article className={`group flex flex-col rounded-lg border bg-card p-5 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${isCurrent ? "border-primary/50 ring-1 ring-primary/20" : ""} ${enter}`} style={delay(280 + index * 100)}>
     <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">{plan.name}</h3>{isCurrent && <span className="relative flex items-center gap-1.5 rounded-sm bg-primary/10 px-2 py-1 text-xs text-primary"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-60 motion-safe:animate-ping" /><span className="relative inline-flex h-2 w-2 rounded-full bg-primary" /></span>Plan actual</span>}</div>
@@ -211,7 +238,7 @@ function PlanCard({ plan, period, isCurrent, hasSubscription, isPending, isDisab
     <p key={`${plan.id}-${period}`} className="mt-5 text-3xl font-semibold tabular-nums animate-in fade-in slide-in-from-top-2 duration-300 motion-reduce:animate-none">${numberFormat.format(price)}<span className="ml-1 text-sm font-normal text-muted-foreground">{periodLabel}</span></p>
     <p className="mt-1 h-4 text-xs text-muted-foreground">{!plan.isFree && period === "year" && <span key={period} className="inline-block animate-in fade-in duration-300 motion-reduce:animate-none">Equivale a ${(plan.yearPrice / 12).toFixed(2)} por mes</span>}</p>
     <ul className="my-5 flex-1 space-y-3 border-t pt-5">{planFeatures(plan).map((feature, featureIndex) => <li key={feature.label} className={`flex items-start gap-2 text-sm animate-in fade-in slide-in-from-left-2 duration-300 motion-reduce:animate-none ${feature.included ? "" : "text-muted-foreground"}`} style={delay(450 + index * 100 + featureIndex * 35)}>{feature.included ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary transition-transform duration-300 group-hover:scale-110" /> : <X className="mt-0.5 h-4 w-4 shrink-0" />}{feature.label}</li>)}</ul>
-    <button type="button" disabled={!canSelect || isDisabled} onClick={onSelect} className={`flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-all duration-200 enabled:hover:brightness-110 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${canSelect ? "bg-primary text-primary-foreground" : "border"}`}>{isPending && <Loader2 className="h-4 w-4 animate-spin" />}{isPending ? "Redirigiendo a Stripe…" : buttonLabel}</button>
+    <button type="button" disabled={!canSelect || isDisabled} onClick={onSelect} className={`flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-all duration-200 enabled:hover:brightness-110 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${isPrimary ? "bg-primary text-primary-foreground" : "border enabled:hover:bg-muted"}`}>{isPending && <Loader2 className="h-4 w-4 animate-spin" />}{isPending ? "Abriendo Stripe…" : buttonLabel}</button>
   </article>;
 }
 
