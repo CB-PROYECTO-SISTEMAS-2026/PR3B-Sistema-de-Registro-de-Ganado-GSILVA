@@ -1,12 +1,11 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { env } from '../../config/env.config';
 import type { Subscription } from '../../generated/prisma/client';
 import type { AuthenticatedUser } from '../auth/strategies/jwt.strategy';
 import type { CreateSubscriptionDto } from './dto/create-subscription.dto';
 import { PaymentProvider } from './payment-provider';
-
-export const DEFAULT_PLAN_KEY = 'esencial';
+import { PlanAccessService } from './plan-access.service';
 
 @Injectable()
 export class SubscriptionService {
@@ -15,6 +14,7 @@ export class SubscriptionService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly payments: PaymentProvider,
+    private readonly planAccess: PlanAccessService,
   ) {}
 
   async checkout(user: AuthenticatedUser, dto: CreateSubscriptionDto) {
@@ -149,14 +149,12 @@ export class SubscriptionService {
   }
 
   async me(userId: string) {
-    const ownerId = await this.resolveOwnerId(userId);
-    const [current, animals, workers, corrals] = await Promise.all([
-      this.prisma.userSubscription.findUnique({ where: { currentUserId: ownerId }, include: { Subscription: true } }),
+    const { ownerId, plan, subscription: current } = await this.planAccess.getAccess(userId);
+    const [animals, workers, corrals] = await Promise.all([
       this.prisma.animal.count({ where: { userId: ownerId, status: 'ACTIVE' } }),
       this.prisma.user.count({ where: { userId: ownerId, status: 'ACTIVE' } }),
       this.prisma.corral.count({ where: { userId: ownerId, status: 'ACTIVE' } }),
     ]);
-    const plan = current?.Subscription ?? (await this.defaultPlan());
 
     return {
       plan: this.toPlan(plan),
@@ -170,18 +168,6 @@ export class SubscriptionService {
         aiMessages: { used: 0, limit: plan.maxAiMessages },
       },
     };
-  }
-
-  async resolveOwnerId(userId: string) {
-    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, userId: true, role: true } });
-    if (!user) throw new NotFoundException('Usuario no encontrado');
-    return user.role === 'OWNER' ? user.id : (user.userId ?? user.id);
-  }
-
-  private async defaultPlan() {
-    const plan = await this.prisma.subscription.findUnique({ where: { key: DEFAULT_PLAN_KEY } });
-    if (!plan) throw new InternalServerErrorException('No existe el plan por defecto. Ejecutá npm run seed.');
-    return plan;
   }
 
   private toPlan(plan: Subscription) {
