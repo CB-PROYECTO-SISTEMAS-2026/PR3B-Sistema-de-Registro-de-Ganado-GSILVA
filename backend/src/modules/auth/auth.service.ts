@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -226,6 +227,22 @@ export class AuthService {
       role: updatedUser.role,
       appliedVaccines: updatedUser.appliedVaccines as VaccineType[],
     };
+  }
+
+  powersyncToken(userId: string) {
+    if (!env.powersyncUrl || !env.powersyncJwtSecret) {
+      throw new ServiceUnavailableException('PowerSync no está configurado');
+    }
+    const token = this.jwtService.sign(
+      { sub: userId, aud: 'powersync' },
+      {
+        secret: Buffer.from(env.powersyncJwtSecret, 'base64url'),
+        algorithm: 'HS256',
+        keyid: 'dev-key-1',
+        expiresIn: '1h',
+      },
+    );
+    return { endpoint: env.powersyncUrl, token };
   }
 
   private async findValidResetToken(rawToken: string) {

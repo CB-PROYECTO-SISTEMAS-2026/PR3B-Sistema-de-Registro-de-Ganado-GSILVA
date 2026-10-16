@@ -4,17 +4,28 @@ import {
   type PowerSyncBackendConnector,
   UpdateType,
 } from "@powersync/web";
+import { API_URL } from "@/lib/api/client";
 import { getPowerSyncAccessToken } from "./access-token";
 
 export class BackendConnector implements PowerSyncBackendConnector {
   async fetchCredentials() {
-    const endpoint = process.env.NEXT_PUBLIC_POWERSYNC_URL;
-    const token = process.env.NEXT_PUBLIC_POWERSYNC_TOKEN;
-
-    if (!endpoint || !token) {
+    const accessToken = getPowerSyncAccessToken();
+    if (!accessToken) {
       return null;
     }
 
+    const response = await fetch(`${API_URL}/auth/powersync-token`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      credentials: "include",
+    });
+    if (!response.ok) {
+      throw new Error(`API GET /auth/powersync-token → ${response.status}`);
+    }
+
+    const { endpoint, token } = (await response.json()) as {
+      endpoint: string;
+      token: string;
+    };
     return { endpoint, token };
   }
 
@@ -24,7 +35,7 @@ export class BackendConnector implements PowerSyncBackendConnector {
       return;
     }
 
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+    const apiUrl = API_URL;
     const accessToken = getPowerSyncAccessToken();
     if (!apiUrl || !accessToken) {
       throw new Error(
@@ -59,6 +70,10 @@ export class BackendConnector implements PowerSyncBackendConnector {
             tableToPath(op.table),
             toCreateBody(op.table, record),
           );
+          if (status === 409 && op.table === "Animal") {
+            console.warn(`Animal ${op.id} rechazado por identificación duplicada; se descarta la copia local`);
+            await database.execute("DELETE FROM Animal WHERE id = ?", [op.id]);
+          }
           if (status === 404 && op.table === "Death") {
             await ensureAnimalExists(database, apiUrl, accessToken, String(record.animalId ?? ""));
             await request(

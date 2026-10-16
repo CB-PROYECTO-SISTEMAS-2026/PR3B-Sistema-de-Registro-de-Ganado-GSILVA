@@ -138,6 +138,12 @@ export class AuthController {
     return user;
   }
 
+  @UseGuards(JwtAuthGuard)
+  @Get('powersync-token')
+  powersyncToken(@CurrentUser() user: AuthenticatedUser) {
+    return this.authService.powersyncToken(user.id);
+  }
+
   private setRefreshCookie(res: Response, refreshToken: string) {
     res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
       httpOnly: true,
