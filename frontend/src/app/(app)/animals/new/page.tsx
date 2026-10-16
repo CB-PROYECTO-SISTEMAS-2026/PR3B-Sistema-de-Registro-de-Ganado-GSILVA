@@ -19,7 +19,7 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
 import { createAnimalRequest } from "@/features/herd/api";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
-import { insertAnimal } from "@/features/herd/db";
+import { insertAnimal, isTagTaken } from "@/features/herd/db";
 import { BREED_LABEL, CATEGORY_LABEL, COLOR_LABEL, GENDER_LABEL } from "@/features/herd/labels";
 import type {
   AnimalBreed,
@@ -70,6 +70,10 @@ export default function NewAnimalPage() {
       };
 
       if (db) {
+        if (await isTagTaken(db, user.id, tag)) {
+          setError("Ya existe un animal con esa identificación en tu granja");
+          return;
+        }
         await insertAnimal(db, {
           id: crypto.randomUUID(),
           tag,

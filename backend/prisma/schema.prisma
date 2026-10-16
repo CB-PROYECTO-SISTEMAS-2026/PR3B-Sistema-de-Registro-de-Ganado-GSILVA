@@ -50,7 +50,7 @@ model ActivityCorral {
 
 model Animal {
   id                String            @id @default(uuid()) @db.Uuid
-  tag               String            @unique
+  tag               String
   name              String?
   gender            AnimalGender
   color             AnimalColor?
@@ -74,6 +74,8 @@ model Animal {
   User              User              @relation(fields: [userId], references: [id])
   Death             Death?
   TransferDetail    TransferDetail[]
+
+  @@unique([userId, tag])
 }
 
 model Corral {

@@ -122,7 +122,7 @@ export class AnimalImportService {
       .map(({ raw }) => this.normalizeTag(raw.tag))
       .filter((tag): tag is string => tag !== null);
     const duplicateRows = this.findDuplicateTagRows(rows);
-    const existingTags = await this.findExistingTags(normalizedTags);
+    const existingTags = await this.findExistingTags(userId, normalizedTags);
     const quota = await this.planAccess.remaining(userId, 'animals');
 
     for (const { rowNumber, raw } of rows) {
@@ -331,11 +331,15 @@ export class AnimalImportService {
     );
   }
 
-  private async findExistingTags(tags: string[]): Promise<Set<string>> {
+  private async findExistingTags(
+    userId: string,
+    tags: string[],
+  ): Promise<Set<string>> {
     if (tags.length === 0) return new Set();
 
     const animals = await this.prisma.animal.findMany({
       where: {
+        userId,
         OR: tags.map((tag) => ({
           tag: { equals: tag, mode: 'insensitive' },
         })),
