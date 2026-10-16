@@ -1,5 +1,7 @@
 "use client";
 
+import { activityToday, deadlineMaximum, animalDateMinimum, recordDateError } from "../dates";
+
 import {
   ArrowLeft,
   CalendarDays,
@@ -66,7 +68,7 @@ export function ActivityRegistrationDialog({
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [selectedVaccineId, setSelectedVaccineId] = useState("");
   const [fatherId, setFatherId] = useState("");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => activityToday());
   const [doseAmount, setDoseAmount] = useState("");
   const [observation, setObservation] = useState("");
   const [search, setSearch] = useState("");
@@ -144,6 +146,9 @@ export function ActivityRegistrationDialog({
       `${animal.tag} ${animal.name ?? ""}`.toLocaleLowerCase().includes(query),
     );
   }, [animals, search]);
+
+  const dateAnimals = animals.filter((animal) => selectedAnimalIds.includes(animal.id) || (stage === "insemination" && animal.id === fatherId));
+  const dateMinimum = dateAnimals.length ? animalDateMinimum(dateAnimals) : animals.map((animal) => (animal.birthDate ?? animal.registerDate).slice(0, 10)).sort()[0] ?? "1900-01-01";
 
   function resetAndClose(nextOpen: boolean) {
     if (!nextOpen) {
@@ -230,6 +235,8 @@ export function ActivityRegistrationDialog({
     event: React.FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault();
+    const dateError = recordDateError(date, dateMinimum);
+    if (dateError) { setError(dateError); return; }
     if (!token || !selectedVaccineId || selectedAnimalIds.length === 0) {
       setError("Selecciona una vacuna y al menos un animal.");
       return;
@@ -261,6 +268,8 @@ export function ActivityRegistrationDialog({
     event: React.FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault();
+    const dateError = recordDateError(date, dateMinimum);
+    if (dateError) { setError(dateError); return; }
     if (!token) return;
     const records = selectedAnimalIds.map((animalId) => ({
       animalId,
@@ -344,6 +353,8 @@ export function ActivityRegistrationDialog({
     event: React.FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault();
+    const dateError = recordDateError(date, dateMinimum);
+    if (dateError) { setError(dateError); return; }
     if (!token || !fatherId || selectedAnimalIds.length === 0) {
       setError("Selecciona un toro y al menos una hembra.");
       return;
@@ -497,7 +508,7 @@ export function ActivityRegistrationDialog({
                   Fecha de Servicio <span className="text-destructive">*</span>
                   <input
                     required
-                    type="date"
+                    type="date" min={dateMinimum} max={deadlineMaximum()}
                     value={date}
                     onChange={(event) => setDate(event.target.value)}
                     className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
@@ -632,7 +643,7 @@ export function ActivityRegistrationDialog({
                     <CalendarDays className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <input
                       required
-                      type="date"
+                      type="date" min={dateMinimum} max={deadlineMaximum()}
                       value={date}
                       onChange={(event) => setDate(event.target.value)}
                       className="h-11 w-full rounded-md border bg-background pl-10 pr-3 font-normal"
@@ -799,7 +810,7 @@ export function ActivityRegistrationDialog({
                       <span className="text-destructive">*</span>
                       <input
                         required
-                        type="date"
+                        type="date" min={dateMinimum} max={deadlineMaximum()}
                         value={date}
                         onChange={(event) => setDate(event.target.value)}
                         className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"

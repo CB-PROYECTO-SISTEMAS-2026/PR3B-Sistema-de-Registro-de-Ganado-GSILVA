@@ -1,5 +1,7 @@
 "use client";
 
+import { activityToday, deadlineMaximum } from "@/features/activities/dates";
+
 import { PowerSyncContext } from "@powersync/react";
 import { useCallback, useContext, useEffect, useState } from "react";
 import {
@@ -55,6 +57,7 @@ const priorityLabels: Record<ActivityPriority, string> = {
 export default function ActivitiesPage() {
   const db = useContext(PowerSyncContext);
   const { token, user } = useAuth();
+  const [useRemote, setUseRemote] = useState(false);
   const [remoteActivities, setActivities] = useState<Activity[]>([]);
   const [staff, setStaff] = useState<StaffUser[]>([]);
   const [filters, setFilters] = useState({
@@ -77,20 +80,9 @@ export default function ActivitiesPage() {
   });
 
   const { activities: localActivities } = useActivities(filters);
-  const activities = db ? localActivities : remoteActivities;
+  const activities = useRemote || !db ? remoteActivities : localActivities;
 
   const load = useCallback(async () => {
-    if (db) {
-      if (token && user?.role === "OWNER") {
-        try {
-          const users = await listStaff(token);
-          setStaff(users.filter((item) => item.status === "ACTIVE"));
-        } catch {
-          setStaff([]);
-        }
-      }
-      return;
-    }
     if (!token) return;
     try {
       const items = await listActivities(
@@ -103,25 +95,37 @@ export default function ActivitiesPage() {
         ),
       );
       setActivities(items);
+      setUseRemote(true);
+      setError(null);
       if (user?.role === "OWNER") {
         const users = await listStaff(token);
         setStaff(users.filter((item) => item.status === "ACTIVE"));
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 0) setUseRemote(false);
       setError(
         err instanceof ApiError
           ? err.message
           : "No se pudieron cargar las actividades",
       );
     }
-  }, [db, token, filters, user]);
+  }, [token, filters, user]);
   useEffect(() => {
     void load();
+    const offline = () => setUseRemote(false);
+    window.addEventListener("online", load);
+    window.addEventListener("offline", offline);
+    return () => { window.removeEventListener("online", load); window.removeEventListener("offline", offline); };
   }, [load]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!user || !form.title.trim()) return;
+    const originalDate = activities.find((item) => item.id === editingActivityId)?.expirationDate?.slice(0, 10);
+    if (form.expirationDate && form.expirationDate !== originalDate && (form.expirationDate < activityToday() || form.expirationDate > deadlineMaximum())) {
+      setError("La fecha límite debe estar entre hoy y el 31 de diciembre del año actual.");
+      return;
+    }
     try {
       const payload = {
         ...form,
@@ -130,7 +134,7 @@ export default function ActivitiesPage() {
         expirationDate: form.expirationDate || undefined,
         responsibleId: form.responsibleId || undefined,
       };
-      if (db) {
+      if (db && (!token || !navigator.onLine)) {
         const now = new Date().toISOString();
         if (editingActivityId) {
           await updateActivityRecord(db, editingActivityId, {
@@ -187,7 +191,7 @@ export default function ActivitiesPage() {
   }
 
   async function complete(item: Activity) {
-    if (db) {
+    if (db && (!token || !navigator.onLine)) {
       try {
         await updateActivityRecord(db, item.id, {
           status: item.status === "COMPLETED" ? "PENDING" : "COMPLETED",
@@ -213,7 +217,7 @@ export default function ActivitiesPage() {
   }
   async function remove(id: string) {
     if (!window.confirm("Eliminar esta actividad?")) return;
-    if (db) {
+    if (db && (!token || !navigator.onLine)) {
       try {
         await deleteActivityRecord(db, id);
       } catch {
@@ -360,9 +364,11 @@ export default function ActivitiesPage() {
           onSubmit={submit}
           className="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-2"
         >
+          <p className="text-sm text-muted-foreground md:col-span-2">Planifica una actividad: indica el título, su prioridad y quién la realizará. La descripción, fecha límite y responsable son opcionales.</p>
           <div className="md:col-span-2">
-            <label className="text-sm font-medium">{editingActivityId ? "Editar actividad" : "Título"}</label>
+            <label htmlFor="activity-title" className="text-sm font-medium">Título *</label>
             <Input
+              id="activity-title"
               required
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
@@ -370,8 +376,10 @@ export default function ActivitiesPage() {
             />
           </div>
           <div className="md:col-span-2">
-            <label className="text-sm font-medium">Descripcion</label>
+            <label htmlFor="activity-description" className="text-sm font-medium">Descripción</label>
             <textarea
+              id="activity-description"
+              placeholder="Explica el trabajo que se debe realizar y las indicaciones para el responsable."
               className="mt-1 min-h-20 w-full rounded-lg border bg-transparent p-2 text-sm"
               value={form.description}
               onChange={(e) =>
@@ -397,6 +405,7 @@ export default function ActivitiesPage() {
                 </option>
               ))}
             </select>
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">Alta para trabajo urgente; media o baja según su importancia.</span>
           </label>
           <label className="text-sm font-medium">
             Categoria
@@ -418,14 +427,18 @@ export default function ActivitiesPage() {
             </select>
           </label>
           <label className="text-sm font-medium">
-            Fecha limite
+            Fecha límite
             <Input
               type="date"
+              aria-describedby="activity-deadline-help"
+              min={activities.find((item) => item.id === editingActivityId)?.expirationDate?.slice(0, 10) === form.expirationDate ? undefined : activityToday()}
+              max={deadlineMaximum()}
               value={form.expirationDate}
               onChange={(e) =>
                 setForm({ ...form, expirationDate: e.target.value })
               }
             />
+            <span id="activity-deadline-help" className="mt-1 block text-xs font-normal text-muted-foreground">Selecciona una fecha entre hoy y el 31 de diciembre del año actual. Las actividades vencidas conservan su fecha al editar otros datos.</span>
           </label>
           <label className="text-sm font-medium">
             Responsable
@@ -444,6 +457,7 @@ export default function ActivitiesPage() {
                 </option>
               ))}
             </select>
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">Persona encargada de realizar la actividad. Puedes dejarla sin asignar.</span>
           </label>
           <div className="flex justify-end gap-2 md:col-span-2">
             <Button
