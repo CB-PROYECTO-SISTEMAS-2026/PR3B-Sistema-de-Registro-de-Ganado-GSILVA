@@ -9,6 +9,7 @@ import {
   STATUS_LABEL,
 } from "./labels";
 import type { ImportReport } from "./types";
+import { todayIsoDate } from "@/lib/date";
 
 const ANIMAL_COLUMNS = [
   { header: "Caravana", key: "tag" },
@@ -247,6 +248,8 @@ export async function importAnimalsLocally(
 
     if (raw.birthDate && !/^\d{4}-\d{2}-\d{2}$/.test(raw.birthDate)) {
       errors.push("Fecha de nacimiento inválida (use AAAA-MM-DD)");
+    } else if (raw.birthDate && raw.birthDate > todayIsoDate()) {
+      errors.push("La fecha de nacimiento no puede ser posterior a hoy");
     }
 
     if (errors.length) {

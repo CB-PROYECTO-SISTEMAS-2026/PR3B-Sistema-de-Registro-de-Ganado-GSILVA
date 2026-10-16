@@ -21,6 +21,7 @@ import { createAnimalRequest } from "@/features/herd/api";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
 import { insertAnimal, isTagTaken } from "@/features/herd/db";
 import { BREED_LABEL, CATEGORY_LABEL, COLOR_LABEL, GENDER_LABEL } from "@/features/herd/labels";
+import { todayIsoDate } from "@/lib/date";
 import type {
   AnimalBreed,
   AnimalCategory,
@@ -49,6 +50,10 @@ export default function NewAnimalPage() {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!user) return;
+    if (birthDate && birthDate > todayIsoDate()) {
+      setError("La fecha de nacimiento no puede ser posterior a hoy.");
+      return;
+    }
     setError(null);
     setIsSubmitting(true);
     try {
@@ -196,6 +201,7 @@ export default function NewAnimalPage() {
               <Input
                 id="birthDate"
                 type="date"
+                max={todayIsoDate()}
                 value={birthDate}
                 onChange={(event) => setBirthDate(event.target.value)}
               />

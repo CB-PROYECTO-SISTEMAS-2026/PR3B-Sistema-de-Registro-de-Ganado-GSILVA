@@ -13,6 +13,7 @@ import {
   AnimalGender,
   AnimalStatus,
 } from '../../../generated/prisma/enums';
+import { IsNotFutureDate } from '../../../common/validators/not-future-date';
 
 export class UpdateAnimalDto {
   @IsOptional()
@@ -42,6 +43,7 @@ export class UpdateAnimalDto {
 
   @IsOptional()
   @IsDateString()
+  @IsNotFutureDate({ message: 'La fecha de nacimiento no puede ser posterior a hoy' })
   birthDate?: string;
 
   @IsOptional()

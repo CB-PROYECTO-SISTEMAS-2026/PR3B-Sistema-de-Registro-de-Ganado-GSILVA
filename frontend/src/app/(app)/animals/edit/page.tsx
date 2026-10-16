@@ -33,6 +33,7 @@ import type {
   AnimalGender,
   AnimalStatus,
 } from "@/features/herd/types";
+import { todayIsoDate } from "@/lib/date";
 
 const EDITABLE_STATUS_LABEL = Object.fromEntries(
   Object.entries(STATUS_LABEL).filter(([value]) => value !== "DEAD"),
@@ -100,6 +101,10 @@ function EditAnimalForm({ id }: { id: string }) {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!db) return;
+    if (birthDate && birthDate > todayIsoDate()) {
+      setError("La fecha de nacimiento no puede ser posterior a hoy.");
+      return;
+    }
     setError(null);
     setIsSubmitting(true);
     try {
@@ -224,6 +229,7 @@ function EditAnimalForm({ id }: { id: string }) {
                 <Input
                   id="birthDate"
                   type="date"
+                  max={todayIsoDate()}
                   value={birthDate}
                   onChange={(event) => setBirthDate(event.target.value)}
                 />
