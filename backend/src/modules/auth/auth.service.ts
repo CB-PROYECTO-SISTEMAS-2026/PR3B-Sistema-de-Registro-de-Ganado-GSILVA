@@ -15,6 +15,7 @@ import { Prisma } from '../../generated/prisma/client';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { SignupDto } from './dto/signup.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import type { JwtPayload } from './strategies/jwt.strategy';
 
 export type VaccineType =
@@ -200,6 +201,58 @@ export class AuthService {
       where: { id: userId },
       data: { password },
     });
+  }
+
+  async updateProfile(
+    userId: string,
+    dto: UpdateProfileDto,
+  ): Promise<UserForAuthResponse> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new UnauthorizedException('Sesión inválida');
+    }
+
+    const emailChanged = dto.email !== user.email;
+    if (emailChanged) {
+      const passwordMatches =
+        Boolean(dto.currentPassword) &&
+        (await bcrypt.compare(dto.currentPassword!, user.password));
+      if (!passwordMatches) {
+        throw new UnauthorizedException(
+          'Ingresa tu contraseña actual para cambiar el correo',
+        );
+      }
+    }
+
+    try {
+      const updatedUser = await this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          firstName: dto.firstName,
+          secondName: dto.secondName || null,
+          lastName: dto.lastName,
+          email: dto.email,
+        },
+      });
+
+      return {
+        id: updatedUser.id,
+        email: updatedUser.email,
+        firstName: updatedUser.firstName,
+        secondName: updatedUser.secondName,
+        lastName: updatedUser.lastName,
+        role: updatedUser.role,
+        appliedVaccines: updatedUser.appliedVaccines as VaccineType[],
+      };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Ya existe una cuenta con este correo');
+      }
+      throw error;
+    }
   }
 
   async updateAppliedVaccines(

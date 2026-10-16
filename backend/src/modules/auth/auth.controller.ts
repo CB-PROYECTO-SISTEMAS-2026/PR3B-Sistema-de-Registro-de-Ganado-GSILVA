@@ -24,6 +24,7 @@ import { LoginDto } from './dto/login.dto';
 import { ResetVaccinesDto } from './dto/reset-vaccines.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SignupDto } from './dto/signup.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import type { AuthenticatedUser } from './strategies/jwt.strategy';
 
 const REFRESH_COOKIE_NAME = 'refreshToken';
@@ -112,6 +113,17 @@ export class AuthController {
   ) {
     await this.authService.changePassword(user.id, dto);
     return { message: 'Contraseña actualizada correctamente.' };
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  @HttpCode(HttpStatus.OK)
+  async updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    const updatedUser = await this.authService.updateProfile(user.id, dto);
+    return { message: 'Perfil actualizado correctamente.', user: updatedUser };
   }
 
   @UseGuards(JwtAuthGuard)
