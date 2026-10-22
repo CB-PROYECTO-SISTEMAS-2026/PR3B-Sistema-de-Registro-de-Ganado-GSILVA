@@ -7,7 +7,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
 
   private async ownerId(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, userId: true, role: true } });
@@ -42,6 +42,9 @@ export class UsersService {
   async update(currentUserId: string, id: string, dto: UpdateUserDto) {
     const ownerId = await this.ownerId(currentUserId);
     await this.assertMember(id, ownerId);
+    if (dto.role === 'OWNER') {
+      throw new ConflictException('No se puede asignar el rol Administrador a un funcionario');
+    }
     if (dto.customRoleId) await this.assertRoleOwner(dto.customRoleId, ownerId);
     return this.prisma.user.update({ where: { id }, data: dto, select: this.select });
   }

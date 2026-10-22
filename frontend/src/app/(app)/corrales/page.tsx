@@ -1,7 +1,7 @@
 "use client";
 
 import type { ColumnDef } from "@tanstack/react-table";
-import { ArrowRightLeft, Plus, UserPlus, Warehouse } from "lucide-react";
+import { ArrowRightLeft, Pencil, Plus, UserPlus, Warehouse } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { DataTable } from "@/components/data-table/DataTable";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import { ApiError } from "@/lib/api/client";
 import {
     createCorralRequest,
     moveAnimalsMassRequest,
+    updateCorralRequest,
 } from "@/features/corrals/api";
 import { useCorrals } from "@/features/corrals/hooks/useCorrals";
 import type { Corral } from "@/features/corrals/types";
@@ -41,6 +42,7 @@ export default function CorralesPage() {
     const { token } = useAuth();
     const { list, isLoading, error, refresh } = useCorrals();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
+    const [editingCorral, setEditingCorral] = useState<Corral | null>(null);
     const [isMoveOpen, setIsMoveOpen] = useState(false);
     const [isAssignOpen, setIsAssignOpen] = useState(false);
     const [assignNotice, setAssignNotice] = useState<string | null>(null);
@@ -97,9 +99,28 @@ export default function CorralesPage() {
                     return <span className="font-medium text-primary">{value}%</span>;
                 },
             },
+            {
+                header: "Acciones",
+                id: "actions",
+                cell: ({ row }) => (
+                    <Button type="button" variant="outline" size="sm" onClick={() => openEdit(row.original)}>
+                        <Pencil className="h-4 w-4" />
+                        Editar
+                    </Button>
+                ),
+            },
         ],
         [],
     );
+
+    function openEdit(corral: Corral) {
+        setEditingCorral(corral);
+        setNombre(corral.nombre);
+        setHectareas(corral.hectareas?.toString() ?? "");
+        setCapacidadMaxima(corral.capacidadMaxima.toString());
+        setFormError(null);
+        setIsCreateOpen(true);
+    }
 
     async function handleCreate(event: FormEvent) {
         event.preventDefault();
@@ -109,19 +130,25 @@ export default function CorralesPage() {
 
         setIsSubmitting(true);
         try {
-            await createCorralRequest(token, {
+            const payload = {
                 nombre,
                 hectareas: hectareas ? Number(hectareas) : undefined,
                 capacidadMaxima: Number(capacidadMaxima),
-            });
+            };
+            if (editingCorral) {
+                await updateCorralRequest(token, editingCorral.id, payload);
+            } else {
+                await createCorralRequest(token, payload);
+            }
             setNombre("");
             setHectareas("");
             setCapacidadMaxima("");
+            setEditingCorral(null);
             setIsCreateOpen(false);
             refresh();
         } catch (err) {
             setFormError(
-                err instanceof ApiError ? err.message : "No se pudo crear el corral",
+                err instanceof ApiError ? err.message : "No se pudo guardar el corral",
             );
         } finally {
             setIsSubmitting(false);
@@ -353,16 +380,18 @@ export default function CorralesPage() {
                         <div className="flex items-start justify-between gap-4">
                             <div>
                                 <h2 className="text-xl font-semibold tracking-tight">
-                                    Agregar corral
+                                    {editingCorral ? "Editar corral" : "Agregar corral"}
                                 </h2>
                                 <p className="mt-1 text-sm text-muted-foreground">
-                                    Crea un nuevo corral para organizar tu ganado.
+                                    {editingCorral
+                                        ? "Actualiza los datos del corral sin reducir su capacidad ocupada."
+                                        : "Crea un nuevo corral para organizar tu ganado."}
                                 </p>
                             </div>
                             <button
                                 type="button"
                                 className="text-muted-foreground transition hover:text-foreground"
-                                onClick={() => setIsCreateOpen(false)}
+                                onClick={() => { setIsCreateOpen(false); setEditingCorral(null); }}
                                 aria-label="Cerrar"
                             >
                                 ×
@@ -397,10 +426,15 @@ export default function CorralesPage() {
 
                                 <div className="flex flex-col gap-1.5">
                                     <Label htmlFor="capacidadMaxima">Capacidad máxima</Label>
+                                    {editingCorral && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Actualmente hay {editingCorral.animalesActuales} animales asignados. La capacidad no puede ser menor.
+                                        </p>
+                                    )}
                                     <Input
                                         id="capacidadMaxima"
                                         type="number"
-                                        min="1"
+                                        min={editingCorral?.animalesActuales ?? 1}
                                         required
                                         value={capacidadMaxima}
                                         onChange={(event) => setCapacidadMaxima(event.target.value)}
@@ -415,12 +449,12 @@ export default function CorralesPage() {
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    onClick={() => setIsCreateOpen(false)}
+                                    onClick={() => { setIsCreateOpen(false); setEditingCorral(null); }}
                                 >
                                     Cancelar
                                 </Button>
                                 <Button type="submit" disabled={isSubmitting}>
-                                    {isSubmitting ? "Guardando..." : "Crear corral"}
+                                    {isSubmitting ? "Guardando..." : editingCorral ? "Guardar cambios" : "Crear corral"}
                                 </Button>
                             </div>
                         </form>

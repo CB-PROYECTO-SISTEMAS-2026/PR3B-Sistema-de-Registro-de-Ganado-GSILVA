@@ -3,6 +3,13 @@
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+    Dialog,
+    DialogDescription,
+    DialogFooter,
+    DialogPopup,
+    DialogTitle,
+} from "@/components/ui/dialog";
 import { Trash2, Pencil } from "lucide-react";
 import { Novelty, NoveltyType } from "../api";
 import { formatDate } from "@/lib/utils";
@@ -37,15 +44,18 @@ export function NoveltyTable({
     isLoading = false,
 }: NoveltyTableProps) {
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
-    const handleDelete = async (id: string) => {
-        if (window.confirm("¿Estás seguro de que quieres eliminar esta novedad?")) {
-            setDeletingId(id);
-            try {
-                await onDelete?.(id);
-            } finally {
-                setDeletingId(null);
-            }
+    const handleDelete = async () => {
+        if (!pendingDeleteId) return;
+
+        const id = pendingDeleteId;
+        setDeletingId(id);
+        try {
+            await onDelete?.(id);
+        } finally {
+            setDeletingId(null);
+            setPendingDeleteId(null);
         }
     };
 
@@ -117,7 +127,7 @@ export function NoveltyTable({
                                             <Button
                                                 variant="ghost"
                                                 size="sm"
-                                                onClick={() => handleDelete(novelty.id)}
+                                                onClick={() => setPendingDeleteId(novelty.id)}
                                                 disabled={deletingId === novelty.id}
                                                 className="text-destructive hover:text-destructive"
                                             >
@@ -131,6 +141,38 @@ export function NoveltyTable({
                     ))}
                 </tbody>
             </table>
+
+            <Dialog
+                open={pendingDeleteId !== null}
+                onOpenChange={(open) => {
+                    if (!open && !deletingId) setPendingDeleteId(null);
+                }}
+            >
+                <DialogPopup className="max-w-md border-border bg-card">
+                    <DialogTitle>Eliminar novedad</DialogTitle>
+                    <DialogDescription>
+                        ¿Eliminar esta novedad? Esta acción no se puede deshacer
+                    </DialogDescription>
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setPendingDeleteId(null)}
+                            disabled={deletingId !== null}
+                        >
+                            Cancelar
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            onClick={() => void handleDelete()}
+                            disabled={deletingId !== null}
+                        >
+                            {deletingId !== null ? "Eliminando..." : "Eliminar"}
+                        </Button>
+                    </DialogFooter>
+                </DialogPopup>
+            </Dialog>
         </div>
     );
 }

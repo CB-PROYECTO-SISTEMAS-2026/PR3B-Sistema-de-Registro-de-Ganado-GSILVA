@@ -1,6 +1,6 @@
 import { apiFetch } from "@/lib/api/client";
 import type { AnimalListResponse } from "@/features/herd/types";
-import type { Corral, CorralListResponse, CreateCorralPayload } from "./types";
+import type { Corral, CorralListResponse, CreateCorralPayload, UpdateCorralPayload } from "./types";
 
 export type MassMoveAnimalsPayload = {
     corralOrigen: string;
@@ -48,6 +48,18 @@ export function createCorralRequest(
 ) {
     return apiFetch<Corral>("/corrales", {
         method: "POST",
+        body: payload,
+        token,
+    });
+}
+
+export function updateCorralRequest(
+    token: string,
+    id: string,
+    payload: UpdateCorralPayload,
+) {
+    return apiFetch<Corral>(`/corrales/${id}`, {
+        method: "PATCH",
         body: payload,
         token,
     });

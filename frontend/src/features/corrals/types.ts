@@ -20,3 +20,5 @@ export interface CreateCorralPayload {
     hectareas?: number;
     capacidadMaxima: number;
 }
+
+export type UpdateCorralPayload = Partial<CreateCorralPayload>;
