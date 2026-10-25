@@ -87,6 +87,15 @@ export class CorralService {
         const ownerId = await this.ownerId(userId);
         await this.ensureCorralExists(ownerId, id);
 
+        if (dto.capacity !== undefined) {
+            const animalesActuales = await this.countAnimalsInCorral(ownerId, id);
+            if (dto.capacity < animalesActuales) {
+                throw new BadRequestException(
+                    `No puedes reducir la capacidad a ${dto.capacity}: el corral tiene ${animalesActuales} animales asignados. Muévelos antes.`,
+                );
+            }
+        }
+
         return this.prisma.corral.update({
             where: { id },
             data: {

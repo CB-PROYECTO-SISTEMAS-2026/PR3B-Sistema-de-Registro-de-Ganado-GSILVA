@@ -320,10 +320,16 @@ export default function CorralesPage() {
                                 </div>
                                 <div className="flex flex-col gap-1.5">
                                     <Label htmlFor="capacity">Capacidad (animales)</Label>
+                                    {editingCorral && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Actualmente hay {editingCorral.animalesActuales} animales
+                                            asignados. La capacidad no puede ser menor.
+                                        </p>
+                                    )}
                                     <Input
                                         id="capacity"
                                         type="number"
-                                        min="1"
+                                        min={editingCorral?.animalesActuales ?? 1}
                                         step="1"
                                         required
                                         value={capacity}

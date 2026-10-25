@@ -1,0 +1,145 @@
+import {
+    Injectable,
+    NotFoundException,
+    ForbiddenException,
+} from '@nestjs/common';
+import { Prisma } from '../../generated/prisma/client';
+import { PrismaService } from '../../common/prisma/prisma.service';
+import { CreateNoveltyDto } from './dto/create-novelty.dto';
+import { UpdateNoveltyDto } from './dto/update-novelty.dto';
+import { ListNoveltyQueryDto } from './dto/list-novelty-query.dto';
+
+@Injectable()
+export class NoveltyService {
+    constructor(private readonly prisma: PrismaService) { }
+
+    private async ownerId(userId: string): Promise<string> {
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { id: true, userId: true, role: true },
+        });
+        if (!user) throw new NotFoundException('Usuario no encontrado');
+        return user.role === 'OWNER' ? user.id : user.userId ?? user.id;
+    }
+
+    async create(userId: string, dto: CreateNoveltyDto) {
+        const ownerId = await this.ownerId(userId);
+        return this.prisma.novelty.create({
+            data: {
+                title: dto.title,
+                description: dto.description,
+                type: dto.type,
+                location: dto.location,
+                userId,
+                ownerId,
+            },
+        });
+    }
+
+    async findAll(userId: string, query: ListNoveltyQueryDto) {
+        const ownerId = await this.ownerId(userId);
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 20;
+
+        const where: Prisma.NoveltyWhereInput = {
+            ownerId,
+            ...(query.type ? { type: query.type } : {}),
+            ...(query.from || query.to
+                ? {
+                    registerDate: {
+                        ...(query.from ? { gte: new Date(query.from) } : {}),
+                        ...(query.to ? { lte: new Date(query.to) } : {}),
+                    },
+                }
+                : {}),
+        };
+
+        const [items, total] = await this.prisma.$transaction([
+            this.prisma.novelty.findMany({
+                where,
+                include: {
+                    User: { select: { id: true, firstName: true, lastName: true } },
+                },
+                orderBy: { registerDate: 'desc' },
+                skip: (page - 1) * limit,
+                take: limit,
+            }),
+            this.prisma.novelty.count({ where }),
+        ]);
+
+        return { items, total, page, limit };
+    }
+
+    async findOne(userId: string, id: string) {
+        const ownerId = await this.ownerId(userId);
+        const novelty = await this.prisma.novelty.findFirst({
+            where: { id, ownerId },
+            include: {
+                User: { select: { id: true, firstName: true, lastName: true } },
+            },
+        });
+
+        if (!novelty) {
+            throw new NotFoundException('Novedad no encontrada');
+        }
+
+        return novelty;
+    }
+
+    async update(userId: string, id: string, dto: UpdateNoveltyDto) {
+        const ownerId = await this.ownerId(userId);
+        const novelty = await this.prisma.novelty.findFirst({
+            where: { id, ownerId },
+        });
+
+        if (!novelty) {
+            throw new NotFoundException('Novedad no encontrada');
+        }
+
+        // Solo OWNER o el autor pueden editar
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { role: true },
+        });
+
+        if (userId !== novelty.userId && user?.role !== 'OWNER') {
+            throw new ForbiddenException('No tienes permiso para editar esta novedad');
+        }
+
+        return this.prisma.novelty.update({
+            where: { id },
+            data: {
+                title: dto.title,
+                description: dto.description,
+                type: dto.type,
+                location: dto.location,
+            },
+            include: {
+                User: { select: { id: true, firstName: true, lastName: true } },
+            },
+        });
+    }
+
+    async remove(userId: string, id: string) {
+        const ownerId = await this.ownerId(userId);
+        const novelty = await this.prisma.novelty.findFirst({
+            where: { id, ownerId },
+        });
+
+        if (!novelty) {
+            throw new NotFoundException('Novedad no encontrada');
+        }
+
+        // Solo OWNER puede eliminar
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { role: true },
+        });
+
+        if (user?.role !== 'OWNER') {
+            throw new ForbiddenException('Solo el administrador puede eliminar novedades');
+        }
+
+        await this.prisma.novelty.delete({ where: { id } });
+    }
+}

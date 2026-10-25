@@ -170,6 +170,8 @@ model User {
   customRolesOwned                      CustomRole[]     @relation("CustomRoleOwner")
   Death                                 Death[]
   Transfer                              Transfer[]
+  NoveltyAuthor                         Novelty[]        @relation("NoveltyAuthor")
+  NoveltyOwner                          Novelty[]        @relation("NoveltyOwner")
   UserSubscriptions                     UserSubscription[] @relation("UserSubscriptionOwner")
   CurrentSubscription                   UserSubscription?  @relation("UserCurrentSubscription")
   Payments                              Payment[]
@@ -573,6 +575,23 @@ enum AnimalGender {
   FEMALE
 }
 
+model Novelty {
+  id           String      @id @default(uuid()) @db.Uuid
+  title        String
+  description  String?
+  type         NoveltyType
+  location     String?
+  registerDate DateTime    @default(now())
+  updateDate   DateTime    @updatedAt
+  userId       String      @db.Uuid
+  ownerId      String      @db.Uuid
+  User         User        @relation("NoveltyAuthor", fields: [userId], references: [id], onDelete: Restrict)
+  Owner        User        @relation("NoveltyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, registerDate])
+  @@index([userId, registerDate])
+}
+
 model Death {
   id           String   @id @default(uuid()) @db.Uuid
   animalId     String   @unique @db.Uuid
@@ -606,4 +625,12 @@ enum UserRole {
   WORKER
   VETERINARIAN
   PARTNER
+}
+
+enum NoveltyType {
+  PATRULLAJE
+  INTRUSION
+  INCIDENTE
+  MANTENIMIENTO
+  OTRO
 }

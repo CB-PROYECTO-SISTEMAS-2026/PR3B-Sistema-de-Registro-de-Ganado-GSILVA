@@ -5,6 +5,7 @@ export type UserRole = "OWNER" | "WORKER" | "VETERINARIAN" | "PARTNER";
 export interface StaffUser {
   id: string;
   firstName: string;
+  secondName?: string | null;
   lastName: string;
   email: string;
   role: UserRole;
@@ -13,6 +14,7 @@ export interface StaffUser {
 
 export interface CreateStaffPayload {
   firstName: string;
+  secondName?: string;
   lastName: string;
   email: string;
   password: string;
@@ -25,6 +27,14 @@ export function listStaff(token: string) {
 
 export function createStaff(token: string, payload: CreateStaffPayload) {
   return apiFetch<StaffUser>("/users", { method: "POST", body: payload, token });
+}
+
+export function updateStaff(
+  token: string,
+  id: string,
+  payload: Partial<Pick<StaffUser, "firstName" | "secondName" | "lastName" | "email" | "role" | "status">>,
+) {
+  return apiFetch<StaffUser>(`/users/${id}`, { method: "PATCH", body: payload, token });
 }
 
 export function deleteStaff(token: string, id: string) {

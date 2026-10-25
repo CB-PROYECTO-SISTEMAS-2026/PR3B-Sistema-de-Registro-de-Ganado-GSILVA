@@ -12,9 +12,10 @@ import { UsersModule } from './modules/users/users.module';
 import { LivestockRecordsModule } from './modules/livestock-records/livestock-records.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { NoveltyModule } from './modules/novelty/novelty.module';
 
 @Module({
-  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule, ReportsModule, BillingModule],
+  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule, ReportsModule, BillingModule, NoveltyModule],
   controllers: [AppController],
   providers: [AppService],
 })
