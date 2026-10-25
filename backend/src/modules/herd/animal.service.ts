@@ -38,7 +38,7 @@ export class AnimalService {
             return existing;
           }
         }
-        throw new ConflictException('Ya existe un animal con ese ID/tag');
+        throw new ConflictException('Ya existe un animal con esa identificación en tu granja');
       }
       throw error;
     }
@@ -132,7 +132,7 @@ export class AnimalService {
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
       ) {
-        throw new ConflictException('Ya existe un animal con ese ID/tag');
+        throw new ConflictException('Ya existe un animal con esa identificación en tu granja');
       }
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&

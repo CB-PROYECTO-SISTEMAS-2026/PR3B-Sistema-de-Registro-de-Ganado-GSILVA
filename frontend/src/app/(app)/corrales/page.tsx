@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
 import { ApiError } from "@/lib/api/client";
 import { createCorralRequest, updateCorralRequest } from "@/features/corrals/api";
 import { useCorrals } from "@/features/corrals/hooks/useCorrals";
@@ -19,6 +20,7 @@ import { deactivateCorral, insertCorral, updateCorral } from "@/features/herd/db
 export default function CorralesPage() {
     const db = useContext(PowerSyncContext);
     const { token, user } = useAuth();
+    const { check: checkLimit } = usePlanLimits();
     const { list, isLoading, error, refresh } = useCorrals();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [editingCorral, setEditingCorral] = useState<Corral | null>(null);
@@ -38,6 +40,13 @@ export default function CorralesPage() {
 
         setIsSubmitting(true);
         try {
+            if (!editingCorral) {
+                const planLimit = await checkLimit("corrals");
+                if (!planLimit.allowed) {
+                    setFormError(planLimit.message);
+                    return;
+                }
+            }
             if (db) {
                 const now = new Date().toISOString();
                 if (editingCorral) {

@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
 import {
   downloadLocalAnimalTemplate,
   importAnimalsLocally,
@@ -30,6 +31,7 @@ export function BulkImportDialog({
 }: BulkImportDialogProps) {
   const db = useContext(PowerSyncContext);
   const { user } = useAuth();
+  const { check: checkLimit } = usePlanLimits();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -71,7 +73,12 @@ export function BulkImportDialog({
     setError(null);
     setReport(null);
     try {
-      const result = await importAnimalsLocally(db, user.id, file);
+      const planLimit = await checkLimit("animals");
+      if (!planLimit.allowed) {
+        setError(planLimit.message);
+        return;
+      }
+      const result = await importAnimalsLocally(db, user.id, file, planLimit);
       setReport(result);
       if (result.successCount > 0) {
         onImported();

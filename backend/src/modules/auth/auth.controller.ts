@@ -24,6 +24,7 @@ import { LoginDto } from './dto/login.dto';
 import { ResetVaccinesDto } from './dto/reset-vaccines.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { SignupDto } from './dto/signup.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 import type { AuthenticatedUser } from './strategies/jwt.strategy';
 
 const REFRESH_COOKIE_NAME = 'refreshToken';
@@ -115,6 +116,17 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Patch('me')
+  @HttpCode(HttpStatus.OK)
+  async updateProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateProfileDto,
+  ) {
+    const updatedUser = await this.authService.updateProfile(user.id, dto);
+    return { message: 'Perfil actualizado correctamente.', user: updatedUser };
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Patch('me/vaccines')
   @HttpCode(HttpStatus.OK)
   async updateVaccines(
@@ -136,6 +148,12 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: AuthenticatedUser) {
     return user;
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('powersync-token')
+  powersyncToken(@CurrentUser() user: AuthenticatedUser) {
+    return this.authService.powersyncToken(user.id);
   }
 
   private setRefreshCookie(res: Response, refreshToken: string) {

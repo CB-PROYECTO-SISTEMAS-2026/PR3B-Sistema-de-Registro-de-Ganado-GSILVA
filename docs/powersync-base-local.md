@@ -164,11 +164,13 @@ streams:
   herd:
     auto_subscribe: true
     queries:
-      - SELECT * FROM "Corral"
-      - SELECT * FROM "Animal"
+      - SELECT * FROM "Corral" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "Animal" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "Activity" WHERE "responsibleId" = auth.user_id()
+      # ... resto de tablas, ver backend/powersync/sync-config.yaml
 ```
 
-Hoy el stream es **global** (mismos datos para todos). Por eso diagnostics muestra **1 bucket global / 1000**. Más adelante filtrar con `auth.user_id()` cuando el JWT lleve el UUID del usuario en `sub`.
+Cada usuario recibe solo sus filas: `auth.user_id()` es el `sub` del token que firma el backend.
 
 Tras cambiar este YAML: `docker compose restart powersync` (Compose **no** recarga el archivo solo).
 
@@ -176,7 +178,7 @@ Tras cambiar este YAML: `docker compose restart powersync` (Compose **no** recar
 
 HS256 de desarrollo (`kid: dev-key-1`). Audiences: `powersync-dev`, `powersync`, `http://localhost:8080`, `http://localhost:8081`.
 
-El token de dispositivo se firma con `aud: powersync-dev` (ver el script).
+El backend firma el token del dispositivo con `aud: powersync` (`AuthService.powersyncToken`).
 
 Producción: JWKS asimétrico (RS256) emitido por NestJS, no este secreto compartido.
 
@@ -208,14 +210,9 @@ Logs sanos (ya observados):
 
 ### 4.5 JWT para el cliente
 
-```powershell
-cd E:\Projects\Arreo\PR3B-Sistema-de-Registro-de-Ganado-GSILVA\backend\powersync
-node --env-file=.env generate-dev-token.mjs
-```
+El backend firma el token: `GET /auth/powersync-token` devuelve `{ endpoint, token }` con `sub` = id del usuario, válido por 1 hora. El connector lo pide solo. Requiere `POWERSYNC_URL` y `POWERSYNC_JWT_SECRET_B64` en `backend/.env`, con el mismo valor que `PS_JWT_SECRET_B64`.
 
-Opcional: `node --env-file=.env generate-dev-token.mjs <uuid-de-usuario>`
-
-Caduca en **60 minutos**. Cuando caduque, **solo** este comando + pegar el JWT en el frontend. No regenerar `PS_JWT_SECRET_B64`.
+`generate-dev-token.mjs` queda solo para depurar con diagnostics-app.
 
 ---
 
@@ -237,19 +234,19 @@ En App Router, `/@powersync/...` se interpreta como **ruta paralela** y el worke
 Crear `frontend/.env.local` (no commitear):
 
 ```env
-NEXT_PUBLIC_POWERSYNC_URL=http://localhost:8081
-NEXT_PUBLIC_POWERSYNC_TOKEN=pega_el_jwt
-NEXT_PUBLIC_API_URL=http://localhost:4000
+NEXT_PUBLIC_POWERSYNC_ENABLED=true
+NEXT_PUBLIC_API_URL=http://localhost:3000
 ```
 
-`NEXT_PUBLIC_*` solo se leen al arrancar `next dev`. Tras cambiar el token, reiniciar el dev server.
+`NEXT_PUBLIC_*` solo se leen al arrancar `next dev`. Si `NEXT_PUBLIC_POWERSYNC_ENABLED` no es `true`, la app no conecta a PowerSync y sube la cola directo al backend (`direct-upload.ts`).
 
 ### 5.2 Archivos relevantes
 
 ```
 frontend/src/lib/powersync/
   schema.ts              espejo SQLite de Corral / Animal (nombres PascalCase)
-  connector.ts           fetchCredentials + uploadData (upload aún sin NestJS)
+  connector.ts           fetchCredentials (token del backend) + uploadData (REST NestJS)
+  direct-upload.ts       sube la cola sin PowerSync
   bootstrap.ts           PowerSyncDatabase (solo browser)
   PowerSyncProvider.tsx  Context; importa bootstrap en useEffect
   client.ts              re-exports
@@ -271,7 +268,7 @@ npm run dev
 
 Abrir en la barra de direcciones (no en diagnostics):
 
-**http://localhost:3000/sync-status**
+**http://localhost:3001/sync-status**
 
 Éxito: `Conectado: true` y JSON de corrales/animales (en esta sesión: 2 corrales, 1 animal).
 
@@ -288,12 +285,8 @@ A menudo falla por mixed content (página HTTPS → PowerSync HTTP). La verifica
 
 ## 6. Qué falta (siguiente trabajo)
 
-1. `PrismaService` + módulo `auth` (JWT de verdad).
-2. Módulo NestJS `sync` (o CRUD `/animals`, `/corrals`) que reciba la cola de `uploadData`.
-3. Poner `sub` = UUID del usuario y filtrar streams con `auth.user_id()`.
-4. En Render: segundo servicio con la imagen oficial + ping anti-sleep (Neon puede invalidar slots inactivos ~40 h).
-
-NestJS hoy escucha en `PORT` 3000 por defecto; el frontend reserva `NEXT_PUBLIC_API_URL=http://localhost:4000` para cuando convivan ambos.
+1. En Render: segundo servicio con la imagen oficial + ping anti-sleep (Neon puede invalidar slots inactivos ~40 h).
+2. Los animales que crea un trabajador quedan con su propio `userId`; el stream filtra por `auth.user_id()`, así que el dueño no los recibe.
 
 ---
 
@@ -320,7 +313,7 @@ Nombres de tabla del stream = nombres del `Schema({ Corral, Animal })`.
 | `dockerDesktopLinuxEngine` | Docker Desktop apagado | Abrir Docker Desktop |
 | Bind 8080 | Oracle TNS Listener | Publicar PowerSync en **8081** |
 | Frontend no termina de cargar | SSR + worker en `/@powersync` | Init solo en client; worker `/powersync/worker.js` |
-| Diagnostics no conecta | Endpoint `/sync-status` o HTTPS→HTTP | Usar `http://localhost:3000/sync-status` |
+| Diagnostics no conecta | Endpoint `/sync-status` o HTTPS→HTTP | Usar `http://localhost:3001/sync-status` |
 
 Comandos útiles:
 
@@ -335,19 +328,6 @@ docker compose -f backend/powersync/docker-compose.yaml up -d
 
 ## 9. Comandos de rutina (día a día)
 
-```powershell
-# 1. Docker Desktop abierto
-cd E:\Projects\Arreo\PR3B-Sistema-de-Registro-de-Ganado-GSILVA\backend\powersync
-docker compose up -d
-
-# 2. JWT fresco (si caducó)
-node --env-file=.env generate-dev-token.mjs
-# pegar en frontend/.env.local → NEXT_PUBLIC_POWERSYNC_TOKEN
-
-# 3. Frontend
-cd E:\Projects\Arreo\PR3B-Sistema-de-Registro-de-Ganado-GSILVA\frontend
-npm run dev
-# http://localhost:3000/sync-status
-```
+Ver [levantar-proyecto.md](levantar-proyecto.md#6-orden-de-arranque-del-día-a-día).
 
 Ver también: `docs/arquitectura.md`, `docs/decisiones-arquitectura.md`.

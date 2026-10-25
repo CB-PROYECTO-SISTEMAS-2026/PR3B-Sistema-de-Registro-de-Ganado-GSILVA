@@ -66,7 +66,7 @@
 | Módulo         | Entidades                               | ¿Offline?                                     | Notas                                |
 | -------------- | --------------------------------------- | --------------------------------------------- | ------------------------------------ |
 | `auth`         | User                                    | Login necesita red; sesión JWT persiste local | —                                    |
-| `billing`      | Subscription, UserSubscription, Payment | No                                            | Solo servidor                        |
+| `billing`      | Subscription, UserSubscription, Payment, StripeEvent | No                               | Solo servidor · Stripe · ver [Suscripciones](#suscripciones-billing) |
 | `herd`         | Animal, Corral                          | Sí                                            | Un módulo, dos controllers           |
 | `health`       | Vaccine, Death                          | Sí                                            | Vaccine es catálogo; Death es evento |
 | `reproduction` | PregnancyLoss                           | Sí                                            | —                                    |
@@ -142,9 +142,13 @@ backend/
 │       │       └── signup.dto.ts
 │       │
 │       ├── billing/
-│       │   ├── billing.module.ts
-│       │   ├── subscription.controller.ts
-│       │   ├── subscription.service.ts
+│       │   ├── billing.module.ts           ← exporta PlanAccessService y PlanFeatureGuard
+│       │   ├── subscription.controller.ts  ← /billing/plans, me, checkout, portal, change-plan, webhook
+│       │   ├── subscription.service.ts     ← checkout, portal, sincronización por webhook
+│       │   ├── plan-access.service.ts      ← permisos y límites del plan (lo usan otros módulos)
+│       │   ├── plan-feature.guard.ts       ← @RequirePlanFeature('FINANCE')
+│       │   ├── payment-provider.ts         ← contrato del proveedor de pagos
+│       │   ├── stripe-payment.provider.ts  ← implementación con Stripe
 │       │   └── dto/
 │       │       └── create-subscription.dto.ts
 │       │
@@ -372,6 +376,9 @@ frontend/
 │   │       │   └── weight-progress/
 │   │       │       └── page.tsx        ← evolución de peso por animal/corral (LineChart)
 │   │       │
+│   │       ├── subscription/
+│   │       │   └── page.tsx            ← planes, uso, pago y portal de Stripe (solo OWNER)
+│   │       │
 │   │       └── chat/
 │   │           └── page.tsx            ← interfaz del chatbot + botón de voz
 │   │
@@ -433,6 +440,15 @@ frontend/
 │   │   │   └── hooks/
 │   │   │       └── usePurchases.ts
 │   │   │
+│   │   ├── billing/
+│   │   │   ├── types.ts                ← Plan, BillingSummary, PlanFeature
+│   │   │   ├── api.ts                  ← /billing/* (solo online)
+│   │   │   ├── plan-access-store.ts    ← último plan conocido (sirve offline)
+│   │   │   └── hooks/
+│   │   │       ├── useBilling.ts       ← datos de la página de suscripción
+│   │   │       ├── usePlanAccess.ts    ← hasFeature, requiredPlanFor, aiMessages
+│   │   │       └── usePlanLimits.ts    ← check('animals' | 'users' | 'corrals')
+│   │   │
 │   │   ├── reports/
 │   │   │   ├── types.ts                ← ReportBalance, SalesReport, ExpensesReport
 │   │   │   ├── api.ts                  ← GET /reports/* (solo online)
@@ -472,6 +488,10 @@ frontend/
 │   │   │   ├── calendar.tsx           │
 │   │   │   ├── toast.tsx              │
 │   │   │   └── ...                    ← los que se vayan agregando
+│   │   │
+│   │   ├── billing/
+│   │   │   ├── PlanGate.tsx           ← muestra el contenido solo si el plan lo incluye
+│   │   │   └── UpgradeNotice.tsx      ← aviso "disponible desde el plan X"
 │   │   │
 │   │   ├── layout/
 │   │   │   ├── Sidebar.tsx            ← navegación principal (usa shadcn: Button, Badge)
@@ -536,6 +556,92 @@ Los componentes de `components/layout/`, `components/charts/` y `components/data
 
 ---
 
+## Suscripciones (billing)
+
+Cobro por suscripción con **Stripe en modo prueba** (simulación: Stripe no habilita cobros reales para cuentas de Bolivia). El cobro está aislado detrás de `PaymentProvider`, así que cambiar a otra pasarela (ej. Libélula) solo requiere otra implementación.
+
+### Planes
+
+Se definen en `backend/prisma/seed/plans.ts` (única fuente) y se cargan con `npm run seed`.
+
+| | Esencial | Productor | Estancia | Empresa Ganadera |
+|---|---|---|---|---|
+| Precio mensual / anual (USD) | Gratis | 9 / 90 | 25 / 250 | 59 / 590 |
+| Animales / Usuarios / Corrales | 50 / 5 / 5 | 300 / 10 / 20 | 1.500 / 15 / 60 | Ilimitados |
+| Mensajes asistente IA por mes | 20 | 100 | 500 | 2.000 |
+| Funciones (`PlanFeature`) | — | OFFLINE, REPRODUCTION, TASKS | + FINANCE | + FINANCE |
+
+En Stripe existen solo los planes pagos, con precios identificados por **lookup key** (`productor_monthly`, `estancia_yearly`, …). Para cambiar un precio se crea uno nuevo en Stripe con la misma lookup key (`--transfer-lookup-key`) y se actualiza `plans.ts`.
+
+### Modelo de datos
+
+| Tabla | Rol |
+|---|---|
+| `Subscription` | Catálogo de planes: precios, límites (`null` = ilimitado), `features`, lookup keys |
+| `UserSubscription` | Suscripción de un OWNER. `currentUserId` (único) marca la vigente → una sola activa por dueño |
+| `Payment` | Cada factura cobrada o fallida (`stripeInvoiceId` único, evita duplicados) |
+| `StripeEvent` | Eventos de webhook ya procesados (idempotencia) |
+
+### Reglas
+
+- La suscripción pertenece al **OWNER**; WORKER, VETERINARIAN y PARTNER heredan el plan de su dueño.
+- Sin suscripción vigente → plan **Esencial**.
+- Si se cancela o deja de pagar, vuelve a Esencial **sin borrar datos**: solo se impide crear más de lo que permite el plan.
+- La base local solo cambia por **webhooks** de Stripe, nunca por la redirección de éxito.
+
+### Flujo
+
+```
+Elegir plan ──► POST /billing/checkout ──► Stripe Checkout ──► vuelve a /subscription?checkout=success
+                                                   │
+                                                   └─► webhook ──► POST /billing/webhook
+                                                                     ├─ sincroniza UserSubscription (plan según el precio)
+                                                                     └─ registra Payment
+
+Administrar / cambiar plan ──► POST /billing/portal | /billing/change-plan ──► Customer Portal de Stripe ──► webhook
+```
+
+### Endpoints
+
+| Método | Ruta | Quién | Qué hace |
+|---|---|---|---|
+| GET | `/billing/plans` | Autenticado | Planes activos |
+| GET | `/billing/me` | Autenticado | Plan vigente, suscripción y uso (animales, usuarios, corrales, IA) |
+| POST | `/billing/checkout` | OWNER | URL de Stripe Checkout para contratar |
+| POST | `/billing/portal` | OWNER | URL del Customer Portal (cancelar, tarjeta, facturas) |
+| POST | `/billing/change-plan` | OWNER | URL para confirmar cambio de plan o periodo |
+| POST | `/billing/webhook` | Stripe | Eventos firmados (`checkout.session.completed`, `customer.subscription.*`, `invoice.paid`, `invoice.payment_failed`) |
+
+### Dónde se aplican los límites
+
+| Recurso | Backend | Frontend |
+|---|---|---|
+| Usuarios | `UsersService.create` (403) | Muestra el error |
+| Animales (formulario y Excel local) | — | `usePlanLimits` antes de guardar |
+| Animales (Excel por servidor) | `AnimalImportService` corta al llegar al cupo | Reporte por fila |
+| Corrales | — | `usePlanLimits` antes de guardar |
+| Funciones (`OFFLINE`, `FINANCE`, …) | `PlanAccessService` / `@RequirePlanFeature` | `usePlanAccess`, `PlanGate` |
+| Mensajes IA | `assertAiQuota` (lo llama el módulo de chat) | `usePlanAccess().aiMessages` |
+
+Animales y corrales **no se bloquean en el backend** a propósito: PowerSync sube lo creado offline por esos mismos endpoints y un rechazo trabaría toda la cola de sincronización. Sin conexión tampoco se bloquea en el frontend, para no impedir el trabajo en el campo.
+
+Cómo integrar un módulo con los planes: **`docs/billing-integracion.md`**.
+
+### Configuración local
+
+```bash
+# backend/.env
+STRIPE_SECRET_KEY=sk_test_...
+STRIPE_WEBHOOK_SECRET=whsec_...   # sale de: stripe listen --print-secret
+
+npm run seed            # carga o actualiza los planes
+npm run stripe:listen   # reenvía los webhooks de Stripe al backend local
+```
+
+Tarjeta de prueba: `4242 4242 4242 4242`, cualquier fecha futura y CVC.
+
+---
+
 ## Tablas nuevas: Sales y Purchases (SUJETAS A VALIDACION CON EL CLIENTE)
 
 ```
@@ -568,3 +674,4 @@ FK  animalId (opcional)           PK  id
 
 _Ver también: `docs/decisiones-arquitectura.md` para el razonamiento detrás de cada elección tecnológica._
 _Setup local de PowerSync (Neon, Docker, SQLite): `docs/powersync-base-local.md`._
+_Integrar un módulo con los planes de suscripción: `docs/billing-integracion.md`._

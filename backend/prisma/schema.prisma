@@ -50,7 +50,7 @@ model ActivityCorral {
 
 model Animal {
   id                String            @id @default(uuid()) @db.Uuid
-  tag               String            @unique
+  tag               String
   name              String?
   gender            AnimalGender
   color             AnimalColor?
@@ -74,6 +74,8 @@ model Animal {
   User              User              @relation(fields: [userId], references: [id])
   Death             Death?
   TransferDetail    TransferDetail[]
+
+  @@unique([userId, tag])
 }
 
 model Corral {
@@ -168,6 +170,9 @@ model User {
   customRolesOwned                      CustomRole[]     @relation("CustomRoleOwner")
   Death                                 Death[]
   Transfer                              Transfer[]
+  UserSubscriptions                     UserSubscription[] @relation("UserSubscriptionOwner")
+  CurrentSubscription                   UserSubscription?  @relation("UserCurrentSubscription")
+  Payments                              Payment[]
 }
 
 model CustomRole {
@@ -373,6 +378,97 @@ model RolePermission {
   role       CustomRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@unique([roleId, permission])
+}
+
+model Subscription {
+  id                  String             @id @default(uuid()) @db.Uuid
+  key                 String             @unique
+  name                String
+  description         String?
+  monthPrice          Decimal            @db.Decimal(10, 2)
+  yearPrice           Decimal            @db.Decimal(10, 2)
+  maxAnimals          Int?
+  maxUsers            Int?
+  maxCorrals          Int?
+  maxAiMessages       Int
+  features            PlanFeature[]      @default([])
+  sortOrder           Int                @default(0)
+  stripeMonthPriceKey String?
+  stripeYearPriceKey  String?
+  status              Status             @default(ACTIVE)
+  registerDate        DateTime           @default(now())
+  updateDate          DateTime           @updatedAt
+  UserSubscriptions   UserSubscription[]
+}
+
+model UserSubscription {
+  id                   String             @id @default(uuid()) @db.Uuid
+  userId               String             @db.Uuid
+  currentUserId        String?            @unique @db.Uuid
+  subscriptionId       String             @db.Uuid
+  billingPeriod        BillingPeriod
+  status               SubscriptionStatus @default(ACTIVE)
+  startDate            DateTime           @default(now())
+  endDate              DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
+  stripeCustomerId     String?
+  stripeSubscriptionId String?            @unique
+  registerDate         DateTime           @default(now())
+  updateDate           DateTime           @updatedAt
+  User                 User               @relation("UserSubscriptionOwner", fields: [userId], references: [id], onDelete: Cascade)
+  CurrentUser          User?              @relation("UserCurrentSubscription", fields: [currentUserId], references: [id], onDelete: Cascade)
+  Subscription         Subscription       @relation(fields: [subscriptionId], references: [id])
+  Payments             Payment[]
+
+  @@index([userId, status])
+}
+
+model Payment {
+  id                 String           @id @default(uuid()) @db.Uuid
+  amount             Decimal          @db.Decimal(10, 2)
+  currency           String           @default("usd")
+  status             PaymentStatus
+  paidAt             DateTime?
+  stripeInvoiceId    String?          @unique
+  registerDate       DateTime         @default(now())
+  updateDate         DateTime         @updatedAt
+  userId             String           @db.Uuid
+  userSubscriptionId String           @db.Uuid
+  User               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  UserSubscription   UserSubscription @relation(fields: [userSubscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([userId, registerDate])
+}
+
+model StripeEvent {
+  id          String   @id
+  type        String
+  processedAt DateTime @default(now())
+}
+
+enum BillingPeriod {
+  MONTHLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PlanFeature {
+  OFFLINE
+  REPRODUCTION
+  TASKS
+  FINANCE
 }
 
 enum ActivityPriority {

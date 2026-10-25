@@ -4,6 +4,7 @@ import { validate, ValidationError } from 'class-validator';
 import ExcelJS from 'exceljs';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
+import { PlanAccessService } from '../billing/plan-access.service';
 import {
   BREED_LABEL,
   CATEGORY_LABEL,
@@ -25,9 +26,9 @@ interface ExcelColumn {
 }
 
 const ANIMAL_COLUMNS: ExcelColumn[] = [
-  { header: 'Caravana', key: 'tag' },
+  { header: 'Caravana *', key: 'tag' },
   { header: 'Nombre', key: 'name' },
-  { header: 'Sexo', key: 'gender' },
+  { header: 'Sexo *', key: 'gender' },
   { header: 'Categoría', key: 'category' },
   { header: 'Raza', key: 'breed' },
   { header: 'Color', key: 'color' },
@@ -53,6 +54,54 @@ const COLUMN_WIDTHS: Record<string, number> = {
 const REFERENCE_SHEET_NAME = 'ValoresValidos';
 const REFERENCE_LIST_ROWS = 500;
 const MAX_TAG_LENGTH = 50;
+const LEGACY_EXAMPLE_OBSERVATION =
+  'Fila de ejemplo, bórrela antes de subir el archivo';
+
+const INSTRUCTION_STEPS = [
+  '1. Llene los animales en la hoja "Animales", un animal por fila, empezando en la fila 2.',
+  '2. Las columnas marcadas con * son obligatorias.',
+  '3. En Sexo, Categoría, Raza, Color, Estado y Corral elija un valor de la lista desplegable.',
+  '4. No cambie ni mueva los encabezados de la hoja "Animales".',
+  '5. Guarde el archivo como .xlsx y súbalo en Animales → Carga masiva.',
+];
+
+const COLUMN_HELP = [
+  {
+    header: 'Caravana *',
+    required: true,
+    description: `Identificación única del animal en su granja. Letras, números, espacios y . _ / - (máx. ${MAX_TAG_LENGTH} caracteres).`,
+    example: 'BOV-001',
+  },
+  { header: 'Nombre', required: false, description: 'Nombre o apodo del animal.', example: 'Lucero' },
+  { header: 'Sexo *', required: true, description: 'Macho o Hembra.', example: 'Hembra' },
+  {
+    header: 'Categoría',
+    required: false,
+    description: 'Toro, Vaca, Novillo, Vaquillona, Ternero o Ternera.',
+    example: 'Vaca',
+  },
+  { header: 'Raza', required: false, description: 'Elija la raza de la lista.', example: 'Holstein' },
+  { header: 'Color', required: false, description: 'Elija el color de la lista.', example: 'Negro' },
+  {
+    header: 'Fecha de Nacimiento (AAAA-MM-DD)',
+    required: false,
+    description: 'Fecha con formato año-mes-día. No puede ser posterior a hoy.',
+    example: '2023-05-10',
+  },
+  {
+    header: 'Estado',
+    required: false,
+    description: 'Si se deja vacío, el animal se registra como Activo.',
+    example: 'Activo',
+  },
+  {
+    header: 'Corral',
+    required: false,
+    description: 'Nombre de un corral existente en su granja. Puede dejarse vacío.',
+    example: 'Corral Norte',
+  },
+  { header: 'Observaciones', required: false, description: 'Cualquier nota adicional.', example: 'Comprada en feria' },
+];
 
 interface ReferenceList {
   key: string;
@@ -63,28 +112,21 @@ interface ReferenceList {
 
 @Injectable()
 export class AnimalImportService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly planAccess: PlanAccessService,
+  ) {}
 
   async buildCreateTemplate(userId: string): Promise<Buffer> {
     const corralNames = await this.getCorralNames(userId);
     const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Animales');
-    this.applyColumns(sheet, ANIMAL_COLUMNS);
-
-    const exampleRow = sheet.addRow({
-      tag: 'EJ-001',
-      name: 'Ejemplo',
-      gender: GENDER_LABEL.MALE,
-      category: CATEGORY_LABEL.VACA,
-      breed: BREED_LABEL.HOLSTEIN,
-      color: COLOR_LABEL.NEGRO,
-      birthDate: '2023-05-10',
-      status: STATUS_LABEL.ACTIVE,
-      corral: '',
-      observation: 'Fila de ejemplo, bórrela antes de subir el archivo',
+    const sheet = workbook.addWorksheet('Animales', {
+      views: [{ state: 'frozen', ySplit: 1 }],
     });
-    exampleRow.font = { italic: true, color: { argb: 'FF888888' } };
-
+    this.applyColumns(sheet, ANIMAL_COLUMNS);
+    sheet.getColumn('birthDate').numFmt = 'yyyy-mm-dd';
+    this.addBirthDateValidation(sheet, ANIMAL_COLUMNS);
+    this.addInstructionsSheet(workbook);
     this.addValidationSheet(workbook, sheet, ANIMAL_COLUMNS, corralNames);
 
     return Buffer.from(await workbook.xlsx.writeBuffer());
@@ -118,7 +160,8 @@ export class AnimalImportService {
       .map(({ raw }) => this.normalizeTag(raw.tag))
       .filter((tag): tag is string => tag !== null);
     const duplicateRows = this.findDuplicateTagRows(rows);
-    const existingTags = await this.findExistingTags(normalizedTags);
+    const existingTags = await this.findExistingTags(userId, normalizedTags);
+    const quota = await this.planAccess.remaining(userId, 'animals');
 
     for (const { rowNumber, raw } of rows) {
       const normalizedTag = this.normalizeTag(raw.tag);
@@ -165,6 +208,11 @@ export class AnimalImportService {
         continue;
       }
 
+      if (quota.remaining !== null && report.successCount >= quota.remaining) {
+        this.pushError(report, rowNumber, this.planAccess.limitMessage(quota.plan.name, 'animals', quota.limit!));
+        continue;
+      }
+
       try {
         await this.prisma.animal.create({
           data: {
@@ -196,13 +244,63 @@ export class AnimalImportService {
       key: column.key,
       width: COLUMN_WIDTHS[column.key] ?? 20,
     }));
-    const headerRow = sheet.getRow(1);
-    headerRow.font = { bold: true };
-    headerRow.fill = {
+    this.styleHeaderRow(sheet.getRow(1));
+  }
+
+  private styleHeaderRow(row: ExcelJS.Row) {
+    row.font = { bold: true };
+    row.fill = {
       type: 'pattern',
       pattern: 'solid',
       fgColor: { argb: 'FFE5E7EB' },
     };
+  }
+
+  private addBirthDateValidation(
+    sheet: ExcelJS.Worksheet,
+    columns: ExcelColumn[],
+  ) {
+    const letter = this.columnLetter(
+      columns.findIndex((column) => column.key === 'birthDate') + 1,
+    );
+    for (let row = 2; row <= REFERENCE_LIST_ROWS; row++) {
+      const cell = `${letter}${row}`;
+      sheet.getCell(cell).dataValidation = {
+        type: 'custom',
+        allowBlank: true,
+        formulae: [`AND(ISNUMBER(${cell}),${cell}<=TODAY())`],
+        showErrorMessage: true,
+        errorTitle: 'Fecha inválida',
+        error:
+          'Ingrese una fecha con formato AAAA-MM-DD que no sea posterior a hoy.',
+      };
+    }
+  }
+
+  private addInstructionsSheet(workbook: ExcelJS.Workbook) {
+    const sheet = workbook.addWorksheet('Instrucciones');
+    sheet.columns = [{ width: 34 }, { width: 13 }, { width: 62 }, { width: 18 }];
+
+    sheet.getCell('A1').value =
+      'Cómo llenar la plantilla de carga masiva de animales';
+    sheet.getCell('A1').font = { bold: true, size: 14 };
+    INSTRUCTION_STEPS.forEach((step, index) => {
+      sheet.getCell(`A${index + 3}`).value = step;
+    });
+
+    const tableStart = INSTRUCTION_STEPS.length + 4;
+    const header = sheet.getRow(tableStart);
+    header.values = ['Columna', 'Obligatoria', 'Qué ingresar', 'Ejemplo'];
+    this.styleHeaderRow(header);
+    COLUMN_HELP.forEach((help, index) => {
+      sheet.getRow(tableStart + index + 1).values = [
+        help.header,
+        help.required ? 'Sí' : 'No',
+        help.description,
+        help.example,
+      ];
+    });
+    sheet.getColumn(3).alignment = { wrapText: true, vertical: 'top' };
   }
 
   private addValidationSheet(
@@ -321,11 +419,15 @@ export class AnimalImportService {
     );
   }
 
-  private async findExistingTags(tags: string[]): Promise<Set<string>> {
+  private async findExistingTags(
+    userId: string,
+    tags: string[],
+  ): Promise<Set<string>> {
     if (tags.length === 0) return new Set();
 
     const animals = await this.prisma.animal.findMany({
       where: {
+        userId,
         OR: tags.map((tag) => ({
           tag: { equals: tag, mode: 'insensitive' },
         })),
@@ -370,8 +472,9 @@ export class AnimalImportService {
     const headerRow = sheet.getRow(1);
     const matches = columns.every(
       (column, index) =>
-        this.cellToString(headerRow.getCell(index + 1).value).toLowerCase() ===
-        column.header.toLowerCase(),
+        this.normalizeHeader(
+          this.cellToString(headerRow.getCell(index + 1).value),
+        ) === this.normalizeHeader(column.header),
     );
     if (!matches) {
       throw new BadRequestException(
@@ -391,8 +494,15 @@ export class AnimalImportService {
     return raw;
   }
 
+  private normalizeHeader(value: string): string {
+    return value.replace(/\*/g, '').trim().toLowerCase();
+  }
+
   private isBlankRow(raw: Record<string, string>): boolean {
-    return Object.values(raw).every((value) => value === '');
+    return (
+      Object.values(raw).every((value) => value === '') ||
+      raw.observation === LEGACY_EXAMPLE_OBSERVATION
+    );
   }
 
   private cellToString(value: ExcelJS.CellValue): string {

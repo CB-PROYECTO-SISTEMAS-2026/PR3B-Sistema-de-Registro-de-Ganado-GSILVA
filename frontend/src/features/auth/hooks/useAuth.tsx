@@ -16,6 +16,7 @@ import {
   logoutRequest,
   refreshRequest,
   signupRequest,
+  updateProfileRequest,
   updateUserVaccinesRequest,
 } from "../api";
 import {
@@ -23,7 +24,7 @@ import {
   readStoredSession,
   writeStoredSession,
 } from "../session-storage";
-import type { AuthUser, LoginPayload, SignupPayload } from "../types";
+import type { AuthUser, LoginPayload, SignupPayload, UpdateProfilePayload } from "../types";
 import { ApiError } from "@/lib/api/client";
 import { setPowerSyncAccessToken } from "@/lib/powersync/access-token";
 
@@ -38,6 +39,7 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   updateUserVaccines: (vaccines: string[]) => Promise<void>;
+  updateProfile: (payload: UpdateProfilePayload) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -192,9 +194,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   );
 
+  const updateProfile = useCallback(
+    async (payload: UpdateProfilePayload) => {
+      const accessToken = tokenRef.current;
+      if (!accessToken) {
+        return;
+      }
+
+      const { user: updatedUser } = await updateProfileRequest(accessToken, payload);
+      applySession(accessToken, updatedUser);
+    },
+    [applySession],
+  );
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, token, isLoading, login, signup, logout, refreshUser, updateUserVaccines }),
-    [user, token, isLoading, login, signup, logout, refreshUser, updateUserVaccines],
+    () => ({ user, token, isLoading, login, signup, logout, refreshUser, updateUserVaccines, updateProfile }),
+    [user, token, isLoading, login, signup, logout, refreshUser, updateUserVaccines, updateProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

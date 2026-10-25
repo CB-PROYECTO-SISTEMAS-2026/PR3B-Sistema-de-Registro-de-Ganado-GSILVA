@@ -5,6 +5,7 @@ import type {
   ChangePasswordPayload,
   LoginPayload,
   SignupPayload,
+  UpdateProfilePayload,
 } from "./types";
 
 export function loginRequest(payload: LoginPayload) {
@@ -52,6 +53,17 @@ export function changePasswordRequest(
     token,
   });
 }
+export function updateProfileRequest(
+  token: string,
+  payload: UpdateProfilePayload,
+) {
+  return apiFetch<{ message: string; user: AuthUser }>("/auth/me", {
+    method: "PATCH",
+    body: payload,
+    token,
+  });
+}
+
 export function updateUserVaccinesRequest(token: string, vaccines: string[]) {
   return apiFetch<{ message: string; user: AuthUser }>('/auth/me/vaccines', {
     method: 'PATCH',

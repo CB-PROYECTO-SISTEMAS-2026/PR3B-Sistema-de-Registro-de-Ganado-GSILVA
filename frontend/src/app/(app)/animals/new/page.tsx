@@ -16,10 +16,12 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { PowerSyncContext } from "@powersync/react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
 import { createAnimalRequest } from "@/features/herd/api";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
-import { insertAnimal } from "@/features/herd/db";
+import { insertAnimal, isTagTaken } from "@/features/herd/db";
 import { BREED_LABEL, CATEGORY_LABEL, COLOR_LABEL, GENDER_LABEL } from "@/features/herd/labels";
+import { todayIsoDate } from "@/lib/date";
 import type {
   AnimalBreed,
   AnimalCategory,
@@ -32,6 +34,7 @@ export default function NewAnimalPage() {
   const router = useRouter();
   const db = useContext(PowerSyncContext);
   const { token, user } = useAuth();
+  const { check: checkLimit } = usePlanLimits();
 
   const [tag, setTag] = useState("");
   const [name, setName] = useState("");
@@ -47,9 +50,18 @@ export default function NewAnimalPage() {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!user) return;
+    if (birthDate && birthDate > todayIsoDate()) {
+      setError("La fecha de nacimiento no puede ser posterior a hoy.");
+      return;
+    }
     setError(null);
     setIsSubmitting(true);
     try {
+      const planLimit = await checkLimit("animals");
+      if (!planLimit.allowed) {
+        setError(planLimit.message);
+        return;
+      }
       const now = new Date().toISOString();
       const payload = {
         tag,
@@ -63,6 +75,10 @@ export default function NewAnimalPage() {
       };
 
       if (db) {
+        if (await isTagTaken(db, user.id, tag)) {
+          setError("Ya existe un animal con esa identificación en tu granja");
+          return;
+        }
         await insertAnimal(db, {
           id: crypto.randomUUID(),
           tag,
@@ -185,6 +201,7 @@ export default function NewAnimalPage() {
               <Input
                 id="birthDate"
                 type="date"
+                max={todayIsoDate()}
                 value={birthDate}
                 onChange={(event) => setBirthDate(event.target.value)}
               />

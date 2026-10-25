@@ -16,7 +16,8 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
-import { updateAnimal } from "@/features/herd/db";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { isTagTaken, updateAnimal } from "@/features/herd/db";
 import { useAnimal } from "@/features/herd/hooks/useAnimal";
 import {
   BREED_LABEL,
@@ -32,6 +33,7 @@ import type {
   AnimalGender,
   AnimalStatus,
 } from "@/features/herd/types";
+import { todayIsoDate } from "@/lib/date";
 
 const EDITABLE_STATUS_LABEL = Object.fromEntries(
   Object.entries(STATUS_LABEL).filter(([value]) => value !== "DEAD"),
@@ -69,6 +71,7 @@ function EditAnimalForm({ id }: { id: string }) {
   const router = useRouter();
   const db = useContext(PowerSyncContext);
   const { animal, isLoading, notFound } = useAnimal(id);
+  const { user } = useAuth();
 
   const [tag, setTag] = useState("");
   const [name, setName] = useState("");
@@ -98,9 +101,17 @@ function EditAnimalForm({ id }: { id: string }) {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!db) return;
+    if (birthDate && birthDate > todayIsoDate()) {
+      setError("La fecha de nacimiento no puede ser posterior a hoy.");
+      return;
+    }
     setError(null);
     setIsSubmitting(true);
     try {
+      if (user && (await isTagTaken(db, user.id, tag, id))) {
+        setError("Ya existe un animal con esa identificación en tu granja");
+        return;
+      }
       await updateAnimal(db, id, {
         tag,
         name: name || null,
@@ -218,6 +229,7 @@ function EditAnimalForm({ id }: { id: string }) {
                 <Input
                   id="birthDate"
                   type="date"
+                  max={todayIsoDate()}
                   value={birthDate}
                   onChange={(event) => setBirthDate(event.target.value)}
                 />

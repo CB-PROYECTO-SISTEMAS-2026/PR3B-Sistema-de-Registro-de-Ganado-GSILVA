@@ -10,6 +10,19 @@ export async function listAnimals(db: CommonPowerSyncDatabase) {
   return db.getAll<AnimalRecord>("SELECT * FROM Animal ORDER BY registerDate DESC");
 }
 
+export async function isTagTaken(
+  db: CommonPowerSyncDatabase,
+  userId: string,
+  tag: string,
+  exceptId?: string,
+) {
+  const row = await db.getOptional<{ id: string }>(
+    "SELECT id FROM Animal WHERE userId = ? AND lower(trim(tag)) = lower(trim(?)) AND id != ?",
+    [userId, tag, exceptId ?? ""],
+  );
+  return row !== null;
+}
+
 export async function listCorrals(db: CommonPowerSyncDatabase) {
   return db.getAll<CorralRecord>(
     "SELECT * FROM Corral WHERE status IS NULL OR status != 'INACTIVE' ORDER BY name",

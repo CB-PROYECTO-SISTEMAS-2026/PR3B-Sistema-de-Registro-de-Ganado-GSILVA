@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { changePasswordRequest } from "@/features/auth/api";
+import { ProfileForm } from "@/features/auth/components/ProfileForm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -53,11 +54,15 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-sm px-6 py-12">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        Cambiar contraseña
-      </h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Configuración</h1>
 
-      <Card className="mt-8">
+      <h2 className="mt-8 text-lg font-semibold">Mi perfil</h2>
+      <div className="mt-4">
+        <ProfileForm />
+      </div>
+
+      <h2 className="mt-10 text-lg font-semibold">Cambiar contraseña</h2>
+      <Card className="mt-4">
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">

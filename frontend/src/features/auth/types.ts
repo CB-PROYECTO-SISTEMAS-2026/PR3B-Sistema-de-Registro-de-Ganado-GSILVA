@@ -30,3 +30,11 @@ export interface ChangePasswordPayload {
   currentPassword: string;
   newPassword: string;
 }
+
+export interface UpdateProfilePayload {
+  firstName: string;
+  secondName?: string;
+  lastName: string;
+  email: string;
+  currentPassword?: string;
+}
