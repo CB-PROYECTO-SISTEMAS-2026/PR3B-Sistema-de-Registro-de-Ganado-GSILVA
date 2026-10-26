@@ -1,3 +1,4 @@
+import { ActivityFieldsDto } from './activity-fields.dto';
 import {
   ArrayMinSize,
   ArrayUnique,
@@ -10,7 +11,7 @@ import {
   Min,
 } from 'class-validator';
 
-export class CreateVaccinationDto {
+export class CreateVaccinationDto extends ActivityFieldsDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayUnique()

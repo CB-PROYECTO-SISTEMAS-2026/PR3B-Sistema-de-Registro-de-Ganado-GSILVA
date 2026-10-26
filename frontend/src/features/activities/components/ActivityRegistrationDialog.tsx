@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   CalendarDays,
   Check,
-  ClipboardList,
   Dna,
   FileSpreadsheet,
   HeartPulse,
@@ -26,7 +25,7 @@ import {
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
-import type { ActivityCategory } from "@/features/activities/api";
+import { ActivityFields, activityFieldsPayload, emptyActivityFields } from "./ActivityFields";
 import { ReproductiveRegistrationDialog } from "./ReproductiveRegistrationDialog";
 import {
   createArtificialInseminationRequest,
@@ -45,7 +44,6 @@ interface ActivityRegistrationDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void | Promise<void>;
-  onSelectTask: (category: ActivityCategory) => void;
 }
 
 type Stage = "categories" | "insemination" | "vaccination" | "weighting";
@@ -55,9 +53,9 @@ export function ActivityRegistrationDialog({
   open,
   onOpenChange,
   onSuccess,
-  onSelectTask,
 }: ActivityRegistrationDialogProps) {
   const { token } = useAuth();
+  const [activityFields, setActivityFields] = useState({ ...emptyActivityFields });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>("categories");
   const [reproductiveOpen, setReproductiveOpen] = useState(false);
@@ -152,6 +150,7 @@ export function ActivityRegistrationDialog({
 
   function resetAndClose(nextOpen: boolean) {
     if (!nextOpen) {
+      setActivityFields({ ...emptyActivityFields });
       setStage("categories");
       setMode("manual");
       setSelectedAnimalIds([]);
@@ -245,6 +244,7 @@ export function ActivityRegistrationDialog({
     setError(null);
     try {
       await createVaccinationRequest(token, {
+        ...activityFieldsPayload(activityFields),
         animalIds: selectedAnimalIds,
         vaccineId: selectedVaccineId,
         date,
@@ -290,6 +290,7 @@ export function ActivityRegistrationDialog({
     setError(null);
     try {
       await createWeightingRequest(token, {
+        ...activityFieldsPayload(activityFields),
         date,
         observation: observation || undefined,
         records,
@@ -327,6 +328,7 @@ export function ActivityRegistrationDialog({
   async function handleBulkUpload() {
     if (!token) return;
     const file = fileInputRef.current?.files?.[0];
+    if (!activityFields.title.trim()) { setError("El título de la actividad es obligatorio."); return; }
     if (!file) {
       setError("Selecciona un archivo Excel o CSV para continuar.");
       return;
@@ -335,7 +337,7 @@ export function ActivityRegistrationDialog({
     setError(null);
     setImportReport(null);
     try {
-      const report = await importWeightingsRequest(token, file);
+      const report = await importWeightingsRequest(token, file, activityFieldsPayload(activityFields));
       setImportReport(report);
       if (report.successCount) await onSuccess();
     } catch (err) {
@@ -363,6 +365,7 @@ export function ActivityRegistrationDialog({
     setError(null);
     try {
       await createArtificialInseminationRequest(token, {
+        ...activityFieldsPayload(activityFields),
         fatherId,
         motherIds: selectedAnimalIds,
         date,
@@ -450,13 +453,6 @@ export function ActivityRegistrationDialog({
                   color: "text-pink-600 bg-pink-500/10",
                   action: () => { resetAndClose(false); setReproductiveOpen(true); },
                 },
-                {
-                  title: "Actividad general",
-                  description: "Crear una tarea para la granja",
-                  icon: ClipboardList,
-                  color: "text-amber-700 bg-amber-500/10",
-                  action: () => { resetAndClose(false); onSelectTask("GENERAL"); },
-                },
               ].map((item) => {
                 const Icon = item.icon;
                 return (
@@ -503,6 +499,8 @@ export function ActivityRegistrationDialog({
 
           {stage === "insemination" && (
             <form onSubmit={handleInseminationSubmit} className="space-y-5">
+              <ActivityFields value={activityFields} onChange={setActivityFields} />
+              <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="text-sm font-medium">
                   Fecha de Servicio <span className="text-destructive">*</span>
@@ -548,15 +546,6 @@ export function ActivityRegistrationDialog({
                   </p>
                 </div>
               )}
-              <label className="block text-sm font-medium">
-                Observaciones
-                <textarea
-                  value={observation}
-                  onChange={(event) => setObservation(event.target.value)}
-                  className="mt-1.5 min-h-24 w-full rounded-md border bg-background p-3 font-normal"
-                  placeholder="Observaciones del servicio..."
-                />
-              </label>
               <AnimalPicker
                 title="Hembras elegibles"
                 animals={visibleAnimals.filter(
@@ -603,6 +592,8 @@ export function ActivityRegistrationDialog({
 
           {stage === "vaccination" && (
             <form onSubmit={handleVaccinationSubmit} className="space-y-5">
+              <ActivityFields value={activityFields} onChange={setActivityFields} />
+              <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-1.5 text-sm font-medium">
                   Vacuna <span className="text-destructive">*</span>
@@ -804,6 +795,8 @@ export function ActivityRegistrationDialog({
               </div>
               {mode === "manual" ? (
                 <form onSubmit={handleWeightingSubmit} className="space-y-5">
+              <ActivityFields value={activityFields} onChange={setActivityFields} />
+              <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
                   <div className="grid gap-4 md:grid-cols-2">
                     <label className="text-sm font-medium">
                       Fecha de Pesaje{" "}
@@ -861,6 +854,7 @@ export function ActivityRegistrationDialog({
                 </form>
               ) : (
                 <div className="space-y-5">
+                  <ActivityFields value={activityFields} onChange={setActivityFields} />
                   <div className="rounded-md border p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>

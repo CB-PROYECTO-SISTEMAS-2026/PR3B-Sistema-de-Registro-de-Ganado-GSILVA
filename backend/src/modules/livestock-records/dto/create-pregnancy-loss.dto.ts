@@ -1,7 +1,8 @@
+import { ActivityFieldsDto } from './activity-fields.dto';
 import { IsDateString, IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { PregnancyLossType } from '../../../generated/prisma/enums';
 
-export class CreatePregnancyLossDto {
+export class CreatePregnancyLossDto extends ActivityFieldsDto {
   @IsUUID('4')
   breedingId!: string;
 

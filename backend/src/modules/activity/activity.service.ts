@@ -168,7 +168,7 @@ export class ActivityService {
     if (dto.expirationDate && dto.expirationDate.slice(0, 10) !== existing.expirationDate?.toISOString().slice(0, 10)) validateDeadline(dto.expirationDate);
     const responsibleId = actor.role === 'OWNER' ? dto.responsibleId : userId;
     const corralIds = dto.corralIds || (dto.corralId ? [dto.corralId] : undefined);
-    if (corralIds) await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds);
+    await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds ?? []);
     return this.prisma.$transaction(async (tx) => {
       if (corralIds) await tx.activityCorral.deleteMany({ where: { activityId: id } });
       return tx.activity.update({ where: { id }, data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, status: dto.status, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId, animalId: dto.animalId, corralId: corralIds?.[0], ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}) }, include: this.include });

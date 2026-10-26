@@ -1,6 +1,7 @@
+import { UpdateActivityFieldsDto } from './update-activity-fields.dto';
 import { IsDateString, IsNumber, IsOptional, IsString, IsUUID, Min } from 'class-validator';
 
-export class UpdateVaccinationDto {
+export class UpdateVaccinationDto extends UpdateActivityFieldsDto {
   @IsDateString()
   date!: string;
 

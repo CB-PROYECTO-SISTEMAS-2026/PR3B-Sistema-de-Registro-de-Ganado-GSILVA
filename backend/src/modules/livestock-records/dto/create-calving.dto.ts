@@ -1,3 +1,4 @@
+import { ActivityFieldsDto } from './activity-fields.dto';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
@@ -43,7 +44,7 @@ export class CalfRecordDto {
   observation?: string;
 }
 
-export class CreateCalvingDto {
+export class CreateCalvingDto extends ActivityFieldsDto {
   @IsUUID('4')
   breedingId!: string;
 

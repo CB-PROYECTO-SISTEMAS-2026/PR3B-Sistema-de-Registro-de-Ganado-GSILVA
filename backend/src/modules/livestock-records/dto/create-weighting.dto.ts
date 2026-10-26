@@ -1,3 +1,4 @@
+import { ActivityFieldsDto } from './activity-fields.dto';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
@@ -21,7 +22,7 @@ export class WeightingRecordDto {
   weight!: number;
 }
 
-export class CreateWeightingDto {
+export class CreateWeightingDto extends ActivityFieldsDto {
   @IsDateString()
   date!: string;
 

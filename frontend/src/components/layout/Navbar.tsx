@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { AssignedTasksNotice } from "@/features/activities/components/AssignedTasksNotice";
 
 function initials(firstName: string, lastName: string): string {
   return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
@@ -30,6 +31,7 @@ export function Navbar() {
       <span className="text-sm text-muted-foreground">Plataforma Ganadera</span>
 
       <div className="flex items-center gap-3">
+        <AssignedTasksNotice key={user.id} />
         <ThemeToggle />
 
         <DropdownMenu>
