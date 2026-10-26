@@ -1,26 +1,25 @@
 "use client";
 
+import { Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/lib/theme/ThemeProvider";
 
-const LABEL: Record<"light" | "dark", string> = {
-  light: "Claro",
-  dark: "Oscuro",
-};
-
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
-  const next = resolvedTheme === "dark" ? "light" : "dark";
+  const isDark = resolvedTheme === "dark";
+  const next = isDark ? "light" : "dark";
 
   return (
     <Button
       type="button"
       variant="outline"
-      size="sm"
+      size="icon"
       onClick={() => setTheme(next)}
-      title={`Tema: ${LABEL[resolvedTheme]}`}
+      title={isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
+      aria-label={isDark ? "Cambiar a tema claro" : "Cambiar a tema oscuro"}
     >
-      {LABEL[resolvedTheme]}
+      {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+      <span className="sr-only">{isDark ? "Claro" : "Oscuro"}</span>
     </Button>
   );
 }

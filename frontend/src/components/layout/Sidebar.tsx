@@ -6,12 +6,12 @@ import {
   Beef,
   CalendarDays,
   CreditCard,
+  Fence,
   LayoutDashboard,
   Settings,
   Trophy,
   Users,
   Wallet,
-  Warehouse,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -30,7 +30,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: "Tablero", href: "/dashboard", icon: LayoutDashboard, enabled: true },
   { label: "Animales", href: "/animals", icon: Beef, enabled: true },
-  { label: "Corrales", href: "/corrales", icon: Warehouse, enabled: true },
+  { label: "Corrales", href: "/corrales", icon: Fence, enabled: true },
   { label: "Actividades", href: "/activities", icon: CalendarDays, enabled: true },
   { label: "Novedades", href: "/novedades", icon: AlertCircle, enabled: true, roles: ["OWNER", "WORKER", "VETERINARIAN", "PARTNER"] },
   { label: "Usuarios", href: "/users", icon: Users, enabled: true },
