@@ -23,14 +23,14 @@
 | UI Components    | **shadcn/ui** + Tailwind CSS 4      | Componentes accesibles y personalizables       |
 | Gráficas         | Recharts (compatible con shadcn)    | Reportes visuales                              |
 | PWA              | next-pwa + Service Worker           | Instalable, funciona sin red                   |
-| Speech-to-Text   | browser-whisper (`whisper-small`)   | Voz → texto en el dispositivo, sin API externa |
+| Speech-to-Text   | Web Speech API (Chrome/Edge) — MVP  | Voz → texto; Whisper on-device queda como mejora |
 | Estado offline   | PowerSync SDK (Web) + SQLite        | Base local en el dispositivo                   |
 | Backend          | NestJS 12                           | API REST                                       |
 | ORM              | Prisma                              | Esquema, migraciones, queries                  |
 | Base de datos    | PostgreSQL (Neon — plan gratuito)   | Fuente de verdad                               |
 | Sync offline     | PowerSync self-hosted (Render)      | Replica Postgres ↔ SQLite                      |
 | Autenticación    | JWT propio vía Service Worker       | Proxy de identidad para requests               |
-| Chatbot          | Gemini 2.0 Flash + Function Calling | Consultas en lenguaje natural                  |
+| Chatbot          | Gemini Flash + Function Calling     | Consultas NL; tools herd/health/activity (MVP) |
 | Hosting frontend | Vercel                              | Deploy automático desde GitHub                 |
 | Hosting backend  | Render + Cloudflare Workers (ping)  | Plan gratuito sin inactividad                  |
 
@@ -251,17 +251,16 @@ backend/
 │       │   └── dto/
 │       │       └── report-filter.dto.ts ← rango de fechas, agrupación
 │       │
-│       ├── chat/
+│       ├── chat/                       ← MVP implementado (online-only)
 │       │   ├── chat.module.ts
-│       │   ├── chat.controller.ts      ← POST /chat, GET /chat/conversations
-│       │   ├── chat.service.ts         ← orquesta Gemini + tools + historial
+│       │   ├── chat.controller.ts      ← POST /chat, GET /chat/conversations(/:id)
+│       │   ├── chat.service.ts         ← Gemini + tools + historial + assertAiQuota
 │       │   └── tools/
-│       │       ├── herd.tools.ts       ← getAnimalsByCorral(), getAnimalDetail()
-│       │       ├── health.tools.ts     ← getVaccinationHistory(), getDeaths()
-│       │       ├── activity.tools.ts   ← getActivitiesByAnimal(), getPending()
-│       │       ├── sales.tools.ts      ← getSalesSummary(), getSalesByPeriod()
-│       │       ├── purchases.tools.ts  ← getPurchasesByCategory()
-│       │       └── reports.tools.ts    ← getBalance(), getExpensesByCategory()
+│       │       └── chat-tools.ts       ← herd/health/activity (MVP)
+│       │       │                         getAnimalsByCorral, getAnimalDetail,
+│       │       │                         getVaccinationHistory, getDeaths,
+│       │       │                         getActivitiesByAnimal, getPending
+│       │       │                         (sales/purchases/reports: pendiente)
 │       │
 │       └── sync/
 │           ├── sync.module.ts
@@ -458,23 +457,22 @@ frontend/
 │   │   │       ├── useExpensesReport.ts
 │   │   │       └── useWeightProgress.ts
 │   │   │
-│   │   └── chat/
+│   │   └── chat/                       ← MVP implementado
 │   │       ├── types.ts                ← Message, Conversation
 │   │       ├── api.ts                  ← POST /chat, GET /chat/conversations
 │   │       └── hooks/
-│   │           ├── useChat.ts          ← historial, envío, respuesta streaming
-│   │           └── useVoice.ts         ← graba audio → Whisper → texto
+│   │           ├── useChat.ts          ← historial, envío, cupo
+│   │           └── useVoice.ts         ← Web Speech API (Chrome/Edge)
 │   │
 │   ├── lib/
 │   │   ├── powersync/
 │   │   │   ├── client.ts              ← instancia del PowerSync client
 │   │   │   └── schema.ts             ← tablas SQLite locales (espejo de Prisma)
-│   │   ├── api/
-│   │   │   └── client.ts             ← fetch con JWT adjunto automáticamente
-│   │   └── whisper/
-│   │       └── transcriber.ts        ← browser-whisper, carga whisper-small
+│   │   └── api/
+│   │       └── client.ts             ← fetch con JWT adjunto automáticamente
 │   │
 │   ├── components/
+│   │   ├── chat/                      ← ChatFab, ChatDialog, MessageQuotaRing, ChatMarkdown
 │   │   ├── ui/                        ← componentes generados por shadcn/ui
 │   │   │   ├── button.tsx             │  (no editar manualmente;
 │   │   │   ├── input.tsx              │   regenerar con: npx shadcn add <componente>)
@@ -487,6 +485,7 @@ frontend/
 │   │   │   ├── select.tsx             │
 │   │   │   ├── calendar.tsx           │
 │   │   │   ├── toast.tsx              │
+│   │   │   └── spinner.tsx            │
 │   │   │   └── ...                    ← los que se vayan agregando
 │   │   │
 │   │   ├── billing/
@@ -509,9 +508,10 @@ frontend/
 │   │   │   └── DataTablePagination.tsx
 │   │   │
 │   │   └── chat/
-│   │       ├── ChatWindow.tsx         ← contenedor del chat
-│   │       ├── MessageBubble.tsx      ← burbuja individual (shadcn: Card)
-│   │       └── VoiceButton.tsx        ← botón micrófono → Whisper → texto
+│   │       ├── ChatFab.tsx            ← FAB con cupo used/limit
+│   │       ├── ChatDialog.tsx         ← panel centrado + historial + composer
+│   │       ├── ChatMarkdown.tsx       ← negrita/cursiva en respuestas
+│   │       └── MessageQuotaRing.tsx   ← anillo de mensajes restantes
 │   │
 │   └── sw.ts                          ← Service Worker: cache PWA + proxy JWT
 │

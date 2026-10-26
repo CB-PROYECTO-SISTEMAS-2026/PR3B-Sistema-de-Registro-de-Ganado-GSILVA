@@ -73,9 +73,13 @@ Ya aplicado en `UsersService.create` y en la importación de Excel del servidor.
 `billing` no cuenta los mensajes (la tabla de chat no es suya). El módulo de chat cuenta los del mes y pregunta:
 
 ```ts
-const used = await this.prisma.chatMessage.count({ where: { ownerId, role: 'USER', createdAt: { gte: startOfMonth } } });
+const used = await this.prisma.chatMessage.count({
+  where: { ownerId, role: 'USER', registerDate: { gte: startOfMonth } },
+});
 await this.planAccess.assertAiQuota(user.id, used); // lanza 403 al llegar al límite
 ```
+
+`/billing/me` expone `usage.aiMessages: { used, limit }` con ese mismo conteo (ya no hardcodea `used: 0`). El FAB y el anillo de cupo del chat leen ese valor vía `usePlanAccess().aiMessages`.
 
 ---
 

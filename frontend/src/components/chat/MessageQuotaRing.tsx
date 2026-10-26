@@ -14,12 +14,14 @@ export function MessageQuotaRing({ used, limit, className }: MessageQuotaRingPro
   const [open, setOpen] = useState(false);
   const safeLimit = Math.max(limit, 1);
   const remaining = Math.max(0, limit - used);
-  const ratio = Math.min(1, Math.max(0, remaining / safeLimit));
+  // Arco visible (color del icono) = usado; tramo gris = restante.
+  const usedRatio = Math.min(1, Math.max(0, used / safeLimit));
   const size = 16;
   const stroke = 1.75;
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
-  const offset = circumference * (1 - ratio);
+  // Desde las 12, sentido horario (SVG + rotate -90°).
+  const offset = circumference * (1 - usedRatio);
 
   const label =
     remaining === 1
@@ -40,7 +42,14 @@ export function MessageQuotaRing({ used, limit, className }: MessageQuotaRingPro
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
     >
-      <svg width={size} height={size} className="-rotate-90" aria-hidden>
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        className="-rotate-90"
+        aria-hidden
+      >
+        {/* Gris = mensajes que quedan */}
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -50,6 +59,7 @@ export function MessageQuotaRing({ used, limit, className }: MessageQuotaRingPro
           strokeWidth={stroke}
           className="opacity-25"
         />
+        {/* Color del micrófono = mensajes usados (crece en sentido horario) */}
         <circle
           cx={size / 2}
           cy={size / 2}

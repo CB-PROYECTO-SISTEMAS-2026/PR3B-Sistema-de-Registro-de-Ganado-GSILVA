@@ -49,20 +49,19 @@ El modelo de sync tiene dos capas:
 
 ---
 
-## 5. Chatbot
+## 5. Chatbot (MVP implementado)
 
 **Decisión: LLM online con Function Calling.**
 
-- El chatbot solo funciona con conexión (el LLM necesita red)
-- Sin red: el operario usa formularios → SQLite → sync posterior
-- **LLM elegido:** Gemini 2.0 Flash (100% éxito en multi-turn tool calling; Groq descartado por fallas a escala)
-- **Enfoque:** Function Calling — el LLM decide qué función llamar; NestJS ejecuta con Prisma; el LLM nunca toca SQL
-- **Chatbot consulta:** Postgres a través de NestJS, no IndexedDB ni SQLite
+- Solo con conexión (LLM + chat)
+- Sin red: formularios → SQLite → sync
+- **LLM:** Gemini Flash (`gemini-3.6-flash`, fallback `gemini-3.8-flash`) + Function Calling
+- **Tools MVP:** animales por corral, detalle animal, vacunas, muertes, actividades / pendientes
+- **Cupo:** `assertAiQuota` + `maxAiMessages` del plan Stripe
+- **UI:** FAB, Dialog centrado, historial, Buscar, voz, anillo de cupo
+- Pendiente: ventas/compras/reportes, reproducción, pesajes, visión, Whisper on-device
 
-**Speech-to-Text:** `browser-whisper` con modelo `whisper-small`
-- Corre localmente en el dispositivo, sin API key ni costo por minuto
-- 2.9% de error en español (excelente precisión)
-- Se cachea tras la primera descarga; funciona offline
+**Speech-to-Text (MVP):** Web Speech API (Chrome/Edge). Whisper (`whisper-small`) queda como mejora futura.
 
 ---
 
@@ -73,14 +72,14 @@ El modelo de sync tiene dos capas:
 | Frontend | Next.js 16 (App Router) como PWA |
 | UI | shadcn/ui + Tailwind CSS 4 |
 | Gráficas | Recharts |
-| Speech-to-Text | browser-whisper (`whisper-small`) |
+| Speech-to-Text (MVP) | Web Speech API (Chrome/Edge) |
 | Sync offline | PowerSync SDK (Web) + SQLite |
 | Backend | NestJS 12 |
 | ORM | Prisma (único, sin TypeORM) |
 | Base de datos | PostgreSQL — Neon (plan gratuito) |
 | Sync engine | PowerSync self-hosted (Render) |
 | Autenticación | JWT propio vía Service Worker |
-| Chatbot | Gemini 2.0 Flash + Function Calling |
+| Chatbot | Gemini Flash + Function Calling |
 | Hosting frontend | Vercel |
 | Hosting backend | Render + Cloudflare Workers (ping anti-sleep) |
 
@@ -126,7 +125,8 @@ El modelo de sync tiene dos capas:
 | **Cloudflare Workers** | Ping anti-sleep a Render | 100k requests/día gratis |
 | **PowerSync self-hosted** | Sync engine | Open source, sin costo |
 | **Gemini AI Studio** | LLM chatbot | Free tier generoso sin tarjeta |
-| **browser-whisper** | Speech-to-Text | Sin costo (corre en el dispositivo) |
+| **Web Speech API** | Speech-to-Text (MVP) | Sin costo; Chrome/Edge + red |
+| **browser-whisper** (futuro) | Speech-to-Text on-device | Sin costo; descarga ~510 MB |
 
 ---
 
