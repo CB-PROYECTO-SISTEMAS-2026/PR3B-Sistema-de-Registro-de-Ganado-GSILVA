@@ -13,9 +13,10 @@ import { LivestockRecordsModule } from './modules/livestock-records/livestock-re
 import { ReportsModule } from './modules/reports/reports.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { NoveltyModule } from './modules/novelty/novelty.module';
+import { ChatModule } from './modules/chat/chat.module';
 
 @Module({
-  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule, ReportsModule, BillingModule, NoveltyModule],
+  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule, ReportsModule, BillingModule, NoveltyModule, ChatModule],
   controllers: [AppController],
   providers: [AppService],
 })
