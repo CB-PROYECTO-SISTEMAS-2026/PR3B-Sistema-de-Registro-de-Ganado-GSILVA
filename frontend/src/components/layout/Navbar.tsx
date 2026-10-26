@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { AssignedTasksNotice } from "@/features/activities/components/AssignedTasksNotice";
+import { roleLabels } from "@/features/workspace/access";
 
 function initials(firstName: string, lastName: string): string {
   return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
@@ -28,7 +29,7 @@ export function Navbar() {
 
   return (
     <header className="flex items-center justify-between border-b bg-card px-6 py-3">
-      <span className="text-sm text-muted-foreground">Plataforma Ganadera</span>
+      <span className="text-sm text-muted-foreground">{user.role === "OWNER" ? "Plataforma Ganadera" : `Mi espacio · ${roleLabels[user.role] ?? "Colaborador"}`}</span>
 
       <div className="flex items-center gap-3">
         <AssignedTasksNotice key={user.id} />

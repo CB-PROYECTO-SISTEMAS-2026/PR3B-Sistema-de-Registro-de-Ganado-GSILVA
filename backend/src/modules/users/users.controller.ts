@@ -6,9 +6,10 @@ import { CreateRoleDto } from './dto/create-role.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UsersService } from './users.service';
+import { OwnerGuard } from '../../common/guards/owner.guard';
 
 @Controller('users')
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, OwnerGuard)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
   @Get() list(@CurrentUser() user: AuthenticatedUser) { return this.usersService.list(user.id); }
