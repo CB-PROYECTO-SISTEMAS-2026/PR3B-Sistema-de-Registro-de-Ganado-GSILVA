@@ -50,7 +50,7 @@ export function Sidebar() {
     ? NAV_ITEMS
     : NAV_ITEMS.filter((item) => {
         if (item.roles?.length) return item.roles.includes(user?.role ?? "");
-        return item.href === "/reports" || item.href === "/activities";
+        return ["/dashboard", "/reports", "/activities", "/settings"].includes(item.href);
       });
 
   return (
@@ -91,7 +91,7 @@ export function Sidebar() {
               className="w-full justify-start gap-3 px-3"
             >
               <Icon className="h-4 w-4" />
-              {item.label}
+              {user?.role !== "OWNER" && item.href === "/dashboard" ? "Mi espacio" : user?.role !== "OWNER" && item.href === "/reports" ? "Mis documentos" : item.label}
             </Button>
           );
         })}

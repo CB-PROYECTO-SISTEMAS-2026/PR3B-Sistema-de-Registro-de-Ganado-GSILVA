@@ -299,10 +299,6 @@ export default function ActivitiesPage() {
         open={registrationOpen}
         onOpenChange={setRegistrationOpen}
         onSuccess={load}
-        onSelectTask={(category) => {
-          setForm((current) => ({ ...current, category }));
-          setShowForm(true);
-        }}
       />
       <EditSpecializedActivityDialog
         activity={editingSpecializedActivity}
@@ -343,7 +339,7 @@ export default function ActivitiesPage() {
         >
           Todas
         </button>
-        {Object.entries(categoryLabels).map(([category, label]) => (
+        {Object.entries(categoryLabels).filter(([key]) => key !== "GENERAL").map(([category, label]) => (
           <button
             key={category}
             type="button"
@@ -419,7 +415,7 @@ export default function ActivitiesPage() {
                 })
               }
             >
-              {Object.entries(categoryLabels).map(([value, label]) => (
+              {Object.entries(categoryLabels).filter(([key]) => key !== "GENERAL").map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -490,7 +486,7 @@ export default function ActivitiesPage() {
           onChange={(e) => setFilters({ ...filters, category: e.target.value })}
         >
           <option value="">Todas las categorias</option>
-          {Object.entries(categoryLabels).map(([value, label]) => (
+          {Object.entries(categoryLabels).filter(([key]) => key !== "GENERAL").map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>

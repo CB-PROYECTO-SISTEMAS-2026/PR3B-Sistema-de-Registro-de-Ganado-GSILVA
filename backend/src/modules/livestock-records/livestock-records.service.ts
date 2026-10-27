@@ -1,4 +1,6 @@
-import { validateRecordDate } from '../activity/activity-dates';
+import { UpdateActivityFieldsDto } from './dto/update-activity-fields.dto';
+import { ActivityFieldsDto } from './dto/activity-fields.dto';
+import { validateDeadline, validateRecordDate } from '../activity/activity-dates';
 import {
   BadRequestException,
   ConflictException,
@@ -9,7 +11,7 @@ import {
 import ExcelJS from 'exceljs';
 import { Readable } from 'node:stream';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { ActivityCategory, ActivityPriority, ActivityStatus, AnimalCategory, BreedingState, Status, VaccineType } from '../../generated/prisma/enums';
+import { ActivityCategory, ActivityStatus, AnimalCategory, BreedingState, Status, VaccineType } from '../../generated/prisma/enums';
 import { CreateVaccineDto } from './dto/create-vaccine.dto';
 import { ListAnimalQueryDto } from '../herd/dto/list-animal-query.dto';
 import { CreateVaccinationDto } from './dto/create-vaccination.dto';
@@ -55,6 +57,39 @@ export interface ImportReport {
 export class LivestockRecordsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async activityFields(userId: string, ownerId: string, dto: ActivityFieldsDto) {
+    validateDeadline(dto.expirationDate);
+    const responsibleId = userId === ownerId ? dto.responsibleId : userId;
+    if (responsibleId) {
+      const responsible = await this.prisma.user.findFirst({
+        where: { id: responsibleId, status: Status.ACTIVE, OR: [{ id: ownerId }, { userId: ownerId }] },
+        select: { id: true },
+      });
+      if (!responsible) throw new NotFoundException('Responsable no pertenece a la granja o no está activo');
+    }
+    return {
+      title: dto.title.trim(),
+      description: dto.description?.trim() || null,
+      priority: dto.priority,
+      expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : null,
+      responsibleId,
+    };
+  }
+
+  private async updatedActivityFields(userId: string, ownerId: string, id: string, dto: UpdateActivityFieldsDto) {
+    if (dto.expirationDate) {
+      const existing = await this.prisma.activity.findUnique({ where: { id }, select: { expirationDate: true } });
+      if (dto.expirationDate.slice(0, 10) !== existing?.expirationDate?.toISOString().slice(0, 10)) validateDeadline(dto.expirationDate);
+    }
+    if (dto.title !== undefined && !dto.title.trim()) throw new BadRequestException('El título es obligatorio');
+    const responsibleId = userId === ownerId ? dto.responsibleId : userId;
+    if (responsibleId) {
+      const responsible = await this.prisma.user.findFirst({ where: { id: responsibleId, status: Status.ACTIVE, OR: [{ id: ownerId }, { userId: ownerId }] }, select: { id: true } });
+      if (!responsible) throw new NotFoundException('Responsable no pertenece a la granja o no está activo');
+    }
+    return { title: dto.title?.trim(), description: dto.description, priority: dto.priority, expirationDate: dto.expirationDate === null ? null : dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId };
+  }
+
   private async validateAnimalDates(ownerId: string, animalIds: string[], date: string) {
     const animals = await this.prisma.animal.findMany({
       where: { id: { in: animalIds }, userId: ownerId },
@@ -91,6 +126,7 @@ export class LivestockRecordsService {
   async createCalving(userId: string, dto: CreateCalvingDto) {
     validateRecordDate(dto.date);
     const { ownerId } = await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    const fields = await this.activityFields(userId, ownerId, dto);
     const date = new Date(dto.date);
     await this.validateReproductiveDate(ownerId, dto.breedingId, dto.date);
     return this.prisma.$transaction(async (tx) => {
@@ -121,13 +157,10 @@ export class LivestockRecordsService {
 
       const activity = await tx.activity.create({
         data: {
-          title: `Parto: ${breeding.Mother.tag}`,
-          description: dto.observation?.trim() || undefined,
+          ...fields,
           category: ActivityCategory.CALVING,
-          priority: ActivityPriority.MEDIUM,
           status: ActivityStatus.COMPLETED,
           userId: ownerId,
-          responsibleId: userId === ownerId ? undefined : userId,
           animalId: breeding.motherId,
           corralId: dto.corralId,
         },
@@ -174,7 +207,6 @@ export class LivestockRecordsService {
     await this.validateReproductiveDate(ownerId, record.breedingId, dto.date);
     const date = new Date(dto.date);
     return this.prisma.$transaction(async (tx) => {
-      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
       const calving = await tx.calving.update({
         where: { id },
         data: { date, observation: dto.observation?.trim() || null },
@@ -191,6 +223,7 @@ export class LivestockRecordsService {
   async createPregnancyCheck(userId: string, dto: CreatePregnancyCheckDto) {
     validateRecordDate(dto.date);
     const { ownerId } = await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    const fields = await this.activityFields(userId, ownerId, dto);
     await this.validateReproductiveDate(ownerId, dto.breedingId, dto.date);
     return this.prisma.$transaction(async (tx) => {
       const breeding = await tx.breeding.findFirst({
@@ -206,13 +239,10 @@ export class LivestockRecordsService {
       if (!breeding) throw new NotFoundException('No hay un servicio activo disponible para este diagnóstico');
       const activity = await tx.activity.create({
         data: {
-          title: `Detección de preñez: ${breeding.Mother.tag}`,
-          description: dto.observation?.trim() || undefined,
+          ...fields,
           category: ActivityCategory.PREGNANCY_CHECK,
-          priority: ActivityPriority.MEDIUM,
           status: ActivityStatus.COMPLETED,
           userId: ownerId,
-          responsibleId: userId === ownerId ? undefined : userId,
           animalId: breeding.motherId,
         },
       });
@@ -242,7 +272,6 @@ export class LivestockRecordsService {
     if (!check) throw new NotFoundException('Detección de preñez no encontrada');
     await this.validateReproductiveDate(ownerId, check.breedingId, dto.date);
     return this.prisma.$transaction(async (tx) => {
-      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
       const updated = await tx.pregnancyCheck.update({
         where: { id },
         data: { date: new Date(dto.date), method: dto.method, diagnosis: dto.diagnosis, observation: dto.observation?.trim() || null },
@@ -258,6 +287,7 @@ export class LivestockRecordsService {
   async createPregnancyLoss(userId: string, dto: CreatePregnancyLossDto) {
     validateRecordDate(dto.date);
     const { ownerId } = await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    const fields = await this.activityFields(userId, ownerId, dto);
     await this.validateReproductiveDate(ownerId, dto.breedingId, dto.date);
     return this.prisma.$transaction(async (tx) => {
       const breeding = await tx.breeding.findFirst({
@@ -267,13 +297,10 @@ export class LivestockRecordsService {
       if (!breeding) throw new BadRequestException('Solo se puede registrar la pérdida de una preñez confirmada');
       const activity = await tx.activity.create({
         data: {
-          title: `Pérdida de preñez: ${breeding.Mother.tag}`,
-          description: dto.observation?.trim() || undefined,
+          ...fields,
           category: ActivityCategory.PREGNANCY_CHECK,
-          priority: ActivityPriority.HIGH,
           status: ActivityStatus.COMPLETED,
           userId: ownerId,
-          responsibleId: userId === ownerId ? undefined : userId,
           animalId: breeding.motherId,
         },
       });
@@ -300,7 +327,6 @@ export class LivestockRecordsService {
     const loss = await this.prisma.pregnancyLoss.findFirst({ where: { activityId: id, userId: ownerId } });
     if (!loss) throw new NotFoundException('Pérdida de preñez no encontrada');
     await this.validateReproductiveDate(ownerId, loss.breedingId, dto.date);
-    await this.prisma.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
     return this.prisma.pregnancyLoss.update({
       where: { id: loss.id },
       data: { date: new Date(dto.date), type: dto.type, probableCause: dto.probableCause?.trim() || null, observation: dto.observation?.trim() || null },
@@ -393,6 +419,7 @@ export class LivestockRecordsService {
   async createVaccination(userId: string, dto: CreateVaccinationDto) {
     validateRecordDate(dto.date);
     const ownerId = await this.ownerId(userId);
+    const fields = await this.activityFields(userId, ownerId, dto);
     const [animals, vaccine] = await Promise.all([
       this.prisma.animal.findMany({
         where: { id: { in: dto.animalIds }, userId: ownerId, status: 'ACTIVE' },
@@ -414,13 +441,10 @@ export class LivestockRecordsService {
       for (const animal of animals) {
         const activity = await tx.activity.create({
           data: {
-            title: `Vacunación: ${vaccine.name}`,
-            description: dto.observation?.trim() || undefined,
+            ...fields,
             category: ActivityCategory.VACCINATION,
-            priority: ActivityPriority.MEDIUM,
             status: ActivityStatus.COMPLETED,
             userId: ownerId,
-            responsibleId: userId === ownerId ? undefined : userId,
             animalId: animal.id,
           },
         });
@@ -455,6 +479,7 @@ export class LivestockRecordsService {
   async updateVaccination(userId: string, id: string, dto: UpdateVaccinationDto) {
     validateRecordDate(dto.date);
     const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.VACCINATION);
+    const fields = await this.updatedActivityFields(userId, ownerId, id, dto);
     const [vaccination, vaccine] = await Promise.all([
       this.prisma.vaccination.findFirst({ where: { id, userId: ownerId }, select: { id: true } }),
       this.prisma.vaccine.findFirst({ where: { id: dto.vaccineId, userId: ownerId, status: Status.ACTIVE }, select: { id: true } }),
@@ -464,7 +489,7 @@ export class LivestockRecordsService {
     const record = await this.prisma.vaccination.findFirst({ where: { id, userId: ownerId }, select: { animalId: true } });
     if (record) await this.validateAnimalDates(ownerId, [record.animalId], dto.date);
     return this.prisma.$transaction(async (tx) => {
-      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
+      await tx.activity.update({ where: { id }, data: fields });
       await tx.vaccination.update({ where: { id }, data: { date: new Date(dto.date), observation: dto.observation?.trim() || null } });
       await tx.vaccinationDetail.deleteMany({ where: { vaccinationId: id } });
       await tx.vaccinationDetail.create({ data: { vaccinationId: id, vaccineId: vaccine.id, doseAmount: dto.doseAmount } });
@@ -481,6 +506,7 @@ export class LivestockRecordsService {
   ) {
     validateRecordDate(dto.date);
     const ownerId = await this.ownerId(userId);
+    const fields = await this.activityFields(userId, ownerId, dto);
     const [father, mothers] = await Promise.all([
       this.prisma.animal.findFirst({
         where: {
@@ -512,20 +538,16 @@ export class LivestockRecordsService {
     const date = new Date(dto.date);
     const dueDate = new Date(date);
     dueDate.setUTCDate(dueDate.getUTCDate() + 283);
-    const observation = dto.observation?.trim() || undefined;
 
     const entries = await this.prisma.$transaction(async (tx) => {
       const created = [];
       for (const mother of mothers) {
         const activity = await tx.activity.create({
           data: {
-            title: `Inseminación artificial: ${mother.tag}`,
-            description: observation,
+            ...fields,
             category: ActivityCategory.INSEMINATION,
-            priority: ActivityPriority.MEDIUM,
             status: ActivityStatus.COMPLETED,
             userId: ownerId,
-            responsibleId: userId === ownerId ? undefined : userId,
             animalId: mother.id,
           },
         });
@@ -556,6 +578,7 @@ export class LivestockRecordsService {
   async updateArtificialInsemination(userId: string, id: string, dto: UpdateBreedingDto) {
     validateRecordDate(dto.date);
     const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.INSEMINATION);
+    const fields = await this.updatedActivityFields(userId, ownerId, id, dto);
     const [father, mother, breeding] = await Promise.all([
       this.prisma.animal.findFirst({ where: { id: dto.fatherId, userId: ownerId, status: 'ACTIVE', gender: 'MALE' }, select: { id: true } }),
       this.prisma.animal.findFirst({ where: { id: dto.motherId, userId: ownerId, status: 'ACTIVE', gender: 'FEMALE' }, select: { id: true } }),
@@ -571,7 +594,7 @@ export class LivestockRecordsService {
     const dueDate = new Date(date);
     dueDate.setUTCDate(dueDate.getUTCDate() + 283);
     return this.prisma.$transaction(async (tx) => {
-      await tx.activity.update({ where: { id }, data: { animalId: mother.id, description: dto.observation?.trim() || null } });
+      await tx.activity.update({ where: { id }, data: { ...fields, animalId: mother.id } });
       return tx.breeding.update({
         where: { id },
         data: { fatherId: father.id, motherId: mother.id, date, dueDate },
@@ -583,6 +606,7 @@ export class LivestockRecordsService {
   async createWeighting(userId: string, dto: CreateWeightingDto) {
     validateRecordDate(dto.date);
     const ownerId = await this.ownerId(userId);
+    const fields = await this.activityFields(userId, ownerId, dto);
     const animalIds = dto.records.map((record) => record.animalId);
     const animals = await this.prisma.animal.findMany({
       where: { id: { in: animalIds }, userId: ownerId, status: 'ACTIVE' },
@@ -597,13 +621,10 @@ export class LivestockRecordsService {
     return this.prisma.$transaction(async (tx) => {
       const activity = await tx.activity.create({
         data: {
-          title: `Pesaje de ${dto.records.length} animales`,
-          description: dto.observation?.trim() || undefined,
+          ...fields,
           category: ActivityCategory.WEIGHING,
-          priority: ActivityPriority.MEDIUM,
           status: ActivityStatus.COMPLETED,
           userId: ownerId,
-          responsibleId: userId === ownerId ? undefined : userId,
         },
       });
       const weighting = await tx.weighting.create({
@@ -632,6 +653,7 @@ export class LivestockRecordsService {
   async updateWeighting(userId: string, id: string, dto: UpdateWeightingDto) {
     validateRecordDate(dto.date);
     const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.WEIGHING);
+    const fields = await this.updatedActivityFields(userId, ownerId, id, dto);
     const [weighting, animals] = await Promise.all([
       this.prisma.weighting.findFirst({ where: { id, userId: ownerId }, select: { id: true } }),
       this.prisma.animal.findMany({ where: { id: { in: dto.records.map((record) => record.animalId) }, userId: ownerId }, select: { id: true } }),
@@ -641,7 +663,7 @@ export class LivestockRecordsService {
     await this.validateAnimalDates(ownerId, dto.records.map((record) => record.animalId), dto.date);
     const date = new Date(dto.date);
     return this.prisma.$transaction(async (tx) => {
-      await tx.activity.update({ where: { id }, data: { description: dto.observation?.trim() || null } });
+      await tx.activity.update({ where: { id }, data: fields });
       await tx.weighting.update({
         where: { id },
         data: {
@@ -690,7 +712,7 @@ export class LivestockRecordsService {
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 
-  async importWeightings(userId: string, file: Express.Multer.File): Promise<ImportReport> {
+  async importWeightings(userId: string, file: Express.Multer.File, dto: ActivityFieldsDto): Promise<ImportReport> {
     if (!file?.buffer?.length) throw new BadRequestException('Seleccione un archivo para importar');
     const fileName = file.originalname.toLowerCase();
     const workbook = new ExcelJS.Workbook();
@@ -760,6 +782,7 @@ export class LivestockRecordsService {
     }
 
     const ownerId = await this.ownerId(userId);
+    const fields = await this.activityFields(userId, ownerId, dto);
     const animals = await this.prisma.animal.findMany({
       where: { userId: ownerId, status: 'ACTIVE', tag: { in: uniqueRows.map((row) => row.tag) } },
       select: { id: true, tag: true, birthDate: true, registerDate: true },
@@ -785,12 +808,10 @@ export class LivestockRecordsService {
       await this.prisma.$transaction(async (tx) => {
         const activity = await tx.activity.create({
           data: {
-            title: `Carga masiva de pesajes (${validRecords.length} animales)`,
+            ...fields,
             category: ActivityCategory.WEIGHING,
-            priority: ActivityPriority.MEDIUM,
             status: ActivityStatus.COMPLETED,
             userId: ownerId,
-            responsibleId: userId === ownerId ? undefined : userId,
           },
         });
         await tx.weighting.create({

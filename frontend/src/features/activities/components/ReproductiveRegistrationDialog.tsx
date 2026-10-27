@@ -2,6 +2,7 @@
 
 import { activityToday, deadlineMaximum, recordDateError } from "../dates";
 
+import { ActivityFields, activityFieldsPayload, emptyActivityFields } from "./ActivityFields";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Baby, Dna, Plus, Stethoscope, TriangleAlert, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,7 @@ const lossLabels = {
 
 export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, onOpenInsemination }: ReproductiveRegistrationDialogProps) {
   const { token } = useAuth();
+  const [activityFields, setActivityFields] = useState({ ...emptyActivityFields });
   const [recordType, setRecordType] = useState<RecordType | null>(null);
   const [breedings, setBreedings] = useState<BreedingRecord[]>([]);
   const [corrals, setCorrals] = useState<Corral[]>([]);
@@ -87,6 +89,7 @@ export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, 
 
   function close(nextOpen: boolean) {
     if (!nextOpen) {
+      setActivityFields({ ...emptyActivityFields });
       setRecordType(null);
       setBreedingId("");
       setCorralId("");
@@ -114,7 +117,7 @@ export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, 
       if (recordType === "calving") {
         const normalizedCalves = calves.map((calf) => ({ ...calf, tag: calf.tag.trim(), name: calf.name?.trim() || undefined }));
         if (normalizedCalves.some((calf) => !calf.tag)) throw new Error("Cada ternero debe tener una identificación.");
-        await createCalvingRequest(token, {
+        await createCalvingRequest(token, { ...activityFieldsPayload(activityFields),
           breedingId,
           date,
           corralId: corralId || undefined,
@@ -122,9 +125,9 @@ export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, 
           calves: normalizedCalves,
         });
       } else if (recordType === "check") {
-        await createPregnancyCheckRequest(token, { breedingId, date, method, diagnosis, observation: observation || undefined });
+        await createPregnancyCheckRequest(token, { ...activityFieldsPayload(activityFields), breedingId, date, method, diagnosis, observation: observation || undefined });
       } else {
-        await createPregnancyLossRequest(token, { breedingId, date, type: lossType, probableCause: probableCause || undefined, observation: observation || undefined });
+        await createPregnancyLossRequest(token, { ...activityFieldsPayload(activityFields), breedingId, date, type: lossType, probableCause: probableCause || undefined, observation: observation || undefined });
       }
       await onSuccess();
       close(false);
@@ -151,6 +154,8 @@ export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, 
           <RecordCard icon={TriangleAlert} title="Pérdida de Preñez" description="Registra aborto o pérdida gestacional" disabled={!breedings.some((breeding) => breeding.pregnancyState === "PREGNANT")} onClick={() => { setRecordType("loss"); setBreedingId(""); }} />
           {breedings.length === 0 && !isLoading && <p className="text-sm text-muted-foreground sm:col-span-2">Registra primero una inseminación para habilitar los controles reproductivos.</p>}
         </div> : <form onSubmit={submit} className="mt-5 space-y-4">
+          <ActivityFields value={activityFields} onChange={setActivityFields} />
+          <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
           <label className="block text-sm font-medium">Servicio / madre <span className="text-destructive">*</span><select required value={breedingId} onChange={(event) => setBreedingId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Seleccionar animal y servicio</option>{availableBreedings.map((breeding) => <option key={breeding.id} value={breeding.id}>{breeding.Mother.tag}{breeding.Mother.name ? ` · ${breeding.Mother.name}` : ""}{breeding.Father ? ` · Toro ${breeding.Father.tag}` : ""} · ${new Date(breeding.date).toLocaleDateString()}</option>)}</select></label>
           {selectedBreeding && <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">Madre: {selectedBreeding.Mother.tag}{selectedBreeding.Father ? ` · Padre: ${selectedBreeding.Father.tag}` : ""}</p>}
           <label className="block text-sm font-medium">Fecha <span className="text-destructive">*</span><input required type="date" min={dateMinimum} max={deadlineMaximum()} value={date} onChange={(event) => setDate(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal" /></label>

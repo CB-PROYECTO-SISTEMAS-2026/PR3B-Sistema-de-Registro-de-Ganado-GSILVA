@@ -1,3 +1,4 @@
+import { ActivityFieldsDto } from './dto/activity-fields.dto';
 import {
   Body,
   Controller,
@@ -193,7 +194,8 @@ export class WeightingController {
   import(
     @CurrentUser() user: AuthenticatedUser,
     @UploadedFile() file: Express.Multer.File,
+    @Body() dto: ActivityFieldsDto,
   ) {
-    return this.service.importWeightings(user.id, file);
+    return this.service.importWeightings(user.id, file, dto);
   }
 }

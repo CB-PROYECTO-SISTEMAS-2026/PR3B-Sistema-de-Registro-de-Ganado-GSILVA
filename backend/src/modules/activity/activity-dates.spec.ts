@@ -35,7 +35,7 @@ describe('Activity date validation', () => {
       $transaction: jest.fn(),
     };
     const service = new LivestockRecordsService(prisma as never);
-    await expect(service.createVaccination('owner', { animalIds: ['animal'], vaccineId: 'vaccine', date: '1973-02-15' })).rejects.toThrow('anterior');
+    await expect(service.createVaccination('owner', { title: 'Vacunación', priority: 'MEDIUM', animalIds: ['animal'], vaccineId: 'vaccine', date: '1973-02-15' })).rejects.toThrow('anterior');
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
   it('rejects an invalid deadline before querying or writing data', async () => {
@@ -52,7 +52,7 @@ describe('Activity date validation', () => {
     const report = await service.importWeightings('owner', {
       originalname: 'pesajes.csv',
       buffer: Buffer.from('Identificacion,Peso,Fecha\nA1,200,2099-10-17\nA2,210,31/02/2026\n'),
-    } as Express.Multer.File);
+    } as Express.Multer.File, { title: "Pesajes", priority: "MEDIUM" });
     expect(report.successCount).toBe(0);
     expect(report.errorCount).toBe(2);
     expect(prisma.$transaction).not.toHaveBeenCalled();

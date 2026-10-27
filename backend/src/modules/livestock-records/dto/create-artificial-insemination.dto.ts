@@ -1,3 +1,4 @@
+import { ActivityFieldsDto } from './activity-fields.dto';
 import {
   ArrayMinSize,
   ArrayUnique,
@@ -8,7 +9,7 @@ import {
   IsUUID,
 } from 'class-validator';
 
-export class CreateArtificialInseminationDto {
+export class CreateArtificialInseminationDto extends ActivityFieldsDto {
   @IsUUID('4')
   fatherId!: string;
 
