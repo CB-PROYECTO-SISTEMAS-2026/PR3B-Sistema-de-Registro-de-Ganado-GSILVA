@@ -68,12 +68,112 @@ export class LivestockRecordsService {
       if (!responsible) throw new NotFoundException('Responsable no pertenece a la granja o no está activo');
     }
     return {
+      clientId: dto.id,
       title: dto.title.trim(),
       description: dto.description?.trim() || null,
       priority: dto.priority,
       expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : null,
       responsibleId,
     };
+  }
+
+  private activityCreateData(
+    fields: Awaited<ReturnType<LivestockRecordsService['activityFields']>>,
+    extra: Record<string, unknown>,
+    options?: { useClientId?: boolean },
+  ) {
+    const { clientId, ...fieldData } = fields;
+    return {
+      ...fieldData,
+      ...extra,
+      ...(options?.useClientId !== false && clientId ? { id: clientId } : {}),
+    } as Parameters<PrismaService['activity']['create']>[0]['data'];
+  }
+
+  /**
+   * Si `fields.clientId` apunta a una Activity PENDING de la granja (sin registro clínico),
+   * la completa y reutiliza su id. Si no existe, crea una Activity COMPLETED nueva.
+   */
+  private async createOrClaimActivity(
+    tx: Parameters<Parameters<PrismaService['$transaction']>[0]>[0],
+    userId: string,
+    ownerId: string,
+    fields: Awaited<ReturnType<LivestockRecordsService['activityFields']>>,
+    category: ActivityCategory,
+    extra: Record<string, unknown>,
+    options?: { useClientId?: boolean },
+  ) {
+    const { clientId, ...fieldData } = fields;
+    const useClientId = options?.useClientId !== false && Boolean(clientId);
+
+    if (useClientId && clientId) {
+      const existing = await tx.activity.findFirst({
+        where: { id: clientId, userId: ownerId },
+        select: {
+          id: true,
+          status: true,
+          category: true,
+          responsibleId: true,
+          Vaccination: { select: { id: true } },
+          Weighting: { select: { id: true } },
+          Breeding: { select: { id: true } },
+          Calving: { select: { id: true } },
+          PregnancyCheck: { select: { id: true } },
+          PregnancyLoss: { select: { id: true } },
+        },
+      });
+
+      if (existing) {
+        const hasClinical = Boolean(
+          existing.Vaccination ||
+            existing.Weighting ||
+            existing.Breeding ||
+            existing.Calving ||
+            existing.PregnancyCheck ||
+            existing.PregnancyLoss,
+        );
+        if (hasClinical) {
+          throw new ConflictException('Esta actividad ya tiene un registro clínico');
+        }
+        if (existing.category !== category) {
+          throw new BadRequestException('La categoría de la actividad no coincide con el registro');
+        }
+        if (
+          existing.status !== ActivityStatus.PENDING &&
+          existing.status !== ActivityStatus.COMPLETED
+        ) {
+          throw new ConflictException('La actividad no está disponible para completar');
+        }
+        const actor = await tx.user.findUnique({ where: { id: userId }, select: { role: true } });
+        if (actor?.role !== 'OWNER' && existing.responsibleId !== userId) {
+          throw new ForbiddenException('Solo puedes completar actividades asignadas a ti');
+        }
+        await tx.activity.update({
+          where: { id: clientId },
+          data: {
+            ...fieldData,
+            ...extra,
+            category,
+            status: ActivityStatus.COMPLETED,
+          },
+        });
+        return { id: clientId };
+      }
+    }
+
+    const activity = await tx.activity.create({
+      data: this.activityCreateData(
+        fields,
+        {
+          category,
+          status: ActivityStatus.COMPLETED,
+          userId: ownerId,
+          ...extra,
+        },
+        options,
+      ),
+    });
+    return { id: activity.id };
   }
 
   private async updatedActivityFields(userId: string, ownerId: string, id: string, dto: UpdateActivityFieldsDto) {
@@ -106,11 +206,9 @@ export class LivestockRecordsService {
 
   async listBreedings(userId: string) {
     const ownerId = await this.ownerId(userId);
-    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     return this.prisma.breeding.findMany({
       where: {
         userId: ownerId,
-        ...(actor?.role === 'OWNER' ? {} : { Activity: { responsibleId: userId } }),
         pregnancyState: {
           in: [BreedingState.SERVICE_RECORDED, BreedingState.PREGNANT, BreedingState.NOT_PREGNANT],
         },
@@ -125,8 +223,11 @@ export class LivestockRecordsService {
 
   async createCalving(userId: string, dto: CreateCalvingDto) {
     validateRecordDate(dto.date);
-    const { ownerId } = await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    const ownerId = await this.ownerId(userId);
     const fields = await this.activityFields(userId, ownerId, dto);
+    if (!fields.clientId) {
+      await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    }
     const date = new Date(dto.date);
     await this.validateReproductiveDate(ownerId, dto.breedingId, dto.date);
     return this.prisma.$transaction(async (tx) => {
@@ -155,16 +256,17 @@ export class LivestockRecordsService {
         throw new ConflictException(`Ya existe un animal con la identificación ${existing[0].tag}`);
       }
 
-      const activity = await tx.activity.create({
-        data: {
-          ...fields,
-          category: ActivityCategory.CALVING,
-          status: ActivityStatus.COMPLETED,
-          userId: ownerId,
+      const activity = await this.createOrClaimActivity(
+        tx,
+        userId,
+        ownerId,
+        fields,
+        ActivityCategory.CALVING,
+        {
           animalId: breeding.motherId,
           corralId: dto.corralId,
         },
-      });
+      );
       const calving = await tx.calving.create({
         data: {
           id: activity.id,
@@ -222,8 +324,11 @@ export class LivestockRecordsService {
 
   async createPregnancyCheck(userId: string, dto: CreatePregnancyCheckDto) {
     validateRecordDate(dto.date);
-    const { ownerId } = await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    const ownerId = await this.ownerId(userId);
     const fields = await this.activityFields(userId, ownerId, dto);
+    if (!fields.clientId) {
+      await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    }
     await this.validateReproductiveDate(ownerId, dto.breedingId, dto.date);
     return this.prisma.$transaction(async (tx) => {
       const breeding = await tx.breeding.findFirst({
@@ -237,15 +342,14 @@ export class LivestockRecordsService {
         include: { Mother: { select: { id: true, tag: true } } },
       });
       if (!breeding) throw new NotFoundException('No hay un servicio activo disponible para este diagnóstico');
-      const activity = await tx.activity.create({
-        data: {
-          ...fields,
-          category: ActivityCategory.PREGNANCY_CHECK,
-          status: ActivityStatus.COMPLETED,
-          userId: ownerId,
-          animalId: breeding.motherId,
-        },
-      });
+      const activity = await this.createOrClaimActivity(
+        tx,
+        userId,
+        ownerId,
+        fields,
+        ActivityCategory.PREGNANCY_CHECK,
+        { animalId: breeding.motherId },
+      );
       const check = await tx.pregnancyCheck.create({
         data: {
           id: activity.id,
@@ -286,8 +390,11 @@ export class LivestockRecordsService {
 
   async createPregnancyLoss(userId: string, dto: CreatePregnancyLossDto) {
     validateRecordDate(dto.date);
-    const { ownerId } = await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    const ownerId = await this.ownerId(userId);
     const fields = await this.activityFields(userId, ownerId, dto);
+    if (!fields.clientId) {
+      await this.getAssignedActivity(userId, dto.breedingId, ActivityCategory.INSEMINATION);
+    }
     await this.validateReproductiveDate(ownerId, dto.breedingId, dto.date);
     return this.prisma.$transaction(async (tx) => {
       const breeding = await tx.breeding.findFirst({
@@ -295,15 +402,14 @@ export class LivestockRecordsService {
         include: { Mother: { select: { id: true, tag: true } } },
       });
       if (!breeding) throw new BadRequestException('Solo se puede registrar la pérdida de una preñez confirmada');
-      const activity = await tx.activity.create({
-        data: {
-          ...fields,
-          category: ActivityCategory.PREGNANCY_CHECK,
-          status: ActivityStatus.COMPLETED,
-          userId: ownerId,
-          animalId: breeding.motherId,
-        },
-      });
+      const activity = await this.createOrClaimActivity(
+        tx,
+        userId,
+        ownerId,
+        fields,
+        ActivityCategory.PREGNANCY_CHECK,
+        { animalId: breeding.motherId },
+      );
       const loss = await tx.pregnancyLoss.create({
         data: {
           type: dto.type,
@@ -396,6 +502,7 @@ export class LivestockRecordsService {
     try {
       return await this.prisma.vaccine.create({
         data: {
+          ...(dto.id ? { id: dto.id } : {}),
           userId: ownerId,
           name,
           lot: dto.lot?.trim() || undefined,
@@ -438,16 +545,16 @@ export class LivestockRecordsService {
     const date = new Date(dto.date);
     const entries = await this.prisma.$transaction(async (tx) => {
       const created = [];
-      for (const animal of animals) {
-        const activity = await tx.activity.create({
-          data: {
-            ...fields,
-            category: ActivityCategory.VACCINATION,
-            status: ActivityStatus.COMPLETED,
-            userId: ownerId,
-            animalId: animal.id,
-          },
-        });
+      for (const [index, animal] of animals.entries()) {
+        const activity = await this.createOrClaimActivity(
+          tx,
+          userId,
+          ownerId,
+          fields,
+          ActivityCategory.VACCINATION,
+          { animalId: animal.id },
+          { useClientId: animals.length === 1 && index === 0 },
+        );
         const vaccination = await tx.vaccination.create({
           data: {
             id: activity.id,
@@ -541,16 +648,16 @@ export class LivestockRecordsService {
 
     const entries = await this.prisma.$transaction(async (tx) => {
       const created = [];
-      for (const mother of mothers) {
-        const activity = await tx.activity.create({
-          data: {
-            ...fields,
-            category: ActivityCategory.INSEMINATION,
-            status: ActivityStatus.COMPLETED,
-            userId: ownerId,
-            animalId: mother.id,
-          },
-        });
+      for (const [index, mother] of mothers.entries()) {
+        const activity = await this.createOrClaimActivity(
+          tx,
+          userId,
+          ownerId,
+          fields,
+          ActivityCategory.INSEMINATION,
+          { animalId: mother.id },
+          { useClientId: mothers.length === 1 && index === 0 },
+        );
         const breeding = await tx.breeding.create({
           data: {
             id: activity.id,
@@ -619,14 +726,14 @@ export class LivestockRecordsService {
     await this.validateAnimalDates(ownerId, animalIds, dto.date);
     const date = new Date(dto.date);
     return this.prisma.$transaction(async (tx) => {
-      const activity = await tx.activity.create({
-        data: {
-          ...fields,
-          category: ActivityCategory.WEIGHING,
-          status: ActivityStatus.COMPLETED,
-          userId: ownerId,
-        },
-      });
+      const activity = await this.createOrClaimActivity(
+        tx,
+        userId,
+        ownerId,
+        fields,
+        ActivityCategory.WEIGHING,
+        {},
+      );
       const weighting = await tx.weighting.create({
         data: {
           id: activity.id,
@@ -807,12 +914,11 @@ export class LivestockRecordsService {
       const now = new Date();
       await this.prisma.$transaction(async (tx) => {
         const activity = await tx.activity.create({
-          data: {
-            ...fields,
+          data: this.activityCreateData(fields, {
             category: ActivityCategory.WEIGHING,
             status: ActivityStatus.COMPLETED,
             userId: ownerId,
-          },
+          }),
         });
         await tx.weighting.create({
           data: {

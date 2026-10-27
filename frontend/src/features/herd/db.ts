@@ -69,13 +69,16 @@ export async function deactivateCorral(db: CommonPowerSyncDatabase, id: string) 
 
 export async function insertAnimal(
   db: CommonPowerSyncDatabase,
-  animal: Omit<AnimalRecord, "id"> & { id: string },
+  animal: Omit<AnimalRecord, "id" | "calvingId"> & {
+    id: string;
+    calvingId?: string | null;
+  },
 ) {
   await db.execute(
     `INSERT INTO Animal (
       id, tag, name, gender, color, category, breed, birthDate, observation, status,
-      registerDate, updateDate, userId, currentCorralId
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      registerDate, updateDate, userId, currentCorralId, calvingId
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       animal.id,
       animal.tag,
@@ -91,6 +94,7 @@ export async function insertAnimal(
       animal.updateDate,
       animal.userId,
       animal.currentCorralId,
+      animal.calvingId ?? null,
     ],
   );
 }

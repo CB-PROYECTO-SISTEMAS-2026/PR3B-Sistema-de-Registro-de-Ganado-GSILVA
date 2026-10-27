@@ -17,9 +17,24 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO powersync_ro
 
 -- Recorta la publication cuando existan tablas que no deban replicarse (billing, chat, etc.).
 -- No publiques "User": contiene password. El login sigue yendo a NestJS, no a SQLite.
-CREATE PUBLICATION powersync FOR TABLE "Corral", "Animal", "Death", "Activity", "Transfer", "TransferDetail";
+CREATE PUBLICATION powersync FOR TABLE
+  "Corral", "Animal", "Death", "Activity", "Transfer", "TransferDetail",
+  "Vaccine", "Vaccination", "VaccinationDetail",
+  "Weighting", "WeightingDetail",
+  "Breeding", "Calving", "PregnancyCheck", "PregnancyLoss";
 
--- Si la publication ya existe, agregá la tabla nueva así:
--- ALTER PUBLICATION powersync ADD TABLE "Death";
--- ALTER PUBLICATION powersync ADD TABLE "Activity";
--- ALTER PUBLICATION powersync ADD TABLE "Transfer", "TransferDetail";
+-- Si la publication ya existe, agregá las tablas clínicas así:
+-- ALTER PUBLICATION powersync ADD TABLE "Vaccine", "Vaccination", "VaccinationDetail";
+-- ALTER PUBLICATION powersync ADD TABLE "Weighting", "WeightingDetail";
+-- ALTER PUBLICATION powersync ADD TABLE "Breeding", "Calving", "PregnancyCheck", "PregnancyLoss";
+
+-- Script idempotente para bases que ya tienen la publication (correr en Neon):
+-- ALTER PUBLICATION powersync ADD TABLE "Vaccine";
+-- ALTER PUBLICATION powersync ADD TABLE "Vaccination";
+-- ALTER PUBLICATION powersync ADD TABLE "VaccinationDetail";
+-- ALTER PUBLICATION powersync ADD TABLE "Weighting";
+-- ALTER PUBLICATION powersync ADD TABLE "WeightingDetail";
+-- ALTER PUBLICATION powersync ADD TABLE "Breeding";
+-- ALTER PUBLICATION powersync ADD TABLE "Calving";
+-- ALTER PUBLICATION powersync ADD TABLE "PregnancyCheck";
+-- ALTER PUBLICATION powersync ADD TABLE "PregnancyLoss";

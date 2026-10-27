@@ -28,8 +28,9 @@ const Animal = new Table(
     updateDate: column.text,
     userId: column.text,
     currentCorralId: column.text,
+    calvingId: column.text,
   },
-  { indexes: { user: ["userId"], corral: ["currentCorralId"] } },
+  { indexes: { user: ["userId"], corral: ["currentCorralId"], calving: ["calvingId"] } },
 );
 
 const Activity = new Table(
@@ -85,6 +86,124 @@ const TransferDetail = new Table(
   { indexes: { transfer: ["transferId"], animal: ["animalId"] } },
 );
 
+const Vaccine = new Table(
+  {
+    name: column.text,
+    type: column.text,
+    dose: column.text,
+    administrationRoute: column.text,
+    status: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+  },
+  { indexes: { user: ["userId"] } },
+);
+
+const Vaccination = new Table(
+  {
+    observation: column.text,
+    date: column.text,
+    status: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+    animalId: column.text,
+  },
+  { indexes: { user: ["userId"], animal: ["animalId"] } },
+);
+
+const VaccinationDetail = new Table(
+  {
+    vaccinationId: column.text,
+    vaccineId: column.text,
+    doseAmount: column.real,
+  },
+  { indexes: { vaccination: ["vaccinationId"], vaccine: ["vaccineId"] } },
+);
+
+const Weighting = new Table(
+  {
+    observation: column.text,
+    date: column.text,
+    status: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+  },
+  { indexes: { user: ["userId"] } },
+);
+
+const WeightingDetail = new Table(
+  {
+    weightingId: column.text,
+    animalId: column.text,
+    weight: column.real,
+    date: column.text,
+    observation: column.text,
+  },
+  { indexes: { weighting: ["weightingId"], animal: ["animalId"] } },
+);
+
+const Breeding = new Table(
+  {
+    type: column.text,
+    pregnancyState: column.text,
+    date: column.text,
+    dueDate: column.text,
+    status: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+    fatherId: column.text,
+    motherId: column.text,
+  },
+  { indexes: { user: ["userId"], mother: ["motherId"] } },
+);
+
+const Calving = new Table(
+  {
+    date: column.text,
+    observation: column.text,
+    status: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+    breedingId: column.text,
+  },
+  { indexes: { user: ["userId"], breeding: ["breedingId"] } },
+);
+
+const PregnancyCheck = new Table(
+  {
+    method: column.text,
+    diagnosis: column.text,
+    observation: column.text,
+    date: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+    breedingId: column.text,
+  },
+  { indexes: { user: ["userId"], breeding: ["breedingId"] } },
+);
+
+const PregnancyLoss = new Table(
+  {
+    type: column.text,
+    date: column.text,
+    probableCause: column.text,
+    observation: column.text,
+    status: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+    breedingId: column.text,
+    activityId: column.text,
+  },
+  { indexes: { user: ["userId"], breeding: ["breedingId"], activity: ["activityId"] } },
+);
+
 export const AppSchema = new Schema({
   Corral,
   Animal,
@@ -92,6 +211,15 @@ export const AppSchema = new Schema({
   Activity,
   Transfer,
   TransferDetail,
+  Vaccine,
+  Vaccination,
+  VaccinationDetail,
+  Weighting,
+  WeightingDetail,
+  Breeding,
+  Calving,
+  PregnancyCheck,
+  PregnancyLoss,
 });
 
 export type Database = (typeof AppSchema)["types"];
@@ -101,3 +229,7 @@ export type DeathRecord = Database["Death"];
 export type ActivityRecord = Database["Activity"];
 export type TransferRecord = Database["Transfer"];
 export type TransferDetailRecord = Database["TransferDetail"];
+export type VaccineRecord = Database["Vaccine"];
+export type VaccinationRecord = Database["Vaccination"];
+export type WeightingRecord = Database["Weighting"];
+export type BreedingRecord = Database["Breeding"];

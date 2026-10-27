@@ -1,9 +1,15 @@
 "use client";
 
 import { activityToday, deadlineMaximum, recordDateError } from "../dates";
-
+import { isAssigningToOther } from "../assign";
 import { ActivityFields, activityFieldsPayload, emptyActivityFields } from "./ActivityFields";
-import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityStepper,
+  type ActivityWizardStep,
+} from "./ActivityStepper";
+import { PreviewActivityStep } from "./steps/PreviewActivityStep";
+import { useContext, useEffect, useMemo, useState } from "react";
+import { PowerSyncContext } from "@powersync/react";
 import { ArrowLeft, Baby, Dna, Plus, Stethoscope, TriangleAlert, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog";
@@ -11,6 +17,7 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ApiError } from "@/lib/api/client";
 import { listCorralsRequest } from "@/features/corrals/api";
 import type { Corral } from "@/features/corrals/types";
+import { createActivity, type Activity, type ActivityCategory } from "../api";
 import {
   createCalvingRequest,
   createPregnancyCheckRequest,
@@ -19,12 +26,19 @@ import {
   type BreedingRecord,
   type CalfInput,
 } from "../records-api";
+import {
+  saveCalvingOffline,
+  savePendingActivityOffline,
+  savePregnancyCheckOffline,
+  savePregnancyLossOffline,
+} from "../offline";
 
 interface ReproductiveRegistrationDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void | Promise<void>;
   onOpenInsemination: () => void;
+  pendingActivity?: Activity | null;
 }
 
 type RecordType = "calving" | "check" | "loss";
@@ -36,10 +50,26 @@ const lossLabels = {
   OTHER: "Otro",
 } as const;
 
-export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, onOpenInsemination }: ReproductiveRegistrationDialogProps) {
-  const { token } = useAuth();
+function categoryForRecordType(type: RecordType): ActivityCategory {
+  if (type === "calving") return "CALVING";
+  return "PREGNANCY_CHECK";
+}
+
+export function ReproductiveRegistrationDialog({
+  open,
+  onOpenChange,
+  onSuccess,
+  onOpenInsemination,
+  pendingActivity = null,
+}: ReproductiveRegistrationDialogProps) {
+  const { token, user } = useAuth();
+  const db = useContext(PowerSyncContext);
+  const offline = typeof navigator !== "undefined" && !navigator.onLine;
   const [activityFields, setActivityFields] = useState({ ...emptyActivityFields });
   const [recordType, setRecordType] = useState<RecordType | null>(null);
+  const [wizardStep, setWizardStep] = useState<ActivityWizardStep>("common");
+  const assignOnly = !pendingActivity && isAssigningToOther(user?.id, activityFields);
+  const completingId = pendingActivity?.id;
   const [breedings, setBreedings] = useState<BreedingRecord[]>([]);
   const [corrals, setCorrals] = useState<Corral[]>([]);
   const [breedingId, setBreedingId] = useState("");
@@ -54,6 +84,25 @@ export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, 
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmArmed, setConfirmArmed] = useState(false);
+
+  useEffect(() => {
+    if (!open || !pendingActivity) return;
+    setActivityFields({
+      title: pendingActivity.title,
+      description: pendingActivity.description ?? "",
+      priority: pendingActivity.priority,
+      expirationDate: pendingActivity.expirationDate?.slice(0, 10) ?? "",
+      responsibleId: pendingActivity.responsibleId ?? "",
+    });
+    if (pendingActivity.category === "CALVING") {
+      setRecordType("calving");
+      setWizardStep("specific");
+    } else {
+      setRecordType(null);
+      setWizardStep("common");
+    }
+  }, [open, pendingActivity]);
 
   useEffect(() => {
     if (!open || !token) return;
@@ -71,26 +120,43 @@ export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, 
           setCorrals(corralList.items);
         }
       } catch (err) {
-        if (!cancelled) setError(err instanceof ApiError ? err.message : "No se pudieron cargar los servicios reproductivos.");
+        if (!cancelled) {
+          setError(
+            err instanceof ApiError
+              ? err.message
+              : "No se pudieron cargar los servicios reproductivos.",
+          );
+        }
       } finally {
         if (!cancelled) setIsLoading(false);
       }
     }
     void loadOptions();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [open, token]);
 
   const selectedBreeding = breedings.find((breeding) => breeding.id === breedingId);
   const dateMinimum = selectedBreeding?.date.slice(0, 10) ?? "1900-01-01";
   const availableBreedings = useMemo(() => {
-    if (recordType === "calving" || recordType === "loss") return breedings.filter((breeding) => breeding.pregnancyState === "PREGNANT");
-    return breedings.filter((breeding) => breeding.pregnancyState === "SERVICE_RECORDED" || breeding.pregnancyState === "PREGNANT" || breeding.pregnancyState === "NOT_PREGNANT");
+    if (recordType === "calving" || recordType === "loss") {
+      return breedings.filter((breeding) => breeding.pregnancyState === "PREGNANT");
+    }
+    return breedings.filter(
+      (breeding) =>
+        breeding.pregnancyState === "SERVICE_RECORDED" ||
+        breeding.pregnancyState === "PREGNANT" ||
+        breeding.pregnancyState === "NOT_PREGNANT",
+    );
   }, [breedings, recordType]);
 
   function close(nextOpen: boolean) {
     if (!nextOpen) {
       setActivityFields({ ...emptyActivityFields });
       setRecordType(null);
+      setWizardStep("common");
+      setConfirmArmed(false);
       setBreedingId("");
       setCorralId("");
       setObservation("");
@@ -102,11 +168,125 @@ export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, 
     onOpenChange(nextOpen);
   }
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  function armConfirm() {
+    setConfirmArmed(false);
+    window.setTimeout(() => setConfirmArmed(true), 400);
+  }
+
+  function pickRecordType(next: RecordType) {
+    setRecordType(next);
+    setWizardStep(pendingActivity ? "specific" : "common");
+    setBreedingId("");
+    setError(null);
+  }
+
+  function goWizardBack() {
+    setError(null);
+    setConfirmArmed(false);
+    if (wizardStep === "preview") {
+      setWizardStep(assignOnly ? "common" : "specific");
+      return;
+    }
+    if (wizardStep === "specific") {
+      if (pendingActivity?.category === "CALVING") {
+        close(false);
+        return;
+      }
+      setWizardStep("common");
+      return;
+    }
+    if (pendingActivity) {
+      close(false);
+      return;
+    }
+    setRecordType(null);
+    setWizardStep("common");
+  }
+
+  function goWizardNext() {
+    if (wizardStep === "common") {
+      if (!activityFields.title.trim()) {
+        setError("El título es obligatorio.");
+        return;
+      }
+      if (assignOnly && !activityFields.responsibleId) {
+        setError("Selecciona un responsable para asignar la tarea.");
+        return;
+      }
+      setError(null);
+      if (assignOnly) {
+        setWizardStep("preview");
+        armConfirm();
+      } else {
+        setConfirmArmed(false);
+        setWizardStep("specific");
+      }
+      return;
+    }
+    if (wizardStep === "specific") {
+      if (!breedingId) {
+        setError("Selecciona el servicio reproductivo asociado.");
+        return;
+      }
+      if (recordType === "calving") {
+        const normalized = calves.map((c) => ({ ...c, tag: c.tag.trim() }));
+        if (normalized.some((c) => !c.tag)) {
+          setError("Cada ternero debe tener una identificación.");
+          return;
+        }
+      }
+      setError(null);
+      setWizardStep("preview");
+      armConfirm();
+    }
+  }
+
+  async function submitAssignment() {
+    if (!recordType) return;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const category = categoryForRecordType(recordType);
+      const ownerId = user?.id;
+      if ((!token || offline) && db && ownerId) {
+        await savePendingActivityOffline(db, ownerId, category, activityFields);
+      } else if (token) {
+        await createActivity(token, {
+          ...activityFieldsPayload(activityFields),
+          category,
+        });
+      } else {
+        throw new Error("No hay sesión ni base local para guardar offline.");
+      }
+      await onSuccess();
+      close(false);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo asignar la actividad.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function blockImplicitSubmit(event: React.FormEvent) {
     event.preventDefault();
+  }
+
+  async function confirmRecord() {
+    if (!confirmArmed) return;
+    if (assignOnly) {
+      await submitAssignment();
+      return;
+    }
     const dateError = recordDateError(date, dateMinimum);
-    if (dateError) { setError(dateError); return; }
-    if (!token || !recordType) return;
+    if (dateError) {
+      setError(dateError);
+      return;
+    }
+    if (!recordType) return;
     if (!breedingId) {
       setError("Selecciona el servicio reproductivo asociado.");
       return;
@@ -114,62 +294,553 @@ export function ReproductiveRegistrationDialog({ open, onOpenChange, onSuccess, 
     setIsSubmitting(true);
     setError(null);
     try {
+      const ownerId = user?.id;
+      const motherId = selectedBreeding?.Mother.id;
+      const activityPayload = {
+        ...activityFieldsPayload(activityFields),
+        ...(completingId ? { id: completingId } : {}),
+      };
+
       if (recordType === "calving") {
-        const normalizedCalves = calves.map((calf) => ({ ...calf, tag: calf.tag.trim(), name: calf.name?.trim() || undefined }));
-        if (normalizedCalves.some((calf) => !calf.tag)) throw new Error("Cada ternero debe tener una identificación.");
-        await createCalvingRequest(token, { ...activityFieldsPayload(activityFields),
-          breedingId,
-          date,
-          corralId: corralId || undefined,
-          observation: observation || undefined,
-          calves: normalizedCalves,
-        });
+        const normalizedCalves = calves.map((calf) => ({
+          ...calf,
+          tag: calf.tag.trim(),
+          name: calf.name?.trim() || undefined,
+        }));
+        if (normalizedCalves.some((calf) => !calf.tag)) {
+          throw new Error("Cada ternero debe tener una identificación.");
+        }
+        if ((!token || offline) && db && ownerId && motherId) {
+          await saveCalvingOffline(db, ownerId, activityFields, {
+            breedingId,
+            motherId,
+            date,
+            corralId: corralId || undefined,
+            observation: observation || undefined,
+            calves: normalizedCalves,
+            existingActivityId: completingId,
+          });
+        } else if (token) {
+          await createCalvingRequest(token, {
+            ...activityPayload,
+            breedingId,
+            date,
+            corralId: corralId || undefined,
+            observation: observation || undefined,
+            calves: normalizedCalves,
+          });
+        } else {
+          throw new Error("No hay sesión ni base local para guardar offline.");
+        }
       } else if (recordType === "check") {
-        await createPregnancyCheckRequest(token, { ...activityFieldsPayload(activityFields), breedingId, date, method, diagnosis, observation: observation || undefined });
+        if ((!token || offline) && db && ownerId && motherId) {
+          await savePregnancyCheckOffline(db, ownerId, activityFields, {
+            breedingId,
+            motherId,
+            date,
+            method,
+            diagnosis,
+            observation: observation || undefined,
+            existingActivityId: completingId,
+          });
+        } else if (token) {
+          await createPregnancyCheckRequest(token, {
+            ...activityPayload,
+            breedingId,
+            date,
+            method,
+            diagnosis,
+            observation: observation || undefined,
+          });
+        } else {
+          throw new Error("No hay sesión ni base local para guardar offline.");
+        }
       } else {
-        await createPregnancyLossRequest(token, { ...activityFieldsPayload(activityFields), breedingId, date, type: lossType, probableCause: probableCause || undefined, observation: observation || undefined });
+        if ((!token || offline) && db && ownerId && motherId) {
+          await savePregnancyLossOffline(db, ownerId, activityFields, {
+            breedingId,
+            motherId,
+            date,
+            type: lossType,
+            probableCause: probableCause || undefined,
+            observation: observation || undefined,
+            existingActivityId: completingId,
+          });
+        } else if (token) {
+          await createPregnancyLossRequest(token, {
+            ...activityPayload,
+            breedingId,
+            date,
+            type: lossType,
+            probableCause: probableCause || undefined,
+            observation: observation || undefined,
+          });
+        } else {
+          throw new Error("No hay sesión ni base local para guardar offline.");
+        }
       }
       await onSuccess();
       close(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : err instanceof Error ? err.message : "No se pudo guardar el registro reproductivo.");
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "No se pudo guardar el registro reproductivo.",
+      );
     } finally {
       setIsSubmitting(false);
     }
   }
 
-  const title = recordType === "calving" ? "Registro de Partos" : recordType === "check" ? "Detección de Preñez" : "Pérdida de Preñez";
-  const Icon = recordType === "calving" ? Baby : recordType === "check" ? Stethoscope : TriangleAlert;
+  const title =
+    recordType === "calving"
+      ? "Registro de Partos"
+      : recordType === "check"
+        ? "Detección de Preñez"
+        : "Pérdida de Preñez";
+  const Icon =
+    recordType === "calving" ? Baby : recordType === "check" ? Stethoscope : TriangleAlert;
+
+  const specificSummary = (
+    <ul className="list-disc space-y-1 pl-4">
+      <li>
+        Servicio:{" "}
+        {selectedBreeding
+          ? `${selectedBreeding.Mother.tag}${selectedBreeding.Father ? ` · Toro ${selectedBreeding.Father.tag}` : ""}`
+          : "—"}
+      </li>
+      <li>Fecha: {date}</li>
+      {recordType === "calving" && <li>Terneros: {calves.length}</li>}
+      {recordType === "check" && (
+        <li>
+          {method === "RECTAL" ? "Tacto rectal" : "Ecografía"} ·{" "}
+          {diagnosis === "PREGNANT" ? "Preñada" : "Vacía"}
+        </li>
+      )}
+      {recordType === "loss" && <li>Tipo: {lossLabels[lossType]}</li>}
+    </ul>
+  );
 
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogPopup className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <div className="flex items-center gap-3 pr-8">{recordType && <button type="button" onClick={() => { setRecordType(null); setError(null); }} aria-label="Volver a actividades reproductivas" className="rounded-md p-1 text-muted-foreground hover:bg-muted"><ArrowLeft className="h-4 w-4" /></button>}<span className="rounded-md bg-primary/10 p-2 text-primary"><Icon className="h-5 w-5" /></span><div><DialogTitle>{recordType ? title : "Actividades Reproductivas"}</DialogTitle><DialogDescription>{recordType ? "El registro quedará vinculado al servicio reproductivo y a la actividad." : "Selecciona el tipo de registro reproductivo."}</DialogDescription></div></div>
-        {error && <p role="alert" className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-        {isLoading && <p className="mt-4 text-sm text-muted-foreground">Cargando servicios reproductivos...</p>}
-        {!recordType ? <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          <RecordCard icon={Dna} title="Inseminación Artificial" description="Registra el servicio y las hembras inseminadas" disabled={false} onClick={onOpenInsemination} />
-          <RecordCard icon={Baby} title="Registro de Partos" description="Registra el parto y los terneros nacidos" disabled={!breedings.some((breeding) => breeding.pregnancyState === "PREGNANT")} onClick={() => { setRecordType("calving"); setBreedingId(""); }} />
-          <RecordCard icon={Stethoscope} title="Detección de Preñez" description="Registra tacto rectal o ecografía" disabled={!breedings.length} onClick={() => { setRecordType("check"); setBreedingId(""); }} />
-          <RecordCard icon={TriangleAlert} title="Pérdida de Preñez" description="Registra aborto o pérdida gestacional" disabled={!breedings.some((breeding) => breeding.pregnancyState === "PREGNANT")} onClick={() => { setRecordType("loss"); setBreedingId(""); }} />
-          {breedings.length === 0 && !isLoading && <p className="text-sm text-muted-foreground sm:col-span-2">Registra primero una inseminación para habilitar los controles reproductivos.</p>}
-        </div> : <form onSubmit={submit} className="mt-5 space-y-4">
-          <ActivityFields value={activityFields} onChange={setActivityFields} />
-          <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
-          <label className="block text-sm font-medium">Servicio / madre <span className="text-destructive">*</span><select required value={breedingId} onChange={(event) => setBreedingId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Seleccionar animal y servicio</option>{availableBreedings.map((breeding) => <option key={breeding.id} value={breeding.id}>{breeding.Mother.tag}{breeding.Mother.name ? ` · ${breeding.Mother.name}` : ""}{breeding.Father ? ` · Toro ${breeding.Father.tag}` : ""} · ${new Date(breeding.date).toLocaleDateString()}</option>)}</select></label>
-          {selectedBreeding && <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">Madre: {selectedBreeding.Mother.tag}{selectedBreeding.Father ? ` · Padre: ${selectedBreeding.Father.tag}` : ""}</p>}
-          <label className="block text-sm font-medium">Fecha <span className="text-destructive">*</span><input required type="date" min={dateMinimum} max={deadlineMaximum()} value={date} onChange={(event) => setDate(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal" /></label>
-          {recordType === "calving" && <><div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Terneros nacidos</h3><Button type="button" variant="outline" size="sm" onClick={() => setCalves((items) => [...items, { tag: "", gender: "MALE", name: "" }])}><Plus className="h-4 w-4" />Agregar ternero</Button></div><div className="space-y-3">{calves.map((calf, index) => <div key={index} className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"><label className="text-xs font-medium">Identificación *<input required value={calf.tag} onChange={(event) => setCalves((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, tag: event.target.value } : item))} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal" placeholder="Caravana" /></label><label className="text-xs font-medium">Nombre<input value={calf.name ?? ""} onChange={(event) => setCalves((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, name: event.target.value } : item))} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal" placeholder="Opcional" /></label><label className="text-xs font-medium">Sexo<select value={calf.gender} onChange={(event) => setCalves((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, gender: event.target.value as CalfInput["gender"] } : item))} className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"><option value="MALE">Macho</option><option value="FEMALE">Hembra</option></select></label><Button type="button" variant="ghost" size="icon" title="Quitar ternero" disabled={calves.length === 1} onClick={() => setCalves((items) => items.filter((_, itemIndex) => itemIndex !== index))}><Trash2 className="h-4 w-4 text-destructive" /></Button></div>)}</div><label className="block text-sm font-medium">Corral para los terneros (opcional)<select value={corralId} onChange={(event) => setCorralId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Sin asignar por ahora</option>{corrals.map((corral) => <option key={corral.id} value={corral.id}>{corral.name} · {corral.capacidadDisponible} libres</option>)}</select></label></>}
-          {recordType === "check" && <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Método<select value={method} onChange={(event) => setMethod(event.target.value as typeof method)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="RECTAL">Tacto rectal</option><option value="ULTRASOUND">Ecografía</option></select></label><label className="text-sm font-medium">Diagnóstico<select value={diagnosis} onChange={(event) => setDiagnosis(event.target.value as typeof diagnosis)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="PREGNANT">Preñada</option><option value="NOT_PREGNANT">Vacía</option></select></label></div>}
-          {recordType === "loss" && <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Tipo de pérdida<select value={lossType} onChange={(event) => setLossType(event.target.value as typeof lossType)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal">{Object.entries(lossLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label className="text-sm font-medium">Causa probable<input value={probableCause} onChange={(event) => setProbableCause(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal" placeholder="Opcional" /></label></div>}
-          <label className="block text-sm font-medium">Observaciones<textarea value={observation} onChange={(event) => setObservation(event.target.value)} className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal" /></label>
-          <div className="flex justify-end gap-2 border-t pt-4"><Button type="button" variant="outline" onClick={() => close(false)}>Cancelar</Button><Button type="submit" disabled={isSubmitting || isLoading || !availableBreedings.length}>{isSubmitting ? "Guardando..." : `Registrar ${title}`}</Button></div>
-        </form>}
+        <div className="flex items-start gap-3 pr-8">
+          {recordType && (
+            <button
+              type="button"
+              onClick={goWizardBack}
+              aria-label="Volver"
+              className="mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </button>
+          )}
+          <span className="rounded-md bg-primary/10 p-2 text-primary">
+            <Icon className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <DialogTitle>
+              {pendingActivity
+                ? `Completar: ${pendingActivity.title}`
+                : recordType
+                  ? title
+                  : "Actividades Reproductivas"}
+            </DialogTitle>
+            <DialogDescription>
+              {!recordType
+                ? pendingActivity
+                  ? "Elegí si completás un tacto o una pérdida de preñez."
+                  : "Selecciona el tipo de registro reproductivo."
+                : wizardStep === "common"
+                  ? assignOnly
+                    ? "Paso 1: datos de la tarea a asignar."
+                    : "Paso 1: título, prioridad, responsable y fecha de expiración."
+                  : wizardStep === "specific"
+                    ? "Paso 2: datos específicos del registro."
+                    : assignOnly
+                      ? "Confirmá la asignación. El responsable completará el registro después."
+                      : "Paso 3: revisá y confirmá el registro."}
+            </DialogDescription>
+            {recordType && (
+              <ActivityStepper
+                current={wizardStep}
+                assignOnly={assignOnly}
+                className="mt-3"
+              />
+            )}
+          </div>
+        </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            {error}
+          </p>
+        )}
+        {isLoading && (
+          <p className="mt-4 text-sm text-muted-foreground">
+            Cargando servicios reproductivos...
+          </p>
+        )}
+
+        {!recordType ? (
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            {!pendingActivity && (
+              <>
+                <RecordCard
+                  icon={Dna}
+                  title="Inseminación Artificial"
+                  description="Registra el servicio y las hembras inseminadas"
+                  disabled={false}
+                  onClick={onOpenInsemination}
+                />
+                <RecordCard
+                  icon={Baby}
+                  title="Registro de Partos"
+                  description="Registra el parto y los terneros nacidos"
+                  disabled={!breedings.some((b) => b.pregnancyState === "PREGNANT")}
+                  onClick={() => pickRecordType("calving")}
+                />
+              </>
+            )}
+            <RecordCard
+              icon={Stethoscope}
+              title="Detección de Preñez"
+              description="Registra tacto rectal o ecografía"
+              disabled={!breedings.length}
+              onClick={() => pickRecordType("check")}
+            />
+            <RecordCard
+              icon={TriangleAlert}
+              title="Pérdida de Preñez"
+              description="Registra aborto o pérdida gestacional"
+              disabled={!breedings.some((b) => b.pregnancyState === "PREGNANT")}
+              onClick={() => pickRecordType("loss")}
+            />
+            {breedings.length === 0 && !isLoading && (
+              <p className="text-sm text-muted-foreground sm:col-span-2">
+                Registra primero una inseminación para habilitar los controles reproductivos.
+              </p>
+            )}
+          </div>
+        ) : (
+          <form onSubmit={blockImplicitSubmit} className="mt-5 space-y-4">
+            {wizardStep === "common" && (
+              <ActivityFields value={activityFields} onChange={setActivityFields} />
+            )}
+
+            {wizardStep === "preview" && (
+              <PreviewActivityStep
+                typeLabel={title}
+                fields={activityFields}
+                offline={offline}
+                assignOnly={assignOnly}
+                specificSummary={specificSummary}
+              />
+            )}
+
+            {wizardStep === "specific" && (
+              <>
+                <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
+                <label className="block text-sm font-medium">
+                  Servicio / madre <span className="text-destructive">*</span>
+                  <select
+                    required
+                    value={breedingId}
+                    onChange={(event) => setBreedingId(event.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                  >
+                    <option value="">Seleccionar animal y servicio</option>
+                    {availableBreedings.map((breeding) => (
+                      <option key={breeding.id} value={breeding.id}>
+                        {breeding.Mother.tag}
+                        {breeding.Mother.name ? ` · ${breeding.Mother.name}` : ""}
+                        {breeding.Father ? ` · Toro ${breeding.Father.tag}` : ""} ·{" "}
+                        {new Date(breeding.date).toLocaleDateString()}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {selectedBreeding && (
+                  <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
+                    Madre: {selectedBreeding.Mother.tag}
+                    {selectedBreeding.Father
+                      ? ` · Padre: ${selectedBreeding.Father.tag}`
+                      : ""}
+                  </p>
+                )}
+                <label className="block text-sm font-medium">
+                  Fecha <span className="text-destructive">*</span>
+                  <input
+                    required
+                    type="date"
+                    min={dateMinimum}
+                    max={deadlineMaximum()}
+                    value={date}
+                    onChange={(event) => setDate(event.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                  />
+                </label>
+
+                {recordType === "calving" && (
+                  <>
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-semibold">Terneros nacidos</h3>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setCalves((items) => [
+                            ...items,
+                            { tag: "", gender: "MALE", name: "" },
+                          ])
+                        }
+                      >
+                        <Plus className="h-4 w-4" />
+                        Agregar ternero
+                      </Button>
+                    </div>
+                    <div className="space-y-3">
+                      {calves.map((calf, index) => (
+                        <div
+                          key={index}
+                          className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
+                        >
+                          <label className="text-xs font-medium">
+                            Identificación *
+                            <input
+                              required
+                              value={calf.tag}
+                              onChange={(event) =>
+                                setCalves((items) =>
+                                  items.map((item, itemIndex) =>
+                                    itemIndex === index
+                                      ? { ...item, tag: event.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
+                              placeholder="Caravana"
+                            />
+                          </label>
+                          <label className="text-xs font-medium">
+                            Nombre
+                            <input
+                              value={calf.name ?? ""}
+                              onChange={(event) =>
+                                setCalves((items) =>
+                                  items.map((item, itemIndex) =>
+                                    itemIndex === index
+                                      ? { ...item, name: event.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
+                              placeholder="Opcional"
+                            />
+                          </label>
+                          <label className="text-xs font-medium">
+                            Sexo
+                            <select
+                              value={calf.gender}
+                              onChange={(event) =>
+                                setCalves((items) =>
+                                  items.map((item, itemIndex) =>
+                                    itemIndex === index
+                                      ? {
+                                          ...item,
+                                          gender: event.target
+                                            .value as CalfInput["gender"],
+                                        }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
+                            >
+                              <option value="MALE">Macho</option>
+                              <option value="FEMALE">Hembra</option>
+                            </select>
+                          </label>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            title="Quitar ternero"
+                            disabled={calves.length === 1}
+                            onClick={() =>
+                              setCalves((items) =>
+                                items.filter((_, itemIndex) => itemIndex !== index),
+                              )
+                            }
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                    <label className="block text-sm font-medium">
+                      Corral para los terneros (opcional)
+                      <select
+                        value={corralId}
+                        onChange={(event) => setCorralId(event.target.value)}
+                        className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                      >
+                        <option value="">Sin asignar por ahora</option>
+                        {corrals.map((corral) => (
+                          <option key={corral.id} value={corral.id}>
+                            {corral.name} · {corral.capacidadDisponible} libres
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                )}
+
+                {recordType === "check" && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="text-sm font-medium">
+                      Método
+                      <select
+                        value={method}
+                        onChange={(event) =>
+                          setMethod(event.target.value as typeof method)
+                        }
+                        className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                      >
+                        <option value="RECTAL">Tacto rectal</option>
+                        <option value="ULTRASOUND">Ecografía</option>
+                      </select>
+                    </label>
+                    <label className="text-sm font-medium">
+                      Diagnóstico
+                      <select
+                        value={diagnosis}
+                        onChange={(event) =>
+                          setDiagnosis(event.target.value as typeof diagnosis)
+                        }
+                        className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                      >
+                        <option value="PREGNANT">Preñada</option>
+                        <option value="NOT_PREGNANT">Vacía</option>
+                      </select>
+                    </label>
+                  </div>
+                )}
+
+                {recordType === "loss" && (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="text-sm font-medium">
+                      Tipo de pérdida
+                      <select
+                        value={lossType}
+                        onChange={(event) =>
+                          setLossType(event.target.value as typeof lossType)
+                        }
+                        className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                      >
+                        {Object.entries(lossLabels).map(([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="text-sm font-medium">
+                      Causa probable
+                      <input
+                        value={probableCause}
+                        onChange={(event) => setProbableCause(event.target.value)}
+                        className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                        placeholder="Opcional"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                <label className="block text-sm font-medium">
+                  Observaciones
+                  <textarea
+                    value={observation}
+                    onChange={(event) => setObservation(event.target.value)}
+                    className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal"
+                  />
+                </label>
+              </>
+            )}
+
+            <div className="flex justify-end gap-2 border-t pt-4">
+              <Button type="button" variant="outline" onClick={() => close(false)}>
+                Cancelar
+              </Button>
+              {wizardStep !== "preview" ? (
+                <Button type="button" onClick={goWizardNext}>
+                  Siguiente
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  disabled={
+                    isSubmitting ||
+                    isLoading ||
+                    !confirmArmed ||
+                    (!assignOnly && !availableBreedings.length)
+                  }
+                  onClick={() => void confirmRecord()}
+                >
+                  {isSubmitting
+                    ? assignOnly
+                      ? "Asignando..."
+                      : "Guardando..."
+                    : assignOnly
+                      ? "Asignar tarea"
+                      : "Confirmar registro"}
+                </Button>
+              )}
+            </div>
+          </form>
+        )}
       </DialogPopup>
     </Dialog>
   );
 }
 
-function RecordCard({ icon: Icon, title, description, disabled, onClick }: { icon: typeof Baby; title: string; description: string; disabled: boolean; onClick: () => void }) {
-  return <button type="button" disabled={disabled} onClick={onClick} className="flex min-h-24 items-center gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-50"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><Icon className="h-5 w-5" /></span><span><span className="block font-semibold">{title}</span><span className="mt-0.5 block text-sm text-muted-foreground">{description}</span></span></button>;
+function RecordCard({
+  icon: Icon,
+  title,
+  description,
+  disabled,
+  onClick,
+}: {
+  icon: typeof Baby;
+  title: string;
+  description: string;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="flex min-h-24 items-center gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/30 disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <Icon className="h-5 w-5" />
+      </span>
+      <span>
+        <span className="block font-semibold">{title}</span>
+        <span className="mt-0.5 block text-sm text-muted-foreground">
+          {description}
+        </span>
+      </span>
+    </button>
+  );
 }

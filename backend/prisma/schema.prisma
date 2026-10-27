@@ -14,7 +14,7 @@ model Activity {
   priority                          ActivityPriority @default(MEDIUM)
   expirationDate                    DateTime?
   status                            ActivityStatus   @default(PENDING)
-  category                          ActivityCategory @default(GENERAL)
+  category                          ActivityCategory
   registerDate                      DateTime         @default(now())
   updateDate                        DateTime         @updatedAt
   userId                            String           @db.Uuid
@@ -486,7 +486,6 @@ enum ActivityCategory {
   WEIGHING
   PREGNANCY_CHECK
   VACCINATION
-  GENERAL
   CALVING
   INSEMINATION
 }

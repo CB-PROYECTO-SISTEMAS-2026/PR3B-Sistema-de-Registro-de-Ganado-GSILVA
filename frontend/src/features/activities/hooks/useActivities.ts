@@ -17,13 +17,20 @@ export function useActivities(filters: {
   const activities = useMemo(() => {
     return data
       .filter((row) => {
-        if (user?.id && row.userId !== user.id && row.responsibleId !== user.id) {
+        // Staff: solo asignadas a ellos (pendientes o completadas).
+        // Owner: todas las de la granja (userId = dueño), salvo filtro "mine".
+        if (user?.role !== "OWNER") {
+          if (row.responsibleId !== user?.id) return false;
+        } else if (
+          user?.id &&
+          row.userId !== user.id &&
+          row.responsibleId !== user.id
+        ) {
           return false;
         }
         if (filters.priority && row.priority !== filters.priority) return false;
         if (filters.category && row.category !== filters.category) return false;
         if (filters.mine === "true" && row.responsibleId !== user?.id) return false;
-        if (user?.role !== "OWNER" && row.responsibleId !== user?.id) return false;
         return true;
       })
       .map(
@@ -32,7 +39,7 @@ export function useActivities(filters: {
           title: row.title ?? "",
           description: row.description,
           priority: (row.priority as ActivityPriority) || "MEDIUM",
-          category: (row.category as ActivityCategory) || "GENERAL",
+          category: (row.category as ActivityCategory) || "VACCINATION",
           status: (row.status as ActivityStatus) || "PENDING",
           expirationDate: row.expirationDate,
           registerDate: row.registerDate ?? undefined,

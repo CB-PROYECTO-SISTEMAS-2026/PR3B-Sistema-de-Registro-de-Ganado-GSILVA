@@ -33,6 +33,7 @@ import {
 import { listStaff, StaffUser } from "@/features/users/api";
 import { ActivityRegistrationDialog } from "@/features/activities/components/ActivityRegistrationDialog";
 import { EditSpecializedActivityDialog } from "@/features/activities/components/EditSpecializedActivityDialog";
+import { ReproductiveRegistrationDialog } from "@/features/activities/components/ReproductiveRegistrationDialog";
 import { useActivities } from "@/features/activities/hooks/useActivities";
 import {
   deleteActivityRecord,
@@ -44,7 +45,6 @@ const categoryLabels: Record<ActivityCategory, string> = {
   WEIGHING: "Pesaje",
   PREGNANCY_CHECK: "Tacto",
   VACCINATION: "Vacunacion",
-  GENERAL: "General",
   CALVING: "Parto",
   INSEMINATION: "Inseminación Artificial",
 };
@@ -68,13 +68,15 @@ export default function ActivitiesPage() {
   const [showForm, setShowForm] = useState(false);
   const [editingActivityId, setEditingActivityId] = useState<string | null>(null);
   const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [reproductiveOpen, setReproductiveOpen] = useState(false);
+  const [completingActivity, setCompletingActivity] = useState<Activity | null>(null);
   const [editingSpecializedActivity, setEditingSpecializedActivity] = useState<Activity | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<ActivityPayload>({
     title: "",
     description: "",
     priority: "MEDIUM",
-    category: "GENERAL",
+    category: "VACCINATION",
     expirationDate: "",
     responsibleId: "",
   });
@@ -176,7 +178,7 @@ export default function ActivitiesPage() {
         title: "",
         description: "",
         priority: "MEDIUM",
-        category: "GENERAL",
+        category: "VACCINATION",
         expirationDate: "",
         responsibleId: "",
       });
@@ -190,29 +192,15 @@ export default function ActivitiesPage() {
     }
   }
 
-  async function complete(item: Activity) {
-    if (db && (!token || !navigator.onLine)) {
-      try {
-        await updateActivityRecord(db, item.id, {
-          status: item.status === "COMPLETED" ? "PENDING" : "COMPLETED",
-        });
-      } catch {
-        setError("No se pudo actualizar la actividad");
-      }
-      return;
-    }
-    if (!token) return;
-    try {
-      await updateActivity(token, item.id, {
-        status: item.status === "COMPLETED" ? "PENDING" : "COMPLETED",
-      });
-      await load();
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "No se pudo actualizar la actividad",
-      );
+  function complete(item: Activity) {
+    if (item.status !== "PENDING") return;
+    const hasClinical = Boolean(item.Vaccination || item.Weighting || item.Breeding);
+    if (hasClinical) return;
+    setCompletingActivity(item);
+    if (item.category === "CALVING" || item.category === "PREGNANCY_CHECK") {
+      setReproductiveOpen(true);
+    } else {
+      setRegistrationOpen(true);
     }
   }
   async function remove(id: string) {
@@ -297,8 +285,38 @@ export default function ActivitiesPage() {
       </div>
       <ActivityRegistrationDialog
         open={registrationOpen}
-        onOpenChange={setRegistrationOpen}
+        onOpenChange={(open) => {
+          setRegistrationOpen(open);
+          if (!open) setCompletingActivity(null);
+        }}
         onSuccess={load}
+        pendingActivity={
+          completingActivity &&
+          completingActivity.category !== "CALVING" &&
+          completingActivity.category !== "PREGNANCY_CHECK"
+            ? completingActivity
+            : null
+        }
+      />
+      <ReproductiveRegistrationDialog
+        open={reproductiveOpen}
+        onOpenChange={(open) => {
+          setReproductiveOpen(open);
+          if (!open) setCompletingActivity(null);
+        }}
+        onSuccess={load}
+        onOpenInsemination={() => {
+          setReproductiveOpen(false);
+          setCompletingActivity(null);
+          setRegistrationOpen(true);
+        }}
+        pendingActivity={
+          completingActivity &&
+          (completingActivity.category === "CALVING" ||
+            completingActivity.category === "PREGNANCY_CHECK")
+            ? completingActivity
+            : null
+        }
       />
       <EditSpecializedActivityDialog
         activity={editingSpecializedActivity}
@@ -339,7 +357,7 @@ export default function ActivitiesPage() {
         >
           Todas
         </button>
-        {Object.entries(categoryLabels).filter(([key]) => key !== "GENERAL").map(([category, label]) => (
+        {Object.entries(categoryLabels).map(([category, label]) => (
           <button
             key={category}
             type="button"
@@ -415,7 +433,7 @@ export default function ActivitiesPage() {
                 })
               }
             >
-              {Object.entries(categoryLabels).filter(([key]) => key !== "GENERAL").map(([value, label]) => (
+              {Object.entries(categoryLabels).map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -486,20 +504,22 @@ export default function ActivitiesPage() {
           onChange={(e) => setFilters({ ...filters, category: e.target.value })}
         >
           <option value="">Todas las categorias</option>
-          {Object.entries(categoryLabels).filter(([key]) => key !== "GENERAL").map(([value, label]) => (
+          {Object.entries(categoryLabels).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
           ))}
         </select>
-        <select
-          className="h-9 rounded-lg border bg-background px-3 text-sm"
-          value={filters.mine}
-          onChange={(e) => setFilters({ ...filters, mine: e.target.value })}
-        >
-          <option value="">Todas las actividades</option>
-          <option value="true">Asignadas a mi</option>
-        </select>
+        {user?.role === "OWNER" && (
+          <select
+            className="h-9 rounded-lg border bg-background px-3 text-sm"
+            value={filters.mine}
+            onChange={(e) => setFilters({ ...filters, mine: e.target.value })}
+          >
+            <option value="">Todas las actividades</option>
+            <option value="true">Asignadas a mi</option>
+          </select>
+        )}
       </div>
       <div className="overflow-hidden rounded-xl border bg-card">
         <div className="flex items-center gap-2 border-b p-4">
@@ -583,16 +603,27 @@ export default function ActivitiesPage() {
                   >
                     <Pencil className="h-4 w-4" />
                   </Button>
-                  <Button
-                    size="icon"
-                    variant={
-                      item.status === "COMPLETED" ? "default" : "outline"
-                    }
-                    title="Completar"
-                    onClick={() => void complete(item)}
-                  >
-                    <Check className="h-4 w-4" />
-                  </Button>
+                  {item.status === "PENDING" &&
+                    !item.Vaccination &&
+                    !item.Weighting &&
+                    !item.Breeding && (
+                      <Button
+                        size="icon"
+                        variant="outline"
+                        title="Completar registro"
+                        onClick={() => complete(item)}
+                      >
+                        <Check className="h-4 w-4" />
+                      </Button>
+                    )}
+                  {item.status === "COMPLETED" && (
+                    <span
+                      className="inline-flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary"
+                      title="Completada"
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                    </span>
+                  )}
                   <Button
                     size="icon"
                     variant="ghost"

@@ -5,7 +5,6 @@ export type ActivityCategory =
   | "WEIGHING"
   | "PREGNANCY_CHECK"
   | "VACCINATION"
-  | "GENERAL"
   | "CALVING"
   | "INSEMINATION";
 export type ActivityStatus = "PENDING" | "COMPLETED" | "CANCELLED";

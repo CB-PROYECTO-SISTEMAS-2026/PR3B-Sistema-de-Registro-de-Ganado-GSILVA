@@ -14,7 +14,8 @@ import {
   Syringe,
   Upload,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { PowerSyncContext } from "@powersync/react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,7 +26,20 @@ import {
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
+import { isAssigningToOther } from "../assign";
+import {
+  saveInseminationOffline,
+  savePendingActivityOffline,
+  saveVaccinationOffline,
+  saveWeightingOffline,
+} from "../offline";
+import { createActivity, type Activity, type ActivityCategory } from "../api";
 import { ActivityFields, activityFieldsPayload, emptyActivityFields } from "./ActivityFields";
+import {
+  ActivityStepper,
+  type ActivityWizardStep,
+} from "./ActivityStepper";
+import { PreviewActivityStep } from "./steps/PreviewActivityStep";
 import { ReproductiveRegistrationDialog } from "./ReproductiveRegistrationDialog";
 import {
   createArtificialInseminationRequest,
@@ -44,21 +58,43 @@ interface ActivityRegistrationDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void | Promise<void>;
+  /** Completar una tarea PENDING asignada (salta a datos específicos). */
+  pendingActivity?: Activity | null;
 }
 
 type Stage = "categories" | "insemination" | "vaccination" | "weighting";
 type WeightingMode = "manual" | "bulk";
 
+function stageFromCategory(category: ActivityCategory): Stage | null {
+  if (category === "VACCINATION") return "vaccination";
+  if (category === "WEIGHING") return "weighting";
+  if (category === "INSEMINATION") return "insemination";
+  return null;
+}
+
+function categoryFromStage(stage: Stage): ActivityCategory | null {
+  if (stage === "vaccination") return "VACCINATION";
+  if (stage === "weighting") return "WEIGHING";
+  if (stage === "insemination") return "INSEMINATION";
+  return null;
+}
+
 export function ActivityRegistrationDialog({
   open,
   onOpenChange,
   onSuccess,
+  pendingActivity = null,
 }: ActivityRegistrationDialogProps) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const db = useContext(PowerSyncContext);
   const [activityFields, setActivityFields] = useState({ ...emptyActivityFields });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>("categories");
+  const [wizardStep, setWizardStep] = useState<ActivityWizardStep>("common");
   const [reproductiveOpen, setReproductiveOpen] = useState(false);
+  const offline = typeof navigator !== "undefined" && !navigator.onLine;
+  const assignOnly = !pendingActivity && isAssigningToOther(user?.id, activityFields);
+  const completingId = pendingActivity?.id;
   const [mode, setMode] = useState<WeightingMode>("manual");
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [vaccines, setVaccines] = useState<VaccineOption[]>([]);
@@ -81,6 +117,23 @@ export function ActivityRegistrationDialog({
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  /** Evita que el mismo click de "Siguiente" dispare "Asignar/Confirmar" al cambiar el botón. */
+  const [confirmArmed, setConfirmArmed] = useState(false);
+
+  useEffect(() => {
+    if (!open || !pendingActivity) return;
+    const nextStage = stageFromCategory(pendingActivity.category);
+    if (!nextStage) return;
+    setStage(nextStage);
+    setWizardStep("specific");
+    setActivityFields({
+      title: pendingActivity.title,
+      description: pendingActivity.description ?? "",
+      priority: pendingActivity.priority,
+      expirationDate: pendingActivity.expirationDate?.slice(0, 10) ?? "",
+      responsibleId: pendingActivity.responsibleId ?? "",
+    });
+  }, [open, pendingActivity]);
 
   useEffect(() => {
     if (!open || !token) return;
@@ -152,6 +205,8 @@ export function ActivityRegistrationDialog({
     if (!nextOpen) {
       setActivityFields({ ...emptyActivityFields });
       setStage("categories");
+      setWizardStep("common");
+      setConfirmArmed(false);
       setMode("manual");
       setSelectedAnimalIds([]);
       setFatherId("");
@@ -164,6 +219,149 @@ export function ActivityRegistrationDialog({
     }
     onOpenChange(nextOpen);
   }
+
+  function pickStage(next: Stage) {
+    setStage(next);
+    setWizardStep("common");
+    setError(null);
+  }
+
+  function goWizardBack() {
+    setError(null);
+    setConfirmArmed(false);
+    if (wizardStep === "preview") {
+      setWizardStep(assignOnly ? "common" : "specific");
+      return;
+    }
+    if (wizardStep === "specific") {
+      if (pendingActivity) {
+        resetAndClose(false);
+        return;
+      }
+      setWizardStep("common");
+      return;
+    }
+    if (pendingActivity) {
+      resetAndClose(false);
+      return;
+    }
+    setStage("categories");
+    setWizardStep("common");
+  }
+
+  function goWizardNext() {
+    if (wizardStep === "common") {
+      if (!activityFields.title.trim()) {
+        setError("El título es obligatorio.");
+        return;
+      }
+      if (assignOnly && !activityFields.responsibleId) {
+        setError("Selecciona un responsable para asignar la tarea.");
+        return;
+      }
+      setError(null);
+      if (assignOnly) {
+        setWizardStep("preview");
+        setConfirmArmed(false);
+        window.setTimeout(() => setConfirmArmed(true), 400);
+      } else {
+        setConfirmArmed(false);
+        setWizardStep("specific");
+      }
+      return;
+    }
+    if (wizardStep === "specific") {
+      if (stage === "vaccination" && (!selectedVaccineId || !selectedAnimalIds.length)) {
+        setError("Selecciona una vacuna y al menos un animal.");
+        return;
+      }
+      if (
+        completingId &&
+        stage === "vaccination" &&
+        selectedAnimalIds.length !== 1
+      ) {
+        setError("Al completar una tarea asignada, selecciona un solo animal.");
+        return;
+      }
+      if (stage === "insemination" && (!fatherId || !selectedAnimalIds.length)) {
+        setError("Selecciona un toro y al menos una hembra.");
+        return;
+      }
+      if (
+        completingId &&
+        stage === "insemination" &&
+        selectedAnimalIds.length !== 1
+      ) {
+        setError("Al completar una tarea asignada, selecciona una sola hembra.");
+        return;
+      }
+      if (stage === "weighting" && mode === "manual") {
+        const records = selectedAnimalIds.map((animalId) => ({
+          animalId,
+          weight: Number(weights[animalId]),
+        }));
+        if (
+          !records.length ||
+          records.some((r) => !Number.isFinite(r.weight) || r.weight <= 0)
+        ) {
+          setError("Selecciona animales e ingresa un peso mayor a cero para cada uno.");
+          return;
+        }
+      }
+      if (stage === "weighting" && mode === "bulk" && offline) {
+        setError("La carga masiva de pesajes requiere conexión a internet.");
+        return;
+      }
+      if (completingId && stage === "weighting" && mode === "bulk") {
+        setError("Completá el pesaje en modo manual para una tarea asignada.");
+        return;
+      }
+      setError(null);
+      setWizardStep("preview");
+      setConfirmArmed(false);
+      window.setTimeout(() => setConfirmArmed(true), 400);
+    }
+  }
+
+  async function submitAssignment() {
+    const category = categoryFromStage(stage);
+    if (!category) return;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const ownerId = user?.id;
+      if ((!token || offline) && db && ownerId) {
+        await savePendingActivityOffline(db, ownerId, category, activityFields);
+      } else if (token) {
+        await createActivity(token, {
+          ...activityFieldsPayload(activityFields),
+          category,
+        });
+      } else {
+        setError("No hay sesión ni base local para guardar offline.");
+        return;
+      }
+      await onSuccess();
+      resetAndClose(false);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo asignar la actividad.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  const typeLabel =
+    stage === "vaccination"
+      ? "Vacunación"
+      : stage === "insemination"
+        ? "Inseminación artificial"
+        : mode === "manual"
+          ? "Pesaje"
+          : "Carga masiva de pesajes";
 
   function toggleAnimal(animalId: string) {
     setSelectedAnimalIds((current) =>
@@ -187,9 +385,8 @@ export function ActivityRegistrationDialog({
 
   function openInsemination() {
     setReproductiveOpen(false);
-    setStage("insemination");
+    pickStage("insemination");
     setSelectedAnimalIds([]);
-    setError(null);
     onOpenChange(true);
   }
 
@@ -230,27 +427,51 @@ export function ActivityRegistrationDialog({
     }
   }
 
-  async function handleVaccinationSubmit(
-    event: React.FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
+  async function confirmVaccination() {
+    if (!confirmArmed) return;
+    if (assignOnly) {
+      await submitAssignment();
+      return;
+    }
     const dateError = recordDateError(date, dateMinimum);
     if (dateError) { setError(dateError); return; }
-    if (!token || !selectedVaccineId || selectedAnimalIds.length === 0) {
+    if (!selectedVaccineId || selectedAnimalIds.length === 0) {
       setError("Selecciona una vacuna y al menos un animal.");
       return;
     }
     setIsSubmitting(true);
     setError(null);
     try {
-      await createVaccinationRequest(token, {
+      const ownerId = user?.id;
+      const activityPayload = {
         ...activityFieldsPayload(activityFields),
-        animalIds: selectedAnimalIds,
-        vaccineId: selectedVaccineId,
-        date,
-        doseAmount: doseAmount ? Number(doseAmount) : undefined,
-        observation: observation || undefined,
-      });
+        ...(completingId ? { id: completingId } : {}),
+      };
+      if ((!token || offline) && db && ownerId) {
+        for (const [index, animalId] of selectedAnimalIds.entries()) {
+          await saveVaccinationOffline(db, ownerId, activityFields, {
+            animalId,
+            vaccineId: selectedVaccineId,
+            date,
+            doseAmount: doseAmount ? Number(doseAmount) : undefined,
+            observation: observation || undefined,
+            existingActivityId:
+              completingId && index === 0 ? completingId : undefined,
+          });
+        }
+      } else if (token) {
+        await createVaccinationRequest(token, {
+          ...activityPayload,
+          animalIds: selectedAnimalIds,
+          vaccineId: selectedVaccineId,
+          date,
+          doseAmount: doseAmount ? Number(doseAmount) : undefined,
+          observation: observation || undefined,
+        });
+      } else {
+        setError("No hay sesión ni base local para guardar offline.");
+        return;
+      }
       await onSuccess();
       resetAndClose(false);
     } catch (err) {
@@ -264,13 +485,14 @@ export function ActivityRegistrationDialog({
     }
   }
 
-  async function handleWeightingSubmit(
-    event: React.FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
+  async function confirmWeighting() {
+    if (!confirmArmed) return;
+    if (assignOnly) {
+      await submitAssignment();
+      return;
+    }
     const dateError = recordDateError(date, dateMinimum);
     if (dateError) { setError(dateError); return; }
-    if (!token) return;
     const records = selectedAnimalIds.map((animalId) => ({
       animalId,
       weight: Number(weights[animalId]),
@@ -289,12 +511,29 @@ export function ActivityRegistrationDialog({
     setIsSubmitting(true);
     setError(null);
     try {
-      await createWeightingRequest(token, {
+      const ownerId = user?.id;
+      const activityPayload = {
         ...activityFieldsPayload(activityFields),
-        date,
-        observation: observation || undefined,
-        records,
-      });
+        ...(completingId ? { id: completingId } : {}),
+      };
+      if ((!token || offline) && db && ownerId) {
+        await saveWeightingOffline(db, ownerId, activityFields, {
+          date,
+          observation: observation || undefined,
+          records,
+          existingActivityId: completingId,
+        });
+      } else if (token) {
+        await createWeightingRequest(token, {
+          ...activityPayload,
+          date,
+          observation: observation || undefined,
+          records,
+        });
+      } else {
+        setError("No hay sesión ni base local para guardar offline.");
+        return;
+      }
       await onSuccess();
       resetAndClose(false);
     } catch (err) {
@@ -351,26 +590,48 @@ export function ActivityRegistrationDialog({
     }
   }
 
-  async function handleInseminationSubmit(
-    event: React.FormEvent<HTMLFormElement>,
-  ) {
-    event.preventDefault();
+  async function confirmInsemination() {
+    if (!confirmArmed) return;
+    if (assignOnly) {
+      await submitAssignment();
+      return;
+    }
     const dateError = recordDateError(date, dateMinimum);
     if (dateError) { setError(dateError); return; }
-    if (!token || !fatherId || selectedAnimalIds.length === 0) {
+    if (!fatherId || selectedAnimalIds.length === 0) {
       setError("Selecciona un toro y al menos una hembra.");
       return;
     }
     setIsSubmitting(true);
     setError(null);
     try {
-      await createArtificialInseminationRequest(token, {
+      const ownerId = user?.id;
+      const activityPayload = {
         ...activityFieldsPayload(activityFields),
-        fatherId,
-        motherIds: selectedAnimalIds,
-        date,
-        observation: observation || undefined,
-      });
+        ...(completingId ? { id: completingId } : {}),
+      };
+      if ((!token || offline) && db && ownerId) {
+        for (const [index, motherId] of selectedAnimalIds.entries()) {
+          await saveInseminationOffline(db, ownerId, activityFields, {
+            fatherId,
+            motherId,
+            date,
+            existingActivityId:
+              completingId && index === 0 ? completingId : undefined,
+          });
+        }
+      } else if (token) {
+        await createArtificialInseminationRequest(token, {
+          ...activityPayload,
+          fatherId,
+          motherIds: selectedAnimalIds,
+          date,
+          observation: observation || undefined,
+        });
+      } else {
+        setError("No hay sesión ni base local para guardar offline.");
+        return;
+      }
       await onSuccess();
       resetAndClose(false);
     } catch (err) {
@@ -384,6 +645,10 @@ export function ActivityRegistrationDialog({
     }
   }
 
+  function blockImplicitSubmit(event: React.FormEvent) {
+    event.preventDefault();
+  }
+
   return (
     <>
     <Dialog open={open} onOpenChange={resetAndClose}>
@@ -392,39 +657,47 @@ export function ActivityRegistrationDialog({
           {stage !== "categories" && (
             <button
               type="button"
-              onClick={() => {
-                setStage("categories");
-                setError(null);
-              }}
+              onClick={goWizardBack}
               className="mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted"
-              aria-label="Volver a categorías"
+              aria-label="Volver"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
-          <div>
+          <div className="min-w-0 flex-1">
             <DialogTitle>
-              {stage === "categories"
-                ? "Registrar nueva actividad"
-                : stage === "vaccination"
-                  ? "Registrar Vacunación"
-                  : stage === "insemination"
-                    ? "Inseminación Artificial"
-                      : mode === "manual"
-                        ? "Registrar Pesaje"
-                        : "Carga masiva de Pesajes"}
+              {pendingActivity
+                ? `Completar: ${pendingActivity.title}`
+                : stage === "categories"
+                  ? "Registrar nueva actividad"
+                  : stage === "vaccination"
+                    ? "Registrar Vacunación"
+                    : stage === "insemination"
+                      ? "Inseminación Artificial"
+                        : mode === "manual"
+                          ? "Registrar Pesaje"
+                          : "Carga masiva de Pesajes"}
             </DialogTitle>
             <DialogDescription>
               {stage === "categories"
                 ? "Selecciona el tipo de registro que deseas realizar."
-                : stage === "vaccination"
-                  ? "Registra la aplicación de vacunas a tus animales."
-                  : stage === "insemination"
-                    ? "Registra el servicio y las hembras inseminadas."
-                      : mode === "manual"
-                        ? "Registra el peso de uno o varios animales."
-                        : "Importa varios pesajes desde Excel o CSV."}
+                : wizardStep === "common"
+                  ? assignOnly
+                    ? "Paso 1: datos de la tarea a asignar."
+                    : "Paso 1: título, prioridad, responsable y fecha de expiración."
+                  : wizardStep === "specific"
+                    ? "Paso 2: datos específicos del tipo de actividad."
+                    : assignOnly
+                      ? "Confirmá la asignación. El responsable completará el registro después."
+                      : "Paso 3: revisá y confirmá el registro."}
             </DialogDescription>
+            {stage !== "categories" && (
+              <ActivityStepper
+                current={wizardStep}
+                assignOnly={assignOnly}
+                className="mt-3"
+              />
+            )}
           </div>
         </div>
 
@@ -437,14 +710,14 @@ export function ActivityRegistrationDialog({
                   description: "Registrar aplicación de vacunas",
                   icon: Syringe,
                   color: "text-red-600 bg-red-500/10",
-                  action: () => setStage("vaccination"),
+                  action: () => pickStage("vaccination"),
                 },
                 {
                   title: "Pesaje",
                   description: "Registrar peso de animales",
                   icon: Scale,
                   color: "text-blue-600 bg-blue-500/10",
-                  action: () => setStage("weighting"),
+                  action: () => pickStage("weighting"),
                 },
                 {
                   title: "Actividades Reproductivas",
@@ -498,8 +771,27 @@ export function ActivityRegistrationDialog({
           )}
 
           {stage === "insemination" && (
-            <form onSubmit={handleInseminationSubmit} className="space-y-5">
-              <ActivityFields value={activityFields} onChange={setActivityFields} />
+            <form onSubmit={blockImplicitSubmit} className="space-y-5">
+              {wizardStep === "common" && (
+                <ActivityFields value={activityFields} onChange={setActivityFields} />
+              )}
+              {wizardStep === "preview" && (
+                <PreviewActivityStep
+                  typeLabel={typeLabel}
+                  fields={activityFields}
+                  offline={offline}
+                  assignOnly={assignOnly}
+                  specificSummary={
+                    <ul className="list-disc space-y-1 pl-4">
+                      <li>Fecha: {date}</li>
+                      <li>Toro: {animals.find((a) => a.id === fatherId)?.tag ?? "—"}</li>
+                      <li>Hembras: {selectedAnimalIds.length}</li>
+                    </ul>
+                  }
+                />
+              )}
+              {wizardStep === "specific" && (
+              <>
               <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="text-sm font-medium">
@@ -571,6 +863,8 @@ export function ActivityRegistrationDialog({
                 Fecha probable de parto: {" "}
                 {date ? formatExpectedDueDate(date) : "Selecciona la fecha de servicio"}
               </div>
+              </>
+              )}
               <div className="flex justify-end gap-2 border-t pt-4">
                 <Button
                   type="button"
@@ -579,20 +873,59 @@ export function ActivityRegistrationDialog({
                 >
                   Cancelar
                 </Button>
-                <Button
-                  type="submit"
-                  disabled={isSubmitting || isLoading || !animals.length}
-                >
-                  <Dna className="h-4 w-4" />
-                  {isSubmitting ? "Registrando..." : "Registrar Inseminación"}
-                </Button>
+                {wizardStep !== "preview" ? (
+                  <Button type="button" onClick={goWizardNext}>
+                    Siguiente
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    disabled={
+                      isSubmitting ||
+                      !confirmArmed ||
+                      (!assignOnly && (isLoading || !animals.length))
+                    }
+                    onClick={() => void confirmInsemination()}
+                  >
+                    <Dna className="h-4 w-4" />
+                    {isSubmitting
+                      ? assignOnly
+                        ? "Asignando..."
+                        : "Registrando..."
+                      : assignOnly
+                        ? "Asignar tarea"
+                        : "Confirmar registro"}
+                  </Button>
+                )}
               </div>
             </form>
           )}
 
           {stage === "vaccination" && (
-            <form onSubmit={handleVaccinationSubmit} className="space-y-5">
-              <ActivityFields value={activityFields} onChange={setActivityFields} />
+            <form onSubmit={blockImplicitSubmit} className="space-y-5">
+              {wizardStep === "common" && (
+                <ActivityFields value={activityFields} onChange={setActivityFields} />
+              )}
+              {wizardStep === "preview" && (
+                <PreviewActivityStep
+                  typeLabel={typeLabel}
+                  fields={activityFields}
+                  offline={offline}
+                  assignOnly={assignOnly}
+                  specificSummary={
+                    <ul className="list-disc space-y-1 pl-4">
+                      <li>Fecha: {date}</li>
+                      <li>
+                        Vacuna:{" "}
+                        {vaccines.find((v) => v.id === selectedVaccineId)?.name ?? "—"}
+                      </li>
+                      <li>Animales: {selectedAnimalIds.length}</li>
+                    </ul>
+                  }
+                />
+              )}
+              {wizardStep === "specific" && (
+              <>
               <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="space-y-1.5 text-sm font-medium">
@@ -750,6 +1083,8 @@ export function ActivityRegistrationDialog({
                 onToggle={toggleAnimal}
                 onToggleVisible={toggleVisibleAnimals}
               />
+              </>
+              )}
               <div className="flex justify-end gap-2 border-t pt-4">
                 <Button
                   type="button"
@@ -758,19 +1093,37 @@ export function ActivityRegistrationDialog({
                 >
                   Cancelar
                 </Button>
-                <Button
-                  type="submit"
-                  disabled={isSubmitting || isLoading || !animals.length}
-                >
-                  <Syringe className="h-4 w-4" />
-                  {isSubmitting ? "Registrando..." : "Registrar Vacunación"}
-                </Button>
+                {wizardStep !== "preview" ? (
+                  <Button type="button" onClick={goWizardNext}>
+                    Siguiente
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    disabled={
+                      isSubmitting ||
+                      !confirmArmed ||
+                      (!assignOnly && (isLoading || !animals.length))
+                    }
+                    onClick={() => void confirmVaccination()}
+                  >
+                    <Syringe className="h-4 w-4" />
+                    {isSubmitting
+                      ? assignOnly
+                        ? "Asignando..."
+                        : "Registrando..."
+                      : assignOnly
+                        ? "Asignar tarea"
+                        : "Confirmar registro"}
+                  </Button>
+                )}
               </div>
             </form>
           )}
 
           {stage === "weighting" && (
             <>
+              {wizardStep === "specific" && (
               <div className="inline-flex rounded-md border bg-muted/40 p-1">
                 <button
                   type="button"
@@ -793,9 +1146,28 @@ export function ActivityRegistrationDialog({
                   Carga Masiva
                 </button>
               </div>
+              )}
               {mode === "manual" ? (
-                <form onSubmit={handleWeightingSubmit} className="space-y-5">
-              <ActivityFields value={activityFields} onChange={setActivityFields} />
+                <form onSubmit={blockImplicitSubmit} className="space-y-5">
+              {wizardStep === "common" && (
+                <ActivityFields value={activityFields} onChange={setActivityFields} />
+              )}
+              {wizardStep === "preview" && (
+                <PreviewActivityStep
+                  typeLabel={typeLabel}
+                  fields={activityFields}
+                  offline={offline}
+                  assignOnly={assignOnly}
+                  specificSummary={
+                    <ul className="list-disc space-y-1 pl-4">
+                      <li>Fecha: {date}</li>
+                      <li>Animales: {selectedAnimalIds.length}</li>
+                    </ul>
+                  }
+                />
+              )}
+              {wizardStep === "specific" && (
+              <>
               <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
                   <div className="grid gap-4 md:grid-cols-2">
                     <label className="text-sm font-medium">
@@ -835,6 +1207,8 @@ export function ActivityRegistrationDialog({
                       }))
                     }
                   />
+              </>
+              )}
                   <div className="flex justify-end gap-2 border-t pt-4">
                     <Button
                       type="button"
@@ -843,81 +1217,113 @@ export function ActivityRegistrationDialog({
                     >
                       Cancelar
                     </Button>
-                    <Button
-                      type="submit"
-                      disabled={isSubmitting || isLoading || !animals.length}
-                    >
-                      <Scale className="h-4 w-4" />
-                      {isSubmitting ? "Registrando..." : "Registrar Pesaje"}
-                    </Button>
+                    {wizardStep !== "preview" ? (
+                      <Button type="button" onClick={goWizardNext}>
+                        Siguiente
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        disabled={
+                          isSubmitting ||
+                          !confirmArmed ||
+                          (!assignOnly && (isLoading || !animals.length))
+                        }
+                        onClick={() => void confirmWeighting()}
+                      >
+                        <Scale className="h-4 w-4" />
+                        {isSubmitting
+                          ? assignOnly
+                            ? "Asignando..."
+                            : "Registrando..."
+                          : assignOnly
+                            ? "Asignar tarea"
+                            : "Confirmar registro"}
+                      </Button>
+                    )}
                   </div>
                 </form>
               ) : (
                 <div className="space-y-5">
-                  <ActivityFields value={activityFields} onChange={setActivityFields} />
-                  <div className="rounded-md border p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <h3 className="font-semibold">Seleccionar archivo</h3>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          Sube un archivo Excel (.xlsx) o CSV con los datos de
-                          pesaje.
+                  {wizardStep === "common" && (
+                    <ActivityFields value={activityFields} onChange={setActivityFields} />
+                  )}
+                  {wizardStep === "preview" && (
+                    <PreviewActivityStep
+                      typeLabel={typeLabel}
+                      fields={activityFields}
+                      offline={offline}
+                      assignOnly={assignOnly}
+                      specificSummary={<p>Importación masiva desde archivo (solo online).</p>}
+                    />
+                  )}
+                  {wizardStep === "specific" && (
+                    <>
+                      <div className="rounded-md border p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <h3 className="font-semibold">Seleccionar archivo</h3>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              Sube un archivo Excel (.xlsx) o CSV con los datos de
+                              pesaje.
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={isDownloading}
+                            onClick={handleTemplateDownload}
+                          >
+                            <FileSpreadsheet className="h-4 w-4" />
+                            {isDownloading
+                              ? "Descargando..."
+                              : "Descargar plantilla"}
+                          </Button>
+                        </div>
+                        <div className="mt-4 flex min-h-40 flex-col items-center justify-center gap-3 rounded-md border border-dashed bg-muted/20 p-4 text-center">
+                          <Upload className="h-7 w-7 text-muted-foreground" />
+                          <label className="text-sm text-muted-foreground">
+                            Arrastra tu archivo aquí o selecciónalo
+                            <input
+                              ref={fileInputRef}
+                              type="file"
+                              accept=".xlsx,.csv"
+                              className="mt-2 block max-w-full text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5"
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      <div className="rounded-md bg-muted/40 p-4 text-sm">
+                        <p className="font-medium">Columnas requeridas</p>
+                        <p className="mt-2 text-muted-foreground">
+                          Identificación del animal y Peso (kg). Fecha y
+                          observaciones son opcionales.
                         </p>
                       </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled={isDownloading}
-                        onClick={handleTemplateDownload}
-                      >
-                        <FileSpreadsheet className="h-4 w-4" />
-                        {isDownloading
-                          ? "Descargando..."
-                          : "Descargar plantilla"}
-                      </Button>
-                    </div>
-                    <div className="mt-4 flex min-h-40 flex-col items-center justify-center gap-3 rounded-md border border-dashed bg-muted/20 p-4 text-center">
-                      <Upload className="h-7 w-7 text-muted-foreground" />
-                      <label className="text-sm text-muted-foreground">
-                        Arrastra tu archivo aquí o selecciónalo
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept=".xlsx,.csv"
-                          className="mt-2 block max-w-full text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5"
-                        />
-                      </label>
-                    </div>
-                  </div>
-                  <div className="rounded-md bg-muted/40 p-4 text-sm">
-                    <p className="font-medium">Columnas requeridas</p>
-                    <p className="mt-2 text-muted-foreground">
-                      Identificación del animal y Peso (kg). Fecha y
-                      observaciones son opcionales.
-                    </p>
-                  </div>
-                  {importReport && (
-                    <div className="space-y-2 rounded-md border p-4 text-sm">
-                      <p className="flex items-center gap-2 font-medium">
-                        <Check className="h-4 w-4 text-primary" />
-                        {importReport.successCount} de {importReport.totalRows}{" "}
-                        pesajes registrados
-                      </p>
-                      {importReport.errors.length > 0 && (
-                        <>
-                          <p className="font-medium text-destructive">
-                            {importReport.errorCount} fila(s) con errores:
+                      {importReport && (
+                        <div className="space-y-2 rounded-md border p-4 text-sm">
+                          <p className="flex items-center gap-2 font-medium">
+                            <Check className="h-4 w-4 text-primary" />
+                            {importReport.successCount} de {importReport.totalRows}{" "}
+                            pesajes registrados
                           </p>
-                          <ul className="max-h-36 space-y-1 overflow-y-auto text-muted-foreground">
-                            {importReport.errors.map((rowError) => (
-                              <li key={rowError.row}>
-                                Fila {rowError.row}: {rowError.reason}
-                              </li>
-                            ))}
-                          </ul>
-                        </>
+                          {importReport.errors.length > 0 && (
+                            <>
+                              <p className="font-medium text-destructive">
+                                {importReport.errorCount} fila(s) con errores:
+                              </p>
+                              <ul className="max-h-36 space-y-1 overflow-y-auto text-muted-foreground">
+                                {importReport.errors.map((rowError) => (
+                                  <li key={rowError.row}>
+                                    Fila {rowError.row}: {rowError.reason}
+                                  </li>
+                                ))}
+                              </ul>
+                            </>
+                          )}
+                        </div>
                       )}
-                    </div>
+                    </>
                   )}
                   <div className="flex justify-end gap-2 border-t pt-4">
                     <Button
@@ -927,14 +1333,41 @@ export function ActivityRegistrationDialog({
                     >
                       Cerrar
                     </Button>
-                    <Button
-                      type="button"
-                      disabled={isSubmitting || isLoading}
-                      onClick={handleBulkUpload}
-                    >
-                      <Upload className="h-4 w-4" />
-                      {isSubmitting ? "Procesando..." : "Subir archivo"}
-                    </Button>
+                    {wizardStep !== "preview" && wizardStep !== "specific" ? (
+                      <Button type="button" onClick={goWizardNext}>
+                        Siguiente
+                      </Button>
+                    ) : wizardStep === "specific" ? (
+                      <Button
+                        type="button"
+                        onClick={() => {
+                          if (offline) {
+                            setError("La carga masiva de pesajes requiere conexión a internet.");
+                            return;
+                          }
+                          goWizardNext();
+                        }}
+                      >
+                        Siguiente
+                      </Button>
+                    ) : assignOnly ? (
+                      <Button
+                        type="button"
+                        disabled={isSubmitting || !confirmArmed}
+                        onClick={() => void submitAssignment()}
+                      >
+                        {isSubmitting ? "Asignando..." : "Asignar tarea"}
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        disabled={isSubmitting || isLoading || offline}
+                        onClick={handleBulkUpload}
+                      >
+                        <Upload className="h-4 w-4" />
+                        {isSubmitting ? "Procesando..." : "Confirmar y subir"}
+                      </Button>
+                    )}
                   </div>
                 </div>
               )}

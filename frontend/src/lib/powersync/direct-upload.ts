@@ -1,7 +1,23 @@
 import type { CommonPowerSyncDatabase } from "@powersync/web";
 import { BackendConnector } from "./connector";
 
-const SYNCED_TABLES = ["Animal", "Corral", "Death", "Activity", "Transfer", "TransferDetail"];
+const SYNCED_TABLES = [
+  "Animal",
+  "Corral",
+  "Death",
+  "Activity",
+  "Transfer",
+  "TransferDetail",
+  "Vaccine",
+  "Vaccination",
+  "VaccinationDetail",
+  "Weighting",
+  "WeightingDetail",
+  "Breeding",
+  "Calving",
+  "PregnancyCheck",
+  "PregnancyLoss",
+];
 const RETRY_MS = 15_000;
 
 export function startDirectUpload(db: CommonPowerSyncDatabase) {
