@@ -1,3 +1,4 @@
+import { UpdateActivityFieldsDto } from './update-activity-fields.dto';
 import { Type } from 'class-transformer';
 import {
   ArrayMinSize,
@@ -21,7 +22,7 @@ export class UpdatedWeightingRecordDto {
   weight!: number;
 }
 
-export class UpdateWeightingDto {
+export class UpdateWeightingDto extends UpdateActivityFieldsDto {
   @IsDateString()
   date!: string;
 

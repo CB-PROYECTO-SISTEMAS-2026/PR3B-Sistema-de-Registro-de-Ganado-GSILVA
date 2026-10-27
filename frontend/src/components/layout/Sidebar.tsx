@@ -1,22 +1,23 @@
 "use client";
 
 import {
+  AlertCircle,
   BarChart3,
   Beef,
+  Bot,
   CalendarDays,
   CreditCard,
+  Fence,
   LayoutDashboard,
   Settings,
   Trophy,
   Users,
   Wallet,
-  Warehouse,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { canAccess } from "@/features/auth/access";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 
 interface NavItem {
@@ -24,16 +25,19 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   enabled: boolean;
+  roles?: string[];
 }
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Tablero", href: "/dashboard", icon: LayoutDashboard, enabled: true },
   { label: "Animales", href: "/animals", icon: Beef, enabled: true },
-  { label: "Corrales", href: "/corrales", icon: Warehouse, enabled: true },
+  { label: "Corrales", href: "/corrales", icon: Fence, enabled: true },
   { label: "Actividades", href: "/activities", icon: CalendarDays, enabled: true },
+  { label: "Novedades", href: "/novedades", icon: AlertCircle, enabled: true, roles: ["OWNER", "WORKER", "VETERINARIAN", "PARTNER"] },
   { label: "Usuarios", href: "/users", icon: Users, enabled: true },
   { label: "Finanzas", href: "/finance", icon: Wallet, enabled: false },
   { label: "Reportes", href: "/reports", icon: BarChart3, enabled: true },
+  { label: "Asistente", href: "/chat", icon: Bot, enabled: true },
   { label: "Logros", href: "/achievements", icon: Trophy, enabled: true },
   { label: "Suscripción", href: "/subscription", icon: CreditCard, enabled: true },
   { label: "Configuración", href: "/settings", icon: Settings, enabled: true },
@@ -42,7 +46,12 @@ const NAV_ITEMS: NavItem[] = [
 export function Sidebar() {
   const pathname = usePathname();
   const { user } = useAuth();
-  const navItems = NAV_ITEMS.filter((item) => canAccess(user?.role, item.href));
+  const navItems = user?.role === "OWNER"
+    ? NAV_ITEMS
+    : NAV_ITEMS.filter((item) => {
+        if (item.roles?.length) return item.roles.includes(user?.role ?? "");
+        return ["/dashboard", "/reports", "/activities", "/settings"].includes(item.href);
+      });
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r bg-card">
@@ -82,7 +91,7 @@ export function Sidebar() {
               className="w-full justify-start gap-3 px-3"
             >
               <Icon className="h-4 w-4" />
-              {item.label}
+              {user?.role !== "OWNER" && item.href === "/dashboard" ? "Mi espacio" : user?.role !== "OWNER" && item.href === "/reports" ? "Mis documentos" : item.label}
             </Button>
           );
         })}

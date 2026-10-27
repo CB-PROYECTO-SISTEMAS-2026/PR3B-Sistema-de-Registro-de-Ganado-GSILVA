@@ -1,34 +1,43 @@
 "use client";
 
-import { Award, CalendarCheck, CircleCheck, Flag, Footprints, Medal, Sparkles, Trophy } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Award, CheckCircle2, Trophy } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
-
-const achievements = [
-  { title: "Primeros pasos", description: "Registra tus primeros 10 animales", progress: 10, goal: 10, icon: Footprints, complete: true },
-  { title: "Rodeo en crecimiento", description: "Alcanza 100 animales registrados", progress: 82, goal: 100, icon: BeefIcon, complete: false },
-  { title: "Al día con la salud", description: "Completa 20 registros sanitarios", progress: 14, goal: 20, icon: CircleCheck, complete: false },
-  { title: "Constancia en el campo", description: "Registra actividad durante 7 días", progress: 4, goal: 7, icon: CalendarCheck, complete: false },
-  { title: "Organización ejemplar", description: "Completa 50 actividades", progress: 31, goal: 50, icon: Flag, complete: false },
-  { title: "Meta reproductiva", description: "Registra 25 eventos reproductivos", progress: 8, goal: 25, icon: Sparkles, complete: false },
-];
-
-function BeefIcon(props: React.ComponentProps<typeof Trophy>) {
-  return <Trophy {...props} />;
-}
+import { getAchievements, type Achievement, type AchievementSummary } from "@/features/achievements/api";
+import { ApiError } from "@/lib/api/client";
+import { Button } from "@/components/ui/button";
 
 export default function AchievementsPage() {
-  const { user } = useAuth();
-  const completed = achievements.filter((item) => item.complete).length;
-
-  if (user?.role !== "OWNER") return <div className="mx-auto max-w-3xl p-6 md:p-8"><h1 className="text-2xl font-semibold">Logros</h1><p className="mt-2 text-sm text-muted-foreground">Esta vista está disponible para administración.</p></div>;
-
-  return <div className="mx-auto max-w-6xl space-y-7 p-6 md:p-8">
-    <header><p className="text-sm font-medium text-primary">Progreso de la granja</p><h1 className="mt-1 text-3xl font-semibold">Logros</h1><p className="mt-2 text-sm text-muted-foreground">Un vistazo a las metas alcanzadas y las que siguen en camino.</p></header>
-    <section className="grid gap-5 md:grid-cols-[1.1fr_2fr]">
-      <div className="flex min-h-52 flex-col justify-between rounded-lg border bg-card p-6"><div className="flex items-start justify-between"><div><p className="text-sm text-muted-foreground">Logros completados</p><p className="mt-2 text-4xl font-semibold">{completed}<span className="text-xl text-muted-foreground"> / {achievements.length}</span></p></div><div className="rounded-md bg-primary/10 p-3 text-primary"><Trophy className="h-6 w-6" /></div></div><div><div className="mb-2 flex justify-between text-xs text-muted-foreground"><span>Progreso general</span><span>{Math.round((completed / achievements.length) * 100)}%</span></div><div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${(completed / achievements.length) * 100}%` }} /></div></div></div>
-      <div className="flex min-h-52 flex-col justify-between rounded-lg border bg-card p-6"><div className="flex items-start justify-between"><div><p className="text-sm text-muted-foreground">Próximo objetivo</p><h2 className="mt-2 text-xl font-semibold">Rodeo en crecimiento</h2><p className="mt-1 text-sm text-muted-foreground">Alcanza 100 animales registrados</p></div><Award className="h-7 w-7 text-primary" /></div><div><div className="mb-2 flex justify-between text-sm"><span>82 de 100 animales</span><span className="text-muted-foreground">82%</span></div><div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: "82%" }} /></div></div></div>
-    </section>
-    <section className="space-y-3"><div className="flex items-center justify-between"><h2 className="font-semibold">Todas las metas</h2><span className="text-sm text-muted-foreground">{achievements.length} logros</span></div><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{achievements.map((item) => { const Icon = item.icon; const percent = Math.min(100, Math.round((item.progress / item.goal) * 100)); return <article key={item.title} className="flex min-h-48 flex-col justify-between rounded-lg border bg-card p-5"><div className="flex gap-3"><div className={`rounded-md p-2 ${item.complete ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}><Icon className="h-5 w-5" /></div><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-medium">{item.title}</h3>{item.complete && <span className="rounded-sm bg-primary/10 px-2 py-0.5 text-xs text-primary">Completado</span>}</div><p className="mt-1 text-sm text-muted-foreground">{item.description}</p></div></div><div><div className="mb-2 flex justify-between text-xs text-muted-foreground"><span>{item.progress} de {item.goal}</span><span>{percent}%</span></div><div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} /></div></div></article>; })}</div></section>
-    <p className="flex items-center gap-2 text-xs text-muted-foreground"><Medal className="h-4 w-4" />Los objetivos y avances mostrados son ilustrativos.</p>
+  const { user, token } = useAuth();
+  const [data, setData] = useState<AchievementSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    if (!token || user?.role !== "OWNER") return;
+    let cancelled = false;
+    async function load() {
+      setLoading(true); setError("");
+      try { const summary = await getAchievements(token!); if (!cancelled) setData(summary); }
+      catch (err) { if (!cancelled) setError(err instanceof ApiError ? err.message : "No se pudo cargar el progreso."); }
+      finally { if (!cancelled) setLoading(false); }
+    }
+    void load();
+    return () => { cancelled = true; };
+  }, [token, user?.role, refresh]);
+  if (user?.role !== "OWNER") return null;
+  const next = data?.achievements.filter((item) => !item.complete).sort((a, b) => b.percent - a.percent)[0];
+  return <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-8">
+    <header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-primary">Progreso de la granja</p><h1 className="text-3xl font-semibold">Logros</h1><p className="mt-2 text-sm text-muted-foreground">Metas predefinidas calculadas con los registros de tu granja.</p></div><Button variant="outline" disabled={loading} onClick={() => setRefresh((value) => value + 1)}>Actualizar progreso</Button></header>
+    {error && <p role="alert" className="rounded-lg border border-destructive/40 p-4 text-sm text-destructive">{error}</p>}
+    {loading && <p role="status" className="py-12 text-center text-muted-foreground">Calculando tu progreso...</p>}
+    {!loading && !error && data && <>
+      <section className="grid gap-5 md:grid-cols-2"><article className="rounded-lg border bg-card p-6"><Trophy className="mb-4 h-7 w-7 text-primary" /><p className="text-sm text-muted-foreground">Logros completados</p><p className="mt-2 text-4xl font-semibold">{data.completed} <span className="text-xl text-muted-foreground">/ {data.total}</span></p><p className="mt-3 text-sm text-muted-foreground">{data.total ? Math.round(data.completed / data.total * 100) : 0}% de las metas alcanzadas</p></article><article className="rounded-lg border bg-card p-6"><Award className="mb-4 h-7 w-7 text-primary" /><p className="text-sm text-muted-foreground">Próximo objetivo</p><h2 className="mt-2 text-xl font-semibold">{next?.title ?? "¡Todas las metas completadas!"}</h2><p className="mt-2 text-sm text-muted-foreground">{next?.description ?? "Continúa manteniendo actualizados los registros de tu granja."}</p>{next && <Progress item={next} />}</article></section>
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{data.achievements.map((item) => <article key={item.id} className="flex flex-col justify-between rounded-lg border bg-card p-5"><div><div className="mb-3 flex items-center gap-2">{item.complete ? <CheckCircle2 className="h-5 w-5 text-primary" /> : <Trophy className="h-5 w-5 text-muted-foreground" />}<h2 className="font-semibold">{item.title}</h2></div><p className="text-sm text-muted-foreground">{item.description}</p>{item.complete && <p className="mt-2 text-xs font-semibold text-primary">Completado</p>}</div><Progress item={item} /></article>)}</section>
+      <p className="text-xs text-muted-foreground">Actualizado: {new Date(data.calculatedAt).toLocaleString("es-BO", { timeZone: "America/La_Paz" })}</p><p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">{data.note}</p>
+    </>}
   </div>;
+}
+function Progress({ item }: { item: Achievement }) {
+  return <div className="mt-5"><div className="mb-2 flex justify-between gap-2 text-xs text-muted-foreground"><span>{item.progress} / {item.goal}</span><span>{item.percent}%</span></div><div role="progressbar" aria-label={item.title} aria-valuemin={0} aria-valuemax={item.goal} aria-valuenow={Math.min(item.progress, item.goal)} className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${item.percent}%` }} /></div></div>;
 }

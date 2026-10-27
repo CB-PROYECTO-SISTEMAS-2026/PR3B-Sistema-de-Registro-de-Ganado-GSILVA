@@ -141,13 +141,18 @@ El sistema debe permitir el registro de operaciones ganaderas (animales, pesajes
 
 ---
 
-## 10. Chatbot: Gemini 2.0 Flash + Function Calling
+## 10. Chatbot: Gemini Flash + Function Calling (MVP implementado)
 
-**Decisión:** Implementar el chatbot con **Gemini 2.0 Flash** usando el patrón de **Function Calling**.
+**Decisión:** Chatbot con **Gemini Flash** (API Google AI Studio) + **Function Calling**, orquestado en NestJS.
 
-### ¿Por qué un LLM?
-
-Un chatbot basado solo en reglas (botones, palabras clave) no entiende preguntas en lenguaje libre como "¿qué animales del corral Norte no fueron vacunados este mes?". Un LLM sí puede interpretarlas.
+**Estado actual (MVP):**
+- Modelo por defecto: `gemini-3.6-flash` (fallback a `gemini-3.8-flash` si hay 503/demanda).
+- Variable opcional: `GEMINI_MODEL` / `GEMINI_API_KEY` en `backend/.env`.
+- Persistencia: `ChatConversation` + `ChatMessage` (online-only; no PowerSync).
+- Endpoints: `POST /chat`, `GET /chat/conversations`, `GET /chat/conversations/:id`.
+- Cupo mensual: `PlanAccessService.assertAiQuota` según `Subscription.maxAiMessages` del plan Stripe (20 / 100 / 500 / 2000).
+- UI: ruta `/chat` + FAB, historial, búsqueda, streaming SSE, Markdown (listas/tablas/código).
+- Tools: hato/salud/actividades + pesajes + reproducción (gated) + metadatos de reportes.
 
 ### ¿Por qué Function Calling y no Text-to-SQL?
 
@@ -155,42 +160,63 @@ Un chatbot basado solo en reglas (botones, palabras clave) no entiende preguntas
 |---|---|---|
 | El LLM genera SQL libre | No | Sí → riesgo de queries incorrectas |
 | Seguridad | Alto (Prisma valida) | Bajo (SQL crudo) |
-| Con 18+ tablas relacionadas | Predecible | Propenso a errores de JOIN |
+| Con muchas tablas relacionadas | Predecible | Propenso a errores de JOIN |
 | Testeable | Fácil | Difícil |
 
-Con Function Calling, el LLM solo decide **qué función llamar** y con qué parámetros. NestJS ejecuta la query con Prisma. El LLM nunca toca la base directamente.
+El LLM solo elige **qué función llamar**. NestJS ejecuta Prisma. El LLM no toca SQL.
 
-### ¿Por qué Gemini Flash y no Groq?
+### Tools del MVP (solo consulta)
 
-Benchmark de multi-turn tool calling 2026:
-- **Gemini 2.0 Flash:** 100% tasa de éxito, $0 en free tier de AI Studio.
-- **Groq:** timeouts y errores `tool_use_failed` en conversaciones de varios turnos. Descartado para uso en producción.
+| Tool | Uso |
+|---|---|
+| `getAnimalsByCorral` | Animales activos de un corral |
+| `getAnimalDetail` | Detalle por id o tag |
+| `getVaccinationHistory` | Vacunas de un animal |
+| `getDeaths` | Muertes (filtro opcional por fechas) |
+| `getActivitiesByAnimal` | Actividades de un animal |
+| `getPending` | Actividades pendientes |
+| `getWeightHistory` | Pesajes de un animal |
+| `getBreedings` | Reproducción (requiere plan con `REPRODUCTION`) |
+| `getReports` | Metadatos de reportes subidos (no lee el archivo) |
 
-### El chatbot solo funciona con conexión
+**Solo consulta (lectura).** No hay escritura/registro vía chat.
 
-El LLM requiere internet para responder. Sin red, el chatbot no está disponible. Los registros de campo se hacen sin chatbot, con los formularios offline.
+**Pendiente de dominio:** ventas, compras, reportes financieros (cuando exista el módulo FINANCE).
+
+**Fuera de alcance:** análisis de imágenes; Whisper on-device (decidir con el cliente; MVP usa Web Speech).
+
+### Ventajas
+
+- Preguntas en lenguaje natural sobre datos reales de la granja.
+- Seguro: sin SQL libre.
+- Costo $0 en free tier de AI Studio (dentro de límites).
+- Cupo alineado al plan Stripe ya existente.
+
+### Limitaciones
+
+- Requiere red (LLM + chat).
+- Alcance acotado a las tools del MVP.
+- Modelos Flash pueden devolver 503 en picos de demanda (hay reintento / fallback).
+- Gemini 3 exige reenviar `thoughtSignature` en function calls (implementado vía REST).
 
 ---
 
-## 11. Entrada de voz: Whisper en el navegador (`whisper-small`)
+## 11. Entrada de voz: Web Speech API (MVP) — Whisper pendiente
 
-**Decisión:** Usar **browser-whisper** con el modelo `whisper-small` para transcripción de audio a texto.
+**Decisión MVP:** Usar **Web Speech API** (`SpeechRecognition` / `webkitSpeechRecognition`) en el navegador, español.
 
-**Por qué no Web Speech API:**
-- Requiere internet (manda el audio a servidores de Google).
-- No funciona en Firefox.
-- No funciona offline (incompatible con el uso en el campo).
+**Por qué Web Speech en el MVP (frente a Whisper):**
+- Sin descarga de ~510 MB.
+- Arranque inmediato; integración simple.
+- El chat **ya exige internet**, así que la dependencia de red del STT no empeora el escenario online.
 
-**Por qué Whisper en el browser:**
-- Corre **localmente** en el dispositivo, sin API key, sin costo por minuto.
-- Se cachea tras la primera descarga; funciona offline.
-- **Español tiene 2.9% de error** (mejor que todos los otros idiomas evaluados).
-- Compatible con Next.js / TypeScript / PWA.
+**Limitaciones de Web Speech:**
+- Solo **Chrome / Edge** (no Firefox).
+- Envía audio a servidores de Google (necesita red).
+- No sirve offline en campo.
+- A veces falla con error `network` (reintento liviano en el cliente).
 
-**Modelo elegido (`whisper-small`, ~510 MB):**
-- Balance entre precisión y peso de descarga.
-- `whisper-tiny` (64 MB) es menos preciso para términos técnicos ganaderos.
-- `whisper-large-v3-turbo` (2.7 GB) es demasiado pesado para tablets de campo.
+**Mejora futura (documentada originalmente):** `browser-whisper` con `whisper-small` (~510 MB), on-device, cacheable, mejor para tablets de campo y offline. Queda como fase posterior; no está en el código del MVP.
 
 ---
 
@@ -208,11 +234,12 @@ El LLM requiere internet para responder. Sin red, el chatbot no está disponible
 | Hosting backend | Render (NestJS + PowerSync) | **$0** |
 | Hosting frontend | Vercel | **$0** |
 | Autenticación | JWT propio (Service Worker) | **$0** |
-| LLM Chatbot | Gemini 2.0 Flash (AI Studio) | **$0** |
-| Speech-to-Text | browser-whisper (`whisper-small`) | **$0** |
+| LLM Chatbot | Gemini Flash (AI Studio) + Function Calling | **$0** |
+| Speech-to-Text (MVP) | Web Speech API (Chrome/Edge) | **$0** |
+| Speech-to-Text (futuro) | browser-whisper `whisper-small` | **$0** |
 
 **Costo total de desarrollo y demo: $0.**
 
 ---
 
-*Informe generado para el equipo de desarrollo del proyecto universitario PR3B.*
+*Informe generado para el equipo de desarrollo del proyecto universitario PR3B. Actualizado con el MVP de chat implementado.*

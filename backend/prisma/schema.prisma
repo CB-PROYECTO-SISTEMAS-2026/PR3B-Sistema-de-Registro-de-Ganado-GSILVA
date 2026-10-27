@@ -14,7 +14,7 @@ model Activity {
   priority                          ActivityPriority @default(MEDIUM)
   expirationDate                    DateTime?
   status                            ActivityStatus   @default(PENDING)
-  category                          ActivityCategory @default(GENERAL)
+  category                          ActivityCategory
   registerDate                      DateTime         @default(now())
   updateDate                        DateTime         @updatedAt
   userId                            String           @db.Uuid
@@ -170,9 +170,14 @@ model User {
   customRolesOwned                      CustomRole[]     @relation("CustomRoleOwner")
   Death                                 Death[]
   Transfer                              Transfer[]
+  NoveltyAuthor                         Novelty[]        @relation("NoveltyAuthor")
+  NoveltyOwner                          Novelty[]        @relation("NoveltyOwner")
   UserSubscriptions                     UserSubscription[] @relation("UserSubscriptionOwner")
   CurrentSubscription                   UserSubscription?  @relation("UserCurrentSubscription")
   Payments                              Payment[]
+  ChatConversationsOwned                ChatConversation[] @relation("ChatConversationOwner")
+  ChatConversationsAuthored             ChatConversation[] @relation("ChatConversationAuthor")
+  ChatMessagesOwned                     ChatMessage[]      @relation("ChatMessageOwner")
 }
 
 model CustomRole {
@@ -481,7 +486,6 @@ enum ActivityCategory {
   WEIGHING
   PREGNANCY_CHECK
   VACCINATION
-  GENERAL
   CALVING
   INSEMINATION
 }
@@ -573,6 +577,23 @@ enum AnimalGender {
   FEMALE
 }
 
+model Novelty {
+  id           String      @id @default(uuid()) @db.Uuid
+  title        String
+  description  String?
+  type         NoveltyType
+  location     String?
+  registerDate DateTime    @default(now())
+  updateDate   DateTime    @updatedAt
+  userId       String      @db.Uuid
+  ownerId      String      @db.Uuid
+  User         User        @relation("NoveltyAuthor", fields: [userId], references: [id], onDelete: Restrict)
+  Owner        User        @relation("NoveltyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, registerDate])
+  @@index([userId, registerDate])
+}
+
 model Death {
   id           String   @id @default(uuid()) @db.Uuid
   animalId     String   @unique @db.Uuid
@@ -587,6 +608,37 @@ model Death {
 
   @@index([userId])
   @@index([date])
+}
+
+model ChatConversation {
+  id           String        @id @default(uuid()) @db.Uuid
+  title        String?
+  ownerId      String        @db.Uuid
+  userId       String        @db.Uuid
+  registerDate DateTime      @default(now())
+  updateDate   DateTime      @updatedAt
+  Owner        User          @relation("ChatConversationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  User         User          @relation("ChatConversationAuthor", fields: [userId], references: [id], onDelete: Cascade)
+  messages     ChatMessage[]
+
+  @@index([ownerId, updateDate])
+  @@index([userId, updateDate])
+}
+
+model ChatMessage {
+  id             String           @id @default(uuid()) @db.Uuid
+  conversationId String           @db.Uuid
+  ownerId        String           @db.Uuid
+  role           ChatMessageRole
+  content        String
+  toolName       String?
+  toolPayload    Json?
+  registerDate   DateTime         @default(now())
+  Conversation   ChatConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  Owner          User             @relation("ChatMessageOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, registerDate])
+  @@index([ownerId, role, registerDate])
 }
 
 enum AnimalStatus {
@@ -606,4 +658,18 @@ enum UserRole {
   WORKER
   VETERINARIAN
   PARTNER
+}
+
+enum NoveltyType {
+  PATRULLAJE
+  INTRUSION
+  INCIDENTE
+  MANTENIMIENTO
+  OTRO
+}
+
+enum ChatMessageRole {
+  USER
+  ASSISTANT
+  TOOL
 }

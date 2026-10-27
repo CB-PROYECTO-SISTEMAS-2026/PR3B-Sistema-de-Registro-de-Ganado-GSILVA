@@ -52,7 +52,9 @@ export class UsersService {
   async update(currentUserId: string, id: string, dto: UpdateUserDto) {
     const ownerId = await this.ownerId(currentUserId);
     await this.assertMember(id, ownerId);
-    if (dto.role === 'OWNER') throw new ConflictException('No se puede asignar el rol de Administrador a un funcionario');
+    if (dto.role === 'OWNER') {
+      throw new ConflictException('No se puede asignar el rol Administrador a un funcionario');
+    }
     if (id === ownerId && (dto.role || dto.status)) throw new ConflictException('No se puede cambiar el rol ni el estado del administrador principal');
     if (dto.customRoleId) await this.assertRoleOwner(dto.customRoleId, ownerId);
     try {

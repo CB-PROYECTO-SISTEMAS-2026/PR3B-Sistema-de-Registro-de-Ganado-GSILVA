@@ -151,6 +151,16 @@ export class SubscriptionService {
   async me(userId: string) {
     const { ownerId, plan, subscription: current } = await this.planAccess.getAccess(userId);
     const usage = await this.planAccess.countUsage(ownerId);
+    const startOfMonth = new Date();
+    startOfMonth.setUTCDate(1);
+    startOfMonth.setUTCHours(0, 0, 0, 0);
+    const aiUsed = await this.prisma.chatMessage.count({
+      where: {
+        ownerId,
+        role: 'USER',
+        registerDate: { gte: startOfMonth },
+      },
+    });
 
     return {
       plan: this.toPlan(plan),
@@ -161,7 +171,7 @@ export class SubscriptionService {
         animals: { used: usage.animals, limit: plan.maxAnimals },
         users: { used: usage.users, limit: plan.maxUsers },
         corrals: { used: usage.corrals, limit: plan.maxCorrals },
-        aiMessages: { used: 0, limit: plan.maxAiMessages },
+        aiMessages: { used: aiUsed, limit: plan.maxAiMessages },
       },
     };
   }

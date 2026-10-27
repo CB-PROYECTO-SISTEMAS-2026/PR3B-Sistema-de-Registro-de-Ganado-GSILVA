@@ -1,5 +1,6 @@
-import { apiFetch } from "@/lib/api/client";
-import { downloadFile, uploadFile } from "@/lib/api/files";
+import type { ActivityFieldsValue, ActivityFieldsUpdate } from "./components/ActivityFields";
+import { API_URL, ApiError, apiFetch } from "@/lib/api/client";
+import { downloadFile } from "@/lib/api/files";
 import type { AnimalListFilters, AnimalListResponse } from "@/features/herd/types";
 
 export interface BreedingRecord {
@@ -21,7 +22,7 @@ export function listBreedingsRequest(token: string) {
   return apiFetch<BreedingRecord[]>("/breedings", { token });
 }
 
-export function createCalvingRequest(token: string, payload: {
+export function createCalvingRequest(token: string, payload: ActivityFieldsValue & {
   breedingId: string;
   date: string;
   corralId?: string;
@@ -35,7 +36,7 @@ export function updateCalvingRequest(token: string, id: string, payload: { date:
   return apiFetch(`/reproductive-records/calvings/${id}`, { method: "PATCH", body: payload, token });
 }
 
-export function createPregnancyCheckRequest(token: string, payload: {
+export function createPregnancyCheckRequest(token: string, payload: ActivityFieldsValue & {
   breedingId: string;
   date: string;
   method: "RECTAL" | "ULTRASOUND";
@@ -54,7 +55,7 @@ export function updatePregnancyCheckRequest(token: string, id: string, payload: 
   return apiFetch(`/reproductive-records/pregnancy-checks/${id}`, { method: "PATCH", body: payload, token });
 }
 
-export function createPregnancyLossRequest(token: string, payload: {
+export function createPregnancyLossRequest(token: string, payload: ActivityFieldsValue & {
   breedingId: string;
   date: string;
   type: "ABORTION" | "EMBRYONIC_LOSS" | "STILLBIRTH" | "OTHER";
@@ -95,7 +96,7 @@ export interface WeightingRecordInput {
   weight: number;
 }
 
-export interface ArtificialInseminationInput {
+export interface ArtificialInseminationInput extends ActivityFieldsValue {
   fatherId: string;
   motherIds: string[];
   date: string;
@@ -129,7 +130,7 @@ export function createVaccineRequest(
 
 export function createVaccinationRequest(
   token: string,
-  payload: {
+  payload: ActivityFieldsValue & {
     animalIds: string[];
     vaccineId: string;
     date: string;
@@ -147,14 +148,14 @@ export function createVaccinationRequest(
 export function updateVaccinationRequest(
   token: string,
   id: string,
-  payload: { date: string; vaccineId: string; doseAmount?: number; observation?: string },
+  payload: Partial<ActivityFieldsUpdate> & { date: string; vaccineId: string; doseAmount?: number; observation?: string },
 ) {
   return apiFetch(`/vaccinations/${id}`, { method: "PATCH", body: payload, token });
 }
 
 export function createWeightingRequest(
   token: string,
-  payload: {
+  payload: ActivityFieldsValue & {
     date: string;
     observation?: string;
     records: WeightingRecordInput[];
@@ -170,7 +171,7 @@ export function createWeightingRequest(
 export function updateWeightingRequest(
   token: string,
   id: string,
-  payload: { date: string; observation?: string; records: WeightingRecordInput[] },
+  payload: Partial<ActivityFieldsUpdate> & { date: string; observation?: string; records: WeightingRecordInput[] },
 ) {
   return apiFetch(`/weightings/${id}`, { method: "PATCH", body: payload, token });
 }
@@ -188,7 +189,7 @@ export function createArtificialInseminationRequest(
 export function updateArtificialInseminationRequest(
   token: string,
   id: string,
-  payload: { fatherId: string; motherId: string; date: string; observation?: string },
+  payload: Partial<ActivityFieldsUpdate> & { fatherId: string; motherId: string; date: string; observation?: string },
 ) {
   return apiFetch(`/breedings/${id}/artificial-insemination`, {
     method: "PATCH",
@@ -205,6 +206,12 @@ export function downloadWeightingTemplateRequest(token: string) {
   );
 }
 
-export function importWeightingsRequest(token: string, file: File) {
-  return uploadFile<ImportReport>("/weightings/import", token, file);
+export async function importWeightingsRequest(token: string, file: File, fields: ActivityFieldsValue) {
+  const body = new FormData();
+  body.append("file", file);
+  for (const [key, value] of Object.entries(fields)) if (value) body.append(key, value);
+  const response = await fetch(`${API_URL}/weightings/import`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, credentials: "include", body });
+  const result = await response.json();
+  if (!response.ok) throw new ApiError(Array.isArray(result.message) ? result.message.join(", ") : result.message ?? "No se pudo importar el archivo.", response.status);
+  return result as ImportReport;
 }

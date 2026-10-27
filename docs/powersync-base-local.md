@@ -30,6 +30,8 @@ Escritura offline: la app puede hacer `INSERT` en SQLite. Esos cambios quedan en
 
 No sincronizar: `User.password`, billing, chat, reportes. `User` no está en la publication.
 
+Tablas clínicas de actividades (vacunación/pesaje/reproducción) sí van en la publication: `Vaccine`, `Vaccination`, `VaccinationDetail`, `Weighting`, `WeightingDetail`, `Breeding`, `Calving`, `PregnancyCheck`, `PregnancyLoss`. Si la publication ya existía, hay que agregarlas con `ALTER PUBLICATION powersync ADD TABLE ...` (ver `backend/powersync/neon-replication.sql`) y reiniciar el contenedor PowerSync.
+
 ---
 
 ## 2. Prerrequisitos

@@ -1,5 +1,7 @@
 # Revisión de integración y SQA — 27/10/2026
 
+> Actualización: después de la revisión inicial se autorizó ejecutar la integración en `s2/bonny-crespo`. La sección final registra la resolución y las comprobaciones; el diagnóstico inicial se conserva como antecedente.
+
 Revisión de `docs/SQA.xlsx`, historial actualizado mediante `git fetch origin --prune` y simulaciones con `git merge-tree --write-tree`. No se realizó ningún merge en el repositorio de trabajo ni se modificó el código existente.
 
 ## Estado de las ramas
@@ -54,3 +56,27 @@ El commit `4a4e366` de Victoria incluye cambios para mensajes de usuarios, estad
 5. Compilar y validar los 16 casos de SQA, incluyendo acceso directo por URL/API, perfiles, edición de usuarios, ocupación de corrales y sincronización entre dueño y funcionarios.
 
 Esta revisión cubre historial, contenido y conflictos de integración. No se ejecutaron compilaciones, migraciones ni pruebas funcionales, y no se hicieron commits ni pushes en el repositorio original.
+
+## Ejecución de la integración autorizada
+
+- Se guardaron los cambios locales en `2b230f0`, con la identidad Git existente de Bonny Crespo, y se integró `8382a3c` mediante un merge normal, conservando los commits y autores originales de los compañeros.
+- Se priorizó el formulario de Victoria, con edición de usuarios, segundo nombre y estados de envío. Su expresión regular Unicode y bloqueo del rol `OWNER` se conservaron junto con el recorte de espacios, mensajes locales y protección del rol/estado del dueño.
+- Se conservó `OwnerGuard` para Usuarios y las protecciones locales de roles para las mutaciones de ganado. Se mantuvieron las correcciones locales de pertenencia a granja, PowerSync, conteo de animales activos y capacidad al registrar/importar animales.
+- Se conservó la comprobación de capacidad de Victoria en `CorralService.update`, eliminando el bloque local duplicado. El mínimo del formulario sigue siendo al menos 1.
+- Se priorizó el espacio de trabajo remoto, con `/dashboard` para funcionarios y restricciones de navegación remotas para Animales/Corrales. La API conserva los permisos técnicos de gestión de ganado. El helper local de acceso se alineó con la política remota para evitar dos reglas de navegación contradictorias.
+- Se ajustó la prueba de campos de actividades para importar `jest` en ESM y admitir la propiedad `include` que incorporó el servicio remoto, manteniendo la comprobación de los datos persistidos.
+- Se regeneró Prisma Client localmente y la caché de compilación. No se aplicaron migraciones ni cambios a una base de datos.
+
+Validación realizada:
+
+| Comprobación | Resultado |
+| --- | --- |
+| Backend: `npm run build` | Correcto. Se instaló localmente la dependencia `@google/generative-ai` ya declarada en el lockfile remoto; el archivo descargado se verificó contra su integridad SHA-512. |
+| Frontend: `npm run build` | Correcto, incluyendo TypeScript y generación de páginas. Serwist advierte que cuatro archivos WASM de más de 2 MB quedan fuera de la precaché. |
+| Backend: `node test/sqa-integration.test.cjs` después de compilar | 10 pruebas correctas de validación, permisos, propiedad de granja, capacidad y tablero. |
+| Backend: `node test/us17-us18-us22.test.cjs` | 12 pruebas correctas de reportes, permisos y espacio de trabajo. |
+| Jest ESM, usando `src/modules/activity/jest.config.cjs` y `--testRegex '(activity-dates|activity-fields).spec.ts$'` | 36 pruebas correctas en dos suites. Requiere `NODE_OPTIONS=--experimental-vm-modules`. |
+
+La discrepancia de fechas futuras en registros de actividades sigue pendiente: se respetó la implementación remota. Las pruebas automatizadas no equivalen a aprobar los 16 bugs de SQA mediante pruebas de interfaz con datos reales.
+
+Para incorporar esta integración, cada compañero debe actualizar referencias y hacer un merge normal de `origin/s2/bonny-crespo` desde su rama. Evitar squash y rebase de los commits compartidos. Si su rama no tiene commits nuevos respecto de las puntas revisadas, podrá avanzar directamente; los cambios posteriores pueden introducir conflictos nuevos.

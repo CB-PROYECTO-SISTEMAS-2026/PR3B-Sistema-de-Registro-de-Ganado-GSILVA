@@ -1,26 +1,24 @@
 "use client";
 
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
+import { ChatFab } from "@/components/chat/ChatFab";
 import { Navbar } from "@/components/layout/Navbar";
 import { Sidebar } from "@/components/layout/Sidebar";
-import { canAccess, homeFor } from "@/features/auth/access";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { canAccessWorkspace } from "@/features/workspace/access";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, isLoading } = useAuth();
-  const allowed = canAccess(user?.role, pathname);
 
   useEffect(() => {
     if (!isLoading && !user) {
       router.replace("/login");
-    } else if (user && !allowed && pathname === "/dashboard") {
-      router.replace(homeFor(user.role));
     }
-  }, [isLoading, user, router, allowed, pathname]);
+  }, [isLoading, user, router]);
 
   if (isLoading || !user) {
     return (
@@ -35,26 +33,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <Sidebar />
       <div className="flex flex-1 flex-col min-w-0">
         <Navbar />
-        <main className="flex-1 overflow-x-hidden">
-          {allowed ? (
-            children
-          ) : (
-            <div className="mx-auto max-w-md px-6 py-16 text-center">
-              <h1 className="text-xl font-semibold">No tienes acceso a esta sección</h1>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Tu rol no tiene permiso para ver esta página. Si crees que es un error, habla
-                con el administrador de la granja.
-              </p>
-              <Link
-                href={homeFor(user.role)}
-                className="mt-6 inline-block text-sm font-medium text-primary underline"
-              >
-                Volver al inicio
-              </Link>
-            </div>
-          )}
-        </main>
+        <main className="flex-1 overflow-x-hidden">{canAccessWorkspace(user.role, pathname) ? children : <div className="mx-auto max-w-2xl space-y-4 p-8"><h1 className="text-2xl font-semibold">Acceso restringido</h1><p className="text-muted-foreground">Esta sección es exclusiva de administración. Puedes consultar tus tareas y documentos en tu espacio de trabajo.</p><Link href="/dashboard" className="inline-block rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Ir a mi espacio</Link></div>}</main>
       </div>
+      {user.role === "OWNER" && <ChatFab />}
     </div>
   );
 }

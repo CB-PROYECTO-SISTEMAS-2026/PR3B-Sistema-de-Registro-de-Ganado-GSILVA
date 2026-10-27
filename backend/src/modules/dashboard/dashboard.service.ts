@@ -1,13 +1,29 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 
 @Injectable()
 export class DashboardService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async workspace(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, userId: true, role: true } });
+    if (!user) throw new NotFoundException('Usuario no encontrado');
+    const ownerId = user.role === 'OWNER' ? user.id : user.userId ?? user.id;
+    const [tasks, reports] = await Promise.all([
+      this.prisma.activity.findMany({
+        where: { responsibleId: userId, User_Activity_userIdToUser: { OR: [{ id: ownerId }, { userId: ownerId }] } },
+        select: { id: true, title: true, description: true, status: true, priority: true, category: true, expirationDate: true },
+        orderBy: [{ expirationDate: 'asc' }, { registerDate: 'desc' }],
+      }),
+      this.prisma.report.count({ where: { ownerId, uploadedById: userId } }),
+    ]);
+    return { tasks, reports, metrics: { pending: tasks.filter((item) => item.status === 'PENDING').length, completed: tasks.filter((item) => item.status === 'COMPLETED').length } };
+  }
+
   async summary(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, userId: true, role: true } });
     if (!user) throw new NotFoundException('Usuario no encontrado');
+    if (user.role !== 'OWNER') throw new ForbiddenException('El resumen administrativo es exclusivo del administrador');
     const ownerId = user.role === 'OWNER' ? user.id : (user.userId ?? user.id);
     const [animals, corrals, pending, myTasks, created, recent, completedPregnancyChecks] = await Promise.all([
       this.prisma.animal.count({ where: { userId: ownerId, status: 'ACTIVE' } }),

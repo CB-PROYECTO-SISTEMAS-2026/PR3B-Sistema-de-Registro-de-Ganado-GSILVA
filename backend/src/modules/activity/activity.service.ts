@@ -1,3 +1,4 @@
+import { validateDeadline } from './activity-dates';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
@@ -98,6 +99,7 @@ export class ActivityService {
   }
 
   async create(userId: string, dto: CreateActivityDto) {
+    validateDeadline(dto.expirationDate);
     const ownerId = await this.ownerId(userId);
     const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     if (!actor) throw new NotFoundException('Usuario no encontrado');
@@ -163,9 +165,10 @@ export class ActivityService {
     ) {
       throw new BadRequestException('No se puede cambiar la categoría de un registro especializado');
     }
+    if (dto.expirationDate && dto.expirationDate.slice(0, 10) !== existing.expirationDate?.toISOString().slice(0, 10)) validateDeadline(dto.expirationDate);
     const responsibleId = actor.role === 'OWNER' ? dto.responsibleId : userId;
     const corralIds = dto.corralIds || (dto.corralId ? [dto.corralId] : undefined);
-    if (corralIds) await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds);
+    await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds ?? []);
     return this.prisma.$transaction(async (tx) => {
       if (corralIds) await tx.activityCorral.deleteMany({ where: { activityId: id } });
       return tx.activity.update({ where: { id }, data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, status: dto.status, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId, animalId: dto.animalId, corralId: corralIds?.[0], ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}) }, include: this.include });

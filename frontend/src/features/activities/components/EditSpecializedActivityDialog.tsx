@@ -1,5 +1,7 @@
 "use client";
 
+import { deadlineMaximum, animalDateMinimum, recordDateError } from "../dates";
+
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Dna, Scale, Syringe } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,7 +9,8 @@ import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "@/component
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
-import type { Activity } from "../api";
+import { type Activity } from "../api";
+import { ActivityFields, activityFieldsUpdate, emptyActivityFields } from "./ActivityFields";
 import {
   listVaccinesRequest,
   listLivestockAnimalsRequest,
@@ -26,6 +29,7 @@ interface EditSpecializedActivityDialogProps {
 
 export function EditSpecializedActivityDialog({ activity, onOpenChange, onSuccess }: EditSpecializedActivityDialogProps) {
   const { token } = useAuth();
+  const [activityFields, setActivityFields] = useState({ ...emptyActivityFields });
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [vaccines, setVaccines] = useState<VaccineOption[]>([]);
   const [date, setDate] = useState("");
@@ -41,9 +45,10 @@ export function EditSpecializedActivityDialog({ activity, onOpenChange, onSucces
 
   useEffect(() => {
     if (!activity) return;
+    setActivityFields({ title: activity.title, description: activity.description ?? "", priority: activity.priority, expirationDate: activity.expirationDate?.slice(0, 10) ?? "", responsibleId: activity.responsibleId ?? "" });
     const detailDate = activity.Vaccination?.date ?? activity.Weighting?.date ?? activity.Breeding?.date;
     setDate(detailDate?.slice(0, 10) ?? "");
-    setObservation(activity.Vaccination?.observation ?? activity.Weighting?.observation ?? activity.description ?? "");
+    setObservation(activity.Vaccination?.observation ?? activity.Weighting?.observation ?? "");
     setVaccineId(activity.Vaccination?.VaccinationDetail[0]?.Vaccine.id ?? "");
     const amount = activity.Vaccination?.VaccinationDetail[0]?.doseAmount;
     setDoseAmount(amount == null ? "" : String(amount));
@@ -54,7 +59,7 @@ export function EditSpecializedActivityDialog({ activity, onOpenChange, onSucces
   }, [activity]);
 
   useEffect(() => {
-    if (!activity || !token || activity.category === "WEIGHING") return;
+    if (!activity || !token) return;
     let cancelled = false;
     async function loadOptions() {
       setIsLoading(true);
@@ -93,15 +98,20 @@ export function EditSpecializedActivityDialog({ activity, onOpenChange, onSucces
   const specializedType = activity?.category === "VACCINATION" ? "vaccination" : activity?.category === "WEIGHING" ? "weighting" : "breeding";
   const Icon = specializedType === "vaccination" ? Syringe : specializedType === "weighting" ? Scale : Dna;
 
+  const dateAnimalIds = specializedType === "vaccination" ? [activity?.Vaccination?.Animal.id] : specializedType === "weighting" ? weightRecords.map((record) => record.animalId) : [fatherId, motherId];
+  const dateMinimum = animalDateMinimum(animals.filter((animal) => dateAnimalIds.includes(animal.id)));
+
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const dateError = recordDateError(date, dateMinimum);
+    if (dateError) { setError(dateError); return; }
     if (!token || !activity || !date) return;
     setIsSaving(true);
     setError(null);
     try {
       if (specializedType === "vaccination") {
         if (!vaccineId) throw new Error("Selecciona una vacuna.");
-        await updateVaccinationRequest(token, activity.id, {
+        await updateVaccinationRequest(token, activity.id, { ...activityFieldsUpdate(activityFields),
           date,
           vaccineId,
           doseAmount: doseAmount ? Number(doseAmount) : undefined,
@@ -111,10 +121,10 @@ export function EditSpecializedActivityDialog({ activity, onOpenChange, onSucces
         if (!weightRecords.length || weightRecords.some((record) => !Number.isFinite(record.weight) || record.weight <= 0)) {
           throw new Error("Todos los animales deben tener un peso mayor a cero.");
         }
-        await updateWeightingRequest(token, activity.id, { date, observation: observation || undefined, records: weightRecords });
+        await updateWeightingRequest(token, activity.id, { ...activityFieldsUpdate(activityFields), date, observation: observation || undefined, records: weightRecords });
       } else {
         if (!fatherId || !motherId) throw new Error("Selecciona el toro y la vaca.");
-        await updateArtificialInseminationRequest(token, activity.id, {
+        await updateArtificialInseminationRequest(token, activity.id, { ...activityFieldsUpdate(activityFields),
           fatherId,
           motherId,
           date,
@@ -137,11 +147,21 @@ export function EditSpecializedActivityDialog({ activity, onOpenChange, onSucces
         {error && <p role="alert" className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
         {isLoading && <p className="mt-4 text-sm text-muted-foreground">Cargando animales y vacunas...</p>}
         <form onSubmit={save} className="mt-5 space-y-4">
-          <label className="block text-sm font-medium">Fecha <span className="text-destructive">*</span><span className="relative mt-1.5 block"><CalendarDays className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><input required type="date" value={date} onChange={(event) => setDate(event.target.value)} className="h-10 w-full rounded-md border bg-background pl-10 pr-3 font-normal" /></span></label>
+          <ActivityFields value={activityFields} onChange={setActivityFields} existingExpirationDate={activity?.expirationDate?.slice(0, 10)} />
+          <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
+          <p className="text-sm text-muted-foreground">Modifica los datos del registro y guarda los cambios. La fecha puede ser futura, hasta el fin del año actual, y debe ser posterior al nacimiento de los animales. Los campos con * son obligatorios; las observaciones son opcionales.</p>
+          <p className="text-sm text-muted-foreground">
+            {specializedType === "vaccination"
+              ? "Selecciona la vacuna aplicada. La dosis es la cantidad administrada; consulta la vía de administración indicada para esa vacuna."
+              : specializedType === "weighting"
+                ? "Ingresa el peso de cada animal en kilogramos. Cada valor debe ser mayor a cero."
+                : "Selecciona el toro y la vaca del servicio. La fecha corresponde al día de la inseminación."}
+          </p>
+          <label className="block text-sm font-medium">Fecha <span className="text-destructive">*</span><span className="relative mt-1.5 block"><CalendarDays className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><input required type="date" min={dateMinimum} max={deadlineMaximum()} value={date} onChange={(event) => setDate(event.target.value)} className="h-10 w-full rounded-md border bg-background pl-10 pr-3 font-normal" /></span></label>
           {specializedType === "vaccination" && <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Vacuna <select required value={vaccineId} onChange={(event) => setVaccineId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Seleccionar vacuna</option>{vaccines.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="text-sm font-medium">Dosis aplicada<input type="number" min="0.001" step="0.001" value={doseAmount} onChange={(event) => setDoseAmount(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal" placeholder="Cantidad" /></label>{vaccine?.administrationRoute && <p className="text-sm text-muted-foreground sm:col-span-2">Vía de administración: {vaccine.administrationRoute}</p>}</div>}
           {specializedType === "weighting" && <div className="space-y-2"><h3 className="text-sm font-semibold">Pesos por animal</h3><div className="max-h-56 divide-y overflow-y-auto rounded-md border">{weightRecords.map((record, index) => { const animal = activity?.Weighting?.details.find((detail) => detail.Animal.id === record.animalId)?.Animal; return <label key={record.animalId} className="flex items-center justify-between gap-4 p-3 text-sm"><span>{animal?.tag ?? "Animal"}{animal?.name ? ` · ${animal.name}` : ""}</span><span className="flex items-center gap-2"><input required type="number" min="0.001" step="0.1" value={record.weight} onChange={(event) => setWeightRecords((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, weight: Number(event.target.value) } : item))} className="h-9 w-32 rounded-md border bg-background px-2 text-right" /><span className="text-muted-foreground">kg</span></span></label>; })}</div></div>}
           {specializedType === "breeding" && <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Toro <select required value={fatherId} onChange={(event) => setFatherId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Seleccionar toro</option>{animals.filter((animal) => animal.gender === "MALE").map((animal) => <option key={animal.id} value={animal.id}>{animal.tag}{animal.name ? ` · ${animal.name}` : ""}</option>)}</select></label><label className="text-sm font-medium">Vaca <select required value={motherId} onChange={(event) => setMotherId(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"><option value="">Seleccionar vaca</option>{animals.filter((animal) => animal.gender === "FEMALE").map((animal) => <option key={animal.id} value={animal.id}>{animal.tag}{animal.name ? ` · ${animal.name}` : ""}</option>)}</select></label></div>}
-          <label className="block text-sm font-medium">Observaciones<textarea value={observation} onChange={(event) => setObservation(event.target.value)} className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal" /></label>
+          {specializedType !== "breeding" && <label className="block text-sm font-medium">Observaciones<textarea value={observation} onChange={(event) => setObservation(event.target.value)} className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal" /></label>}
           <div className="flex justify-end gap-2 border-t pt-4"><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button><Button type="submit" disabled={isSaving || isLoading}>{isSaving ? "Guardando..." : "Guardar cambios"}</Button></div>
         </form>
       </DialogPopup>

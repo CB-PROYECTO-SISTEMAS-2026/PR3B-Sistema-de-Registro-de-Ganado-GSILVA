@@ -1,4 +1,4 @@
-export const NAME_REGEX = /^[A-Za-zÁÉÍÓÚÜÑáéíóúüñ' -]+$/;
+export const NAME_REGEX = /^[\p{L}]+(?:[ '\u2019-][\p{L}]+)*$/u;
 
 export const USER_MESSAGES = {
   firstNameLetters: 'El nombre solo puede contener letras',
