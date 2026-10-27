@@ -27,15 +27,20 @@ export class UsersService {
 
   async list(currentUserId: string) {
     const ownerId = await this.ownerId(currentUserId);
-    return this.prisma.user.findMany({ where: { OR: [{ id: ownerId }, { userId: ownerId }] }, select: this.select, orderBy: { firstName: 'asc' } });
+    return this.prisma.user.findMany({ where: { status: 'ACTIVE', OR: [{ id: ownerId }, { userId: ownerId }] }, select: this.select, orderBy: { firstName: 'asc' } });
   }
 
   async create(currentUserId: string, dto: CreateUserDto) {
     const ownerId = await this.ownerId(currentUserId);
     if (dto.role === 'OWNER') throw new ConflictException('No se puede crear otro administrador desde esta cuenta');
+    const existing = await this.prisma.user.findUnique({ where: { email: dto.email }, select: { id: true, userId: true, status: true } });
+    if (existing && !(existing.userId === ownerId && existing.status === 'INACTIVE')) throw new ConflictException('Ya existe un usuario registrado con ese correo');
     if (dto.customRoleId) await this.assertRoleOwner(dto.customRoleId, ownerId);
     await this.planAccess.assertLimit(currentUserId, 'users');
     const password = await bcrypt.hash(dto.password, 10);
+    if (existing) {
+      return this.prisma.user.update({ where: { id: existing.id }, data: { firstName: dto.firstName, secondName: dto.secondName ?? null, lastName: dto.lastName, password, role: dto.role, customRoleId: dto.customRoleId ?? null, status: 'ACTIVE' }, select: this.select });
+    }
     try {
       return await this.prisma.user.create({ data: { firstName: dto.firstName, secondName: dto.secondName, lastName: dto.lastName, email: dto.email, password, role: dto.role, customRoleId: dto.customRoleId, userId: ownerId }, select: this.select });
     } catch (error) {
@@ -47,16 +52,23 @@ export class UsersService {
   async update(currentUserId: string, id: string, dto: UpdateUserDto) {
     const ownerId = await this.ownerId(currentUserId);
     await this.assertMember(id, ownerId);
+    if (dto.role === 'OWNER') throw new ConflictException('No se puede asignar el rol de Administrador a un funcionario');
+    if (id === ownerId && (dto.role || dto.status)) throw new ConflictException('No se puede cambiar el rol ni el estado del administrador principal');
     if (dto.customRoleId) await this.assertRoleOwner(dto.customRoleId, ownerId);
-    return this.prisma.user.update({ where: { id }, data: dto, select: this.select });
+    try {
+      return await this.prisma.user.update({ where: { id }, data: dto, select: this.select });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') throw new ConflictException('Ya existe un usuario con ese correo');
+      throw error;
+    }
   }
 
   async remove(currentUserId: string, id: string) {
     const ownerId = await this.ownerId(currentUserId);
     await this.assertMember(id, ownerId);
     if (id === ownerId) throw new ConflictException('El administrador principal no puede eliminarse');
-    await this.prisma.user.delete({ where: { id } });
-    return { message: 'Funcionario eliminado correctamente' };
+    await this.prisma.user.update({ where: { id }, data: { status: 'INACTIVE' } });
+    return { message: 'Funcionario eliminado correctamente. Su historial se conserva y ya no podrá iniciar sesión.' };
   }
 
   async roles(currentUserId: string) {

@@ -15,9 +15,12 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { PowerSyncContext } from "@powersync/react";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
 import { createAnimalRequest } from "@/features/herd/api";
+import { useCorrals } from "@/features/corrals/hooks/useCorrals";
+import { CorralSelect } from "@/features/herd/components/CorralSelect";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
 import { insertAnimal, isTagTaken } from "@/features/herd/db";
 import { BREED_LABEL, CATEGORY_LABEL, COLOR_LABEL, GENDER_LABEL } from "@/features/herd/labels";
@@ -44,12 +47,20 @@ export default function NewAnimalPage() {
   const [color, setColor] = useState<AnimalColor | "">("");
   const [birthDate, setBirthDate] = useState("");
   const [observation, setObservation] = useState("");
+  const [corralId, setCorralId] = useState("");
+  const { list: corralList } = useCorrals();
+  const corrals = (corralList?.items ?? []).filter((corral) => corral.status === "ACTIVE");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!user) return;
+    const selectedCorral = corrals.find((corral) => corral.id === corralId);
+    if (selectedCorral && selectedCorral.capacidadDisponible <= 0) {
+      setError(`El corral "${selectedCorral.name}" está lleno (${selectedCorral.animalesActuales}/${selectedCorral.capacity} animales).`);
+      return;
+    }
     if (birthDate && birthDate > todayIsoDate()) {
       setError("La fecha de nacimiento no puede ser posterior a hoy.");
       return;
@@ -72,10 +83,11 @@ export default function NewAnimalPage() {
         color: color || undefined,
         birthDate: birthDate || undefined,
         observation: observation || undefined,
+        currentCorralId: corralId || undefined,
       };
 
       if (db) {
-        if (await isTagTaken(db, user.id, tag)) {
+        if (await isTagTaken(db, farmIdOf(user), tag)) {
           setError("Ya existe un animal con esa identificación en tu granja");
           return;
         }
@@ -92,8 +104,8 @@ export default function NewAnimalPage() {
           status: "ACTIVE",
           registerDate: now,
           updateDate: now,
-          userId: user.id,
-          currentCorralId: null,
+          userId: farmIdOf(user),
+          currentCorralId: corralId || null,
         });
       } else if (token) {
         await createAnimalRequest(token, payload);
@@ -194,6 +206,19 @@ export default function NewAnimalPage() {
                   emptyLabel="Sin especificar"
                 />
               </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>Corral</Label>
+              <CorralSelect
+                corrals={corrals}
+                value={corralId}
+                onValueChange={setCorralId}
+                triggerClassName="w-full"
+              />
+              <span className="text-xs text-muted-foreground">
+                Los corrales llenos no se pueden seleccionar.
+              </span>
             </div>
 
             <div className="flex flex-col gap-1.5">

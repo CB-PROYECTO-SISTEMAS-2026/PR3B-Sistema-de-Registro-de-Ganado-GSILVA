@@ -16,6 +16,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { canAccess } from "@/features/auth/access";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 
 interface NavItem {
@@ -41,9 +42,7 @@ const NAV_ITEMS: NavItem[] = [
 export function Sidebar() {
   const pathname = usePathname();
   const { user } = useAuth();
-  const navItems = user?.role === "OWNER"
-    ? NAV_ITEMS
-    : NAV_ITEMS.filter((item) => item.href === "/reports" || item.href === "/activities");
+  const navItems = NAV_ITEMS.filter((item) => canAccess(user?.role, item.href));
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r bg-card">

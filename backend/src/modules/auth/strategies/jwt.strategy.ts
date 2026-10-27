@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { env } from '../../../config/env.config';
+import { farmOwnerId } from '../../../common/farm/farm-owner';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 
 export interface JwtPayload {
@@ -17,6 +18,7 @@ export interface AuthenticatedUser {
   secondName: string | null;
   lastName: string;
   role: string;
+  farmId: string;
   appliedVaccines: string[];
 }
 
@@ -50,6 +52,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       secondName: user.secondName,
       lastName: user.lastName,
       role: user.role,
+      farmId: farmOwnerId(user),
       appliedVaccines: user.appliedVaccines ?? [],
     };
   }

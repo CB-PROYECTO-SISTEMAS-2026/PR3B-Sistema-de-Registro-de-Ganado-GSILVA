@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
 import { ApiError } from "@/lib/api/client";
@@ -38,6 +39,13 @@ export default function CorralesPage() {
 
         if (!user) return;
 
+        if (editingCorral && Number(capacity) < editingCorral.animalesActuales) {
+            setFormError(
+                `La capacidad no puede ser menor a los ${editingCorral.animalesActuales} animales que ya están en el corral. Mueve animales a otro corral antes de reducirla.`,
+            );
+            return;
+        }
+
         setIsSubmitting(true);
         try {
             if (!editingCorral) {
@@ -64,7 +72,7 @@ export default function CorralesPage() {
                         status: "ACTIVE",
                         registerDate: now,
                         lastUpdate: now,
-                        userId: user.id,
+                        userId: farmIdOf(user),
                     });
                 }
             } else if (token) {
@@ -323,13 +331,18 @@ export default function CorralesPage() {
                                     <Input
                                         id="capacity"
                                         type="number"
-                                        min="1"
+                                        min={Math.max(1, editingCorral?.animalesActuales ?? 1)}
                                         step="1"
                                         required
                                         value={capacity}
                                         onChange={(event) => setCapacity(event.target.value)}
                                         placeholder="120"
                                     />
+                                    {editingCorral && editingCorral.animalesActuales > 0 && (
+                                        <span className="text-xs text-muted-foreground">
+                                            Hay {editingCorral.animalesActuales} animales en este corral; la capacidad no puede ser menor.
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 

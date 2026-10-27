@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { registerDeath } from "../db";
 import {
@@ -119,7 +120,7 @@ export function RegisterDeathDialog({
         date,
         registerDate: now,
         lastUpdate: now,
-        userId: user.id,
+        userId: farmIdOf(user),
       });
       onOpenChange(false);
       reset();

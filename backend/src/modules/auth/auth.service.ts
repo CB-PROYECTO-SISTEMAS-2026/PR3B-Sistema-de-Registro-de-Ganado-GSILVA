@@ -10,6 +10,7 @@ import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'crypto';
 import { env } from '../../config/env.config';
 import { MailService } from '../../common/mail/mail.service';
+import { farmOwnerId } from '../../common/farm/farm-owner';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -36,6 +37,7 @@ export interface UserForAuthResponse {
   secondName: string | null;
   lastName: string;
   role: string;
+  farmId: string;
   appliedVaccines: VaccineType[];
 }
 
@@ -242,6 +244,7 @@ export class AuthService {
         secondName: updatedUser.secondName,
         lastName: updatedUser.lastName,
         role: updatedUser.role,
+        farmId: farmOwnerId(updatedUser),
         appliedVaccines: updatedUser.appliedVaccines as VaccineType[],
       };
     } catch (error) {
@@ -278,16 +281,24 @@ export class AuthService {
       secondName: updatedUser.secondName,
       lastName: updatedUser.lastName,
       role: updatedUser.role,
+      farmId: farmOwnerId(updatedUser),
       appliedVaccines: updatedUser.appliedVaccines as VaccineType[],
     };
   }
 
-  powersyncToken(userId: string) {
+  async powersyncToken(userId: string) {
     if (!env.powersyncUrl || !env.powersyncJwtSecret) {
       throw new ServiceUnavailableException('PowerSync no está configurado');
     }
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, userId: true },
+    });
+    if (!user) {
+      throw new UnauthorizedException('Sesión inválida');
+    }
     const token = this.jwtService.sign(
-      { sub: userId, aud: 'powersync' },
+      { sub: userId, farm: farmOwnerId(user), aud: 'powersync' },
       {
         secret: Buffer.from(env.powersyncJwtSecret, 'base64url'),
         algorithm: 'HS256',
@@ -320,7 +331,9 @@ export class AuthService {
     return createHash('sha256').update(rawToken).digest('hex');
   }
 
-  private buildAuthResponse(user: UserForAuthResponse) {
+  private buildAuthResponse(
+    user: Omit<UserForAuthResponse, 'farmId'> & { userId: string | null },
+  ) {
     const basePayload = { sub: user.id, email: user.email };
 
     const accessToken = this.jwtService.sign(
@@ -342,6 +355,7 @@ export class AuthService {
         secondName: user.secondName,
         lastName: user.lastName,
         role: user.role,
+        farmId: farmOwnerId(user),
         appliedVaccines: user.appliedVaccines ?? [],
       },
     };

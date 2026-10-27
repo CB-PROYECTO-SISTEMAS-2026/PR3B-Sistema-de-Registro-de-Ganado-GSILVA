@@ -1,5 +1,6 @@
 import { useQuery } from "@powersync/react";
 import { useCallback, useMemo } from "react";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { AnimalRecord, CorralRecord } from "@/lib/powersync/schema";
 import type { Corral, CorralListResponse, CorralStatus } from "../types";
@@ -45,7 +46,7 @@ export function useCorrals(): UseCorralsResult {
     "SELECT id, gender, currentCorralId, status FROM Animal",
   );
 
-  const userId = user?.id;
+  const userId = user ? farmIdOf(user) : undefined;
   const list = useMemo<CorralListResponse>(() => {
     const counts = new Map<string, { total: number; males: number; females: number }>();
     for (const animal of animalsQuery.data) {

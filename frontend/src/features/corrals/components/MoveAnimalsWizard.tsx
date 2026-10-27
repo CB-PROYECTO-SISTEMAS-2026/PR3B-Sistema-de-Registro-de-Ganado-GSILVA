@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { createTransfer } from "@/features/herd/db";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
@@ -106,7 +107,7 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
     destination === NO_CORRAL ? "Sin corral asignado" : destinationCorral?.name ?? "";
   const freeSpaces = destinationCorral ? destinationCorral.capacidadDisponible : Infinity;
 
-  const userId = user?.id;
+  const userId = user ? farmIdOf(user) : undefined;
   const animals = useMemo(
     () => animalsQuery.data.filter((row) => !userId || row.userId === userId),
     [animalsQuery.data, userId],

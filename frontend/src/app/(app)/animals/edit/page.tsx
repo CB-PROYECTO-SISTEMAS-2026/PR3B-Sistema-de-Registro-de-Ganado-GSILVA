@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { isTagTaken, updateAnimal } from "@/features/herd/db";
 import { useAnimal } from "@/features/herd/hooks/useAnimal";
@@ -108,7 +109,7 @@ function EditAnimalForm({ id }: { id: string }) {
     setError(null);
     setIsSubmitting(true);
     try {
-      if (user && (await isTagTaken(db, user.id, tag, id))) {
+      if (user && (await isTagTaken(db, farmIdOf(user), tag, id))) {
         setError("Ya existe un animal con esa identificación en tu granja");
         return;
       }

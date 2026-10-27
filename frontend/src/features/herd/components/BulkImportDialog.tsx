@@ -10,6 +10,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
 import {
@@ -78,7 +79,7 @@ export function BulkImportDialog({
         setError(planLimit.message);
         return;
       }
-      const result = await importAnimalsLocally(db, user.id, file, planLimit);
+      const result = await importAnimalsLocally(db, farmIdOf(user), file, planLimit);
       setReport(result);
       if (result.successCount > 0) {
         onImported();

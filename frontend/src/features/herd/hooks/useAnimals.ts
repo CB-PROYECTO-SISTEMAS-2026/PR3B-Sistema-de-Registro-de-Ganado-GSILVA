@@ -1,5 +1,6 @@
 import { useQuery } from "@powersync/react";
 import { useMemo } from "react";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { AnimalRecord } from "@/lib/powersync/schema";
 import { toAnimal } from "../map-animal";
@@ -35,12 +36,13 @@ export function useAnimals(filters: AnimalListFilters): UseAnimalsResult {
     "SELECT * FROM Animal ORDER BY registerDate DESC",
   );
 
+  const farmId = user ? farmIdOf(user) : null;
   const animals = useMemo(
     () =>
       data
-        .filter((row) => !user?.id || row.userId === user.id)
+        .filter((row) => !farmId || row.userId === farmId)
         .map(toAnimal),
-    [data, user?.id],
+    [data, farmId],
   );
   const summary = useMemo(() => summarize(animals), [animals]);
 
