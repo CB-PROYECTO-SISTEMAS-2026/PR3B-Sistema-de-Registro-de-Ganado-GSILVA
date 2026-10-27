@@ -144,7 +144,7 @@ Si preferís tu propio diseño, usá `UpgradeNotice` (`@/components/billing/Upgr
 
 1. Backend: `assertAiQuota(user.id, usadosEsteMes)` antes de llamar al LLM.
 2. Frontend: mostrar `aiMessages` de `usePlanAccess()` (usado / límite) y deshabilitar el envío al llegar al límite.
-3. Avisar a `billing` para que `/billing/me` muestre el uso real (hoy devuelve 0).
+3. `/billing/me` ya expone el conteo real de mensajes USER del mes (`usage.aiMessages`).
 
 ### Finanzas, reproducción y tareas
 

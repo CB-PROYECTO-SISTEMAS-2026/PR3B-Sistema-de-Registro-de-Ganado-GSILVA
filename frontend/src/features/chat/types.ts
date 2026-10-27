@@ -28,3 +28,15 @@ export interface SendChatResponse {
   message: ChatMessage;
   usage: { used: number; limit: number };
 }
+
+export type ChatStreamEvent =
+  | { type: "meta"; conversationId: string }
+  | { type: "status"; message: string }
+  | { type: "delta"; text: string }
+  | {
+      type: "done";
+      conversationId: string;
+      message: ChatMessage;
+      usage: { used: number; limit: number };
+    }
+  | { type: "error"; message: string; status?: number };

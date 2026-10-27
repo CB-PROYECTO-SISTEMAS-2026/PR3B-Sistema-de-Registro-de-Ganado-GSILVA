@@ -27,6 +27,23 @@ type GeminiResponse = {
   error?: { message?: string };
 };
 
+export type ChatStreamEvent =
+  | { type: 'meta'; conversationId: string }
+  | { type: 'status'; message: string }
+  | { type: 'delta'; text: string }
+  | {
+      type: 'done';
+      conversationId: string;
+      message: {
+        id: string;
+        role: ChatMessageRole;
+        content: string;
+        registerDate: Date;
+      };
+      usage: { used: number; limit: number };
+    }
+  | { type: 'error'; message: string; status?: number };
+
 /** gemini-2.0-flash ya no existe. 3.8-flash suele devolver 503 por demanda; 3.6-flash es el estable. */
 const GEMINI_MODELS = [
   process.env.GEMINI_MODEL?.trim() || 'gemini-3.6-flash',
@@ -39,7 +56,10 @@ Responde siempre en español, de forma clara y concisa.
 Usa las herramientas disponibles para consultar datos reales de la granja del usuario.
 Si faltan datos para una consulta, pide el tag/caravana o el nombre del corral.
 No inventes animales, corrales ni cifras. Si una herramienta falla o no encuentra datos, dilo.
-No ofrezcas registrar ventas, compras ni análisis de imágenes: esas funciones no están disponibles aún.`;
+Solo consultas (lectura). No registres ni modifiques datos vía chat.
+No ofrezcas ventas, compras, reportes financieros ni análisis de imágenes: no están disponibles.
+Para reportes subidos solo tenés metadatos (título, archivo, fecha), no el contenido del archivo.
+Si una tool indica que el plan no incluye reproducción, explicalo y sugerí mejorar el plan.`;
 
 @Injectable()
 export class ChatService {
@@ -65,9 +85,8 @@ export class ChatService {
   }
 
   async listConversations(userId: string) {
-    const ownerId = await this.planAccess.resolveOwnerId(userId);
     const items = await this.prisma.chatConversation.findMany({
-      where: { ownerId },
+      where: { userId },
       orderBy: { updateDate: 'desc' },
       take: 30,
       select: {
@@ -87,9 +106,8 @@ export class ChatService {
   }
 
   async getConversation(userId: string, conversationId: string) {
-    const ownerId = await this.planAccess.resolveOwnerId(userId);
     const conversation = await this.prisma.chatConversation.findFirst({
-      where: { id: conversationId, ownerId },
+      where: { id: conversationId, userId },
       include: {
         messages: {
           where: { role: { in: [ChatMessageRole.USER, ChatMessageRole.ASSISTANT] } },
@@ -108,6 +126,51 @@ export class ChatService {
   }
 
   async sendMessage(userId: string, dto: SendChatMessageDto) {
+    let result: Awaited<ReturnType<ChatService['runTurn']>> | undefined;
+    await this.runTurn(userId, dto, async (event) => {
+      if (event.type === 'done') {
+        result = {
+          conversationId: event.conversationId,
+          message: event.message,
+          usage: event.usage,
+        };
+      }
+      if (event.type === 'error') {
+        const err = new Error(event.message) as Error & { status?: number };
+        err.status = event.status;
+        throw err;
+      }
+    });
+    if (!result) {
+      throw new BadRequestException('El asistente no pudo generar una respuesta. Intenta de nuevo.');
+    }
+    return result;
+  }
+
+  async streamMessage(
+    userId: string,
+    dto: SendChatMessageDto,
+    emit: (event: ChatStreamEvent) => void | Promise<void>,
+  ) {
+    try {
+      await this.runTurn(userId, dto, emit);
+    } catch (error) {
+      const http = this.toGeminiHttpException(error);
+      await emit({
+        type: 'error',
+        message: typeof http.getResponse() === 'string'
+          ? (http.getResponse() as string)
+          : ((http.getResponse() as { message?: string })?.message ?? http.message),
+        status: http.getStatus(),
+      });
+    }
+  }
+
+  private async runTurn(
+    userId: string,
+    dto: SendChatMessageDto,
+    emit: (event: ChatStreamEvent) => void | Promise<void>,
+  ) {
     const { ownerId } = await this.planAccess.getAccess(userId);
     const used = await this.countUserMessagesThisMonth(ownerId);
     await this.planAccess.assertAiQuota(userId, used);
@@ -121,7 +184,7 @@ export class ChatService {
 
     let conversation = dto.conversationId
       ? await this.prisma.chatConversation.findFirst({
-          where: { id: dto.conversationId, ownerId },
+          where: { id: dto.conversationId, userId },
         })
       : null;
 
@@ -141,6 +204,8 @@ export class ChatService {
         },
       });
     }
+
+    await emit({ type: 'meta', conversationId: conversation.id });
 
     const userMessage = await this.prisma.chatMessage.create({
       data: {
@@ -168,6 +233,7 @@ export class ChatService {
 
     let assistantText = '';
     try {
+      await emit({ type: 'status', message: 'Procesando consulta…' });
       let payload = await this.generateWithRetry(apiKey, contents);
       let guard = 0;
 
@@ -184,11 +250,16 @@ export class ChatService {
           break;
         }
 
+        await emit({
+          type: 'status',
+          message: `Consultando datos (${calls.map((c) => c.functionCall!.name).join(', ')})…`,
+        });
+
         const functionResponseParts: GeminiPart[] = [];
         for (const part of calls) {
           const call = part.functionCall!;
           const args = (call.args ?? {}) as Record<string, unknown>;
-          const toolResult = await this.tools.execute(ownerId, call.name, args);
+          const toolResult = await this.tools.execute(userId, ownerId, call.name, args);
           await this.prisma.chatMessage.create({
             data: {
               id: crypto.randomUUID(),
@@ -209,7 +280,6 @@ export class ChatService {
           });
         }
 
-        // Reenviar las parts originales (incluyen thoughtSignature, obligatorio en Gemini 3).
         contents.push({ role: 'model', parts });
         contents.push({ role: 'user', parts: functionResponseParts });
 
@@ -226,6 +296,8 @@ export class ChatService {
       await this.rollbackTurn(conversation.id, createdConversation, userMessage.registerDate);
       throw new BadRequestException('El asistente no pudo generar una respuesta. Intenta de nuevo.');
     }
+
+    await this.emitTextDeltas(assistantText, emit);
 
     const assistantMessage = await this.prisma.chatMessage.create({
       data: {
@@ -245,6 +317,21 @@ export class ChatService {
     const usedAfter = used + 1;
     const { plan } = await this.planAccess.getAccess(userId);
 
+    await emit({
+      type: 'done',
+      conversationId: conversation.id,
+      message: {
+        id: assistantMessage.id,
+        role: assistantMessage.role,
+        content: assistantMessage.content,
+        registerDate: assistantMessage.registerDate,
+      },
+      usage: {
+        used: usedAfter,
+        limit: plan.maxAiMessages,
+      },
+    });
+
     return {
       conversationId: conversation.id,
       message: {
@@ -258,6 +345,16 @@ export class ChatService {
         limit: plan.maxAiMessages,
       },
     };
+  }
+
+  private async emitTextDeltas(
+    text: string,
+    emit: (event: ChatStreamEvent) => void | Promise<void>,
+  ) {
+    const chunkSize = 24;
+    for (let i = 0; i < text.length; i += chunkSize) {
+      await emit({ type: 'delta', text: text.slice(i, i + chunkSize) });
+    }
   }
 
   private async rollbackTurn(conversationId: string, createdConversation: boolean, since: Date) {
@@ -337,6 +434,14 @@ export class ChatService {
   }
 
   private toGeminiHttpException(error: unknown) {
+    if (
+      error instanceof BadRequestException ||
+      error instanceof NotFoundException ||
+      error instanceof ServiceUnavailableException
+    ) {
+      return error;
+    }
+
     const status = this.geminiStatus(error);
     const message = error instanceof Error ? error.message : String(error);
 
@@ -359,6 +464,10 @@ export class ChatService {
       return new BadRequestException(
         'El asistente no pudo completar la consulta. Intentá de nuevo con otra pregunta.',
       );
+    }
+    // HttpException from Nest (quota, etc.)
+    if (error && typeof error === 'object' && 'getStatus' in error) {
+      return error as BadRequestException;
     }
     return new ServiceUnavailableException(
       'No se pudo contactar al asistente IA. Intentá de nuevo.',

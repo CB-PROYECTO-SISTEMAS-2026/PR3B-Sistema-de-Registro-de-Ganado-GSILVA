@@ -7,7 +7,7 @@ import { usePlanAccess } from "@/features/billing/hooks/usePlanAccess";
 import {
   getConversationRequest,
   listConversationsRequest,
-  sendChatMessageRequest,
+  streamChatMessageRequest,
 } from "../api";
 import type { ChatConversationSummary, ChatMessage } from "../types";
 
@@ -18,6 +18,7 @@ export function useChat() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [conversations, setConversations] = useState<ChatConversationSummary[]>([]);
   const [sending, setSending] = useState(false);
+  const [streamStatus, setStreamStatus] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [usage, setUsage] = useState(aiMessages);
@@ -49,8 +50,12 @@ export function useChat() {
     try {
       const data = await listConversationsRequest(token);
       setConversations(data.items);
-    } catch {
-      /* silent for list */
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo cargar el historial de chats",
+      );
     }
   }, [token]);
 
@@ -76,6 +81,7 @@ export function useChat() {
     setConversationId(null);
     setMessages([]);
     setError(null);
+    setStreamStatus(null);
   }, []);
 
   const send = useCallback(
@@ -97,25 +103,92 @@ export function useChat() {
         content: trimmed,
         registerDate: new Date().toISOString(),
       };
+      const streamId = `stream-${Date.now()}`;
       setMessages((prev) => [...prev, optimistic]);
       setSending(true);
       setError(null);
+      setStreamStatus("Procesando consulta…");
+
+      let gotDone = false;
+      let streamedContent = "";
 
       try {
-        const res = await sendChatMessageRequest(token, {
-          message: trimmed,
-          conversationId: conversationId ?? undefined,
-        });
-        setConversationId(res.conversationId);
-        setMessages((prev) => [...prev, res.message]);
-        setUsage(res.usage);
+        await streamChatMessageRequest(
+          token,
+          {
+            message: trimmed,
+            conversationId: conversationId ?? undefined,
+          },
+          (event) => {
+            if (event.type === "meta") {
+              setConversationId(event.conversationId);
+              return;
+            }
+            if (event.type === "status") {
+              setStreamStatus(event.message);
+              return;
+            }
+            if (event.type === "delta") {
+              streamedContent += event.text;
+              setStreamStatus(null);
+              setMessages((prev) => {
+                const withoutStream = prev.filter((m) => m.id !== streamId);
+                return [
+                  ...withoutStream,
+                  {
+                    id: streamId,
+                    role: "ASSISTANT",
+                    content: streamedContent,
+                    registerDate: new Date().toISOString(),
+                  },
+                ];
+              });
+              return;
+            }
+            if (event.type === "done") {
+              gotDone = true;
+              setConversationId(event.conversationId);
+              setUsage(event.usage);
+              setMessages((prev) => {
+                const withoutOptimisticStream = prev.filter(
+                  (m) => m.id !== streamId && m.id !== optimistic.id,
+                );
+                return [
+                  ...withoutOptimisticStream,
+                  {
+                    ...optimistic,
+                    id: `user-${event.message.id}`,
+                  },
+                  {
+                    ...event.message,
+                    registerDate:
+                      typeof event.message.registerDate === "string"
+                        ? event.message.registerDate
+                        : new Date(event.message.registerDate).toISOString(),
+                  },
+                ];
+              });
+              return;
+            }
+            if (event.type === "error") {
+              throw new ApiError(event.message, event.status ?? 500);
+            }
+          },
+        );
+
+        if (!gotDone) {
+          throw new ApiError("El asistente no completó la respuesta", 500);
+        }
         refreshPlan();
         await loadConversations();
       } catch (err) {
-        setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+        setMessages((prev) =>
+          prev.filter((m) => m.id !== optimistic.id && m.id !== streamId),
+        );
         setError(err instanceof ApiError ? err.message : "No se pudo enviar el mensaje");
       } finally {
         setSending(false);
+        setStreamStatus(null);
       }
     },
     [token, sending, atLimit, conversationId, refreshPlan, loadConversations],
@@ -126,6 +199,7 @@ export function useChat() {
     messages,
     conversations,
     sending,
+    streamStatus,
     loadingHistory,
     error,
     usage: usage ?? aiMessages,

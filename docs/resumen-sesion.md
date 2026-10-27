@@ -58,10 +58,12 @@ El modelo de sync tiene dos capas:
 - **LLM:** Gemini Flash (`gemini-3.6-flash`, fallback `gemini-3.8-flash`) + Function Calling
 - **Tools MVP:** animales por corral, detalle animal, vacunas, muertes, actividades / pendientes
 - **Cupo:** `assertAiQuota` + `maxAiMessages` del plan Stripe
-- **UI:** FAB, Dialog centrado, historial, Buscar, voz, anillo de cupo
-- Pendiente: ventas/compras/reportes, reproducción, pesajes, visión, Whisper on-device
+- **UI:** ruta `/chat` full-page, FAB → `/chat`, streaming SSE, historial, Buscar, voz, anillo de cupo
+- **Tools extra:** pesajes, reproducción (`REPRODUCTION`), reportes (metadatos). Solo consulta.
+- Pendiente de dominio: ventas/compras/reportes financieros
+- Fuera de alcance: escritura vía chat, visión; Whisper on-device pendiente de definir con el cliente
 
-**Speech-to-Text (MVP):** Web Speech API (Chrome/Edge). Whisper (`whisper-small`) queda como mejora futura.
+**Speech-to-Text (MVP):** Web Speech API (Chrome/Edge).
 
 ---
 

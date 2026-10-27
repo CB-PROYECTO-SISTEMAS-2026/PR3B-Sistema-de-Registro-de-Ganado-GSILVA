@@ -253,14 +253,16 @@ backend/
 │       │
 │       ├── chat/                       ← MVP implementado (online-only)
 │       │   ├── chat.module.ts
-│       │   ├── chat.controller.ts      ← POST /chat, GET /chat/conversations(/:id)
-│       │   ├── chat.service.ts         ← Gemini + tools + historial + assertAiQuota
+│       │   ├── chat.controller.ts      ← POST /chat, POST /chat/stream, GET conversations
+│       │   ├── chat.service.ts         ← Gemini + tools + historial + assertAiQuota + SSE
 │       │   └── tools/
-│       │       └── chat-tools.ts       ← herd/health/activity (MVP)
+│       │       └── chat-tools.ts       ← consulta: herd/health/activity/pesajes/
+│       │       │                         reproducción/reportes (metadatos)
 │       │       │                         getAnimalsByCorral, getAnimalDetail,
 │       │       │                         getVaccinationHistory, getDeaths,
-│       │       │                         getActivitiesByAnimal, getPending
-│       │       │                         (sales/purchases/reports: pendiente)
+│       │       │                         getActivitiesByAnimal, getPending,
+│       │       │                         getWeightHistory, getBreedings, getReports
+│       │       │                         (ventas/compras/finanzas: pendiente)
 │       │
 │       └── sync/
 │           ├── sync.module.ts
@@ -297,7 +299,7 @@ frontend/
 │   │   │   └── page.tsx                ← formulario de registro
 │   │   │
 │   │   └── (app)/                      ← zona protegida (requiere JWT)
-│   │       ├── layout.tsx              ← Sidebar + Navbar + PowerSyncProvider
+│   │       ├── layout.tsx              ← Sidebar + Navbar + PowerSyncProvider + ChatFab
 │   │       ├── page.tsx                ← dashboard: resumen animales, actividades, clima
 │   │       │
 │   │       ├── animals/
@@ -379,7 +381,7 @@ frontend/
 │   │       │   └── page.tsx            ← planes, uso, pago y portal de Stripe (solo OWNER)
 │   │       │
 │   │       └── chat/
-│   │           └── page.tsx            ← interfaz del chatbot + botón de voz
+│   │           └── page.tsx            ← asistente full-page (historial + hilo + voz)
 │   │
 │   ├── features/                       ← lógica por dominio (sin JSX)
 │   │   ├── auth/
@@ -459,9 +461,9 @@ frontend/
 │   │   │
 │   │   └── chat/                       ← MVP implementado
 │   │       ├── types.ts                ← Message, Conversation
-│   │       ├── api.ts                  ← POST /chat, GET /chat/conversations
+│   │       ├── api.ts                  ← POST /chat, /chat/stream, GET conversations
 │   │       └── hooks/
-│   │           ├── useChat.ts          ← historial, envío, cupo
+│   │           ├── useChat.ts          ← historial, streaming SSE, cupo
 │   │           └── useVoice.ts         ← Web Speech API (Chrome/Edge)
 │   │
 │   ├── lib/
@@ -472,7 +474,7 @@ frontend/
 │   │       └── client.ts             ← fetch con JWT adjunto automáticamente
 │   │
 │   ├── components/
-│   │   ├── chat/                      ← ChatFab, ChatDialog, MessageQuotaRing, ChatMarkdown
+│   │   ├── chat/                      ← ChatFab, ChatPanel, MessageQuotaRing, ChatMarkdown
 │   │   ├── ui/                        ← componentes generados por shadcn/ui
 │   │   │   ├── button.tsx             │  (no editar manualmente;
 │   │   │   ├── input.tsx              │   regenerar con: npx shadcn add <componente>)
@@ -508,9 +510,9 @@ frontend/
 │   │   │   └── DataTablePagination.tsx
 │   │   │
 │   │   └── chat/
-│   │       ├── ChatFab.tsx            ← FAB con cupo used/limit
-│   │       ├── ChatDialog.tsx         ← panel centrado + historial + composer
-│   │       ├── ChatMarkdown.tsx       ← negrita/cursiva en respuestas
+│   │       ├── ChatFab.tsx            ← FAB → /chat (oculto en esa ruta)
+│   │       ├── ChatPanel.tsx          ← historial + hilo + composer + streaming
+│   │       ├── ChatMarkdown.tsx       ← markdown liviano incl. tablas y código
 │   │       └── MessageQuotaRing.tsx   ← anillo de mensajes restantes
 │   │
 │   └── sw.ts                          ← Service Worker: cache PWA + proxy JWT
@@ -530,7 +532,7 @@ app/         → define RUTAS, ensambla componentes de features/
 features/    → lógica por dominio: types, api, db, hooks
 components/  → piezas visuales reutilizables (sin lógica de negocio)
   └── ui/    → generado por shadcn (no editar manualmente)
-lib/         → clientes globales: PowerSync, fetch+JWT, Whisper
+lib/         → clientes globales: PowerSync, fetch+JWT
 ```
 
 > Si un compañero trabaja en `sales`, solo toca:

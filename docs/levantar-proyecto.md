@@ -51,9 +51,15 @@ GMAIL_APP_PASSWORD=""
 STRIPE_SECRET_KEY="sk_test_..."
 STRIPE_WEBHOOK_SECRET="whsec_..."
 
+GEMINI_API_KEY="tu-api-key-de-google-ai-studio"
+# Opcional. Por defecto el chat usa gemini-3.6-flash (fallback a gemini-3.8-flash).
+GEMINI_MODEL="gemini-3.6-flash"
+
 POWERSYNC_URL="http://localhost:8081"
 POWERSYNC_JWT_SECRET_B64="se completa en el paso 3.2"
 ```
+
+> Sin `GEMINI_API_KEY` el backend arranca igual, pero `POST /chat` responde **503**. La clave se obtiene en [Google AI Studio](https://aistudio.google.com/apikey).
 
 Aplicá las migraciones y cargá los planes:
 

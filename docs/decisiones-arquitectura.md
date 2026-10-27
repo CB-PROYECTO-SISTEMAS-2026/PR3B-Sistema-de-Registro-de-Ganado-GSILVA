@@ -151,7 +151,8 @@ El sistema debe permitir el registro de operaciones ganaderas (animales, pesajes
 - Persistencia: `ChatConversation` + `ChatMessage` (online-only; no PowerSync).
 - Endpoints: `POST /chat`, `GET /chat/conversations`, `GET /chat/conversations/:id`.
 - Cupo mensual: `PlanAccessService.assertAiQuota` según `Subscription.maxAiMessages` del plan Stripe (20 / 100 / 500 / 2000).
-- UI: FAB + Dialog centrado, historial izquierdo, búsqueda de chats, Markdown liviano en respuestas.
+- UI: ruta `/chat` + FAB, historial, búsqueda, streaming SSE, Markdown (listas/tablas/código).
+- Tools: hato/salud/actividades + pesajes + reproducción (gated) + metadatos de reportes.
 
 ### ¿Por qué Function Calling y no Text-to-SQL?
 
@@ -174,8 +175,15 @@ El LLM solo elige **qué función llamar**. NestJS ejecuta Prisma. El LLM no toc
 | `getDeaths` | Muertes (filtro opcional por fechas) |
 | `getActivitiesByAnimal` | Actividades de un animal |
 | `getPending` | Actividades pendientes |
+| `getWeightHistory` | Pesajes de un animal |
+| `getBreedings` | Reproducción (requiere plan con `REPRODUCTION`) |
+| `getReports` | Metadatos de reportes subidos (no lee el archivo) |
 
-**Fuera del MVP (pendiente):** ventas, compras, reportes financieros, reproducción, pesajes, análisis de imágenes, escritura/registro vía chat.
+**Solo consulta (lectura).** No hay escritura/registro vía chat.
+
+**Pendiente de dominio:** ventas, compras, reportes financieros (cuando exista el módulo FINANCE).
+
+**Fuera de alcance:** análisis de imágenes; Whisper on-device (decidir con el cliente; MVP usa Web Speech).
 
 ### Ventajas
 
