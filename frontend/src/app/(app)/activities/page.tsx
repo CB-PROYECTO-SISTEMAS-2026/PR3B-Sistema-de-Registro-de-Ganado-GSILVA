@@ -1,4 +1,6 @@
 "use client";
+import { useLocale } from "next-intl";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { activityToday, deadlineMaximum } from "@/features/activities/dates";
 
@@ -55,6 +57,8 @@ const priorityLabels: Record<ActivityPriority, string> = {
 };
 
 export default function ActivitiesPage() {
+  const locale = useLocale();
+  const translate = useT();
   const db = useContext(PowerSyncContext);
   const { token, user } = useAuth();
   const [useRemote, setUseRemote] = useState(false);
@@ -66,11 +70,16 @@ export default function ActivitiesPage() {
     mine: "",
   });
   const [showForm, setShowForm] = useState(false);
-  const [editingActivityId, setEditingActivityId] = useState<string | null>(null);
+  const [editingActivityId, setEditingActivityId] = useState<string | null>(
+    null,
+  );
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [reproductiveOpen, setReproductiveOpen] = useState(false);
-  const [completingActivity, setCompletingActivity] = useState<Activity | null>(null);
-  const [editingSpecializedActivity, setEditingSpecializedActivity] = useState<Activity | null>(null);
+  const [completingActivity, setCompletingActivity] = useState<Activity | null>(
+    null,
+  );
+  const [editingSpecializedActivity, setEditingSpecializedActivity] =
+    useState<Activity | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<ActivityPayload>({
     title: "",
@@ -117,15 +126,27 @@ export default function ActivitiesPage() {
     const offline = () => setUseRemote(false);
     window.addEventListener("online", load);
     window.addEventListener("offline", offline);
-    return () => { window.removeEventListener("online", load); window.removeEventListener("offline", offline); };
+    return () => {
+      window.removeEventListener("online", load);
+      window.removeEventListener("offline", offline);
+    };
   }, [load]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!user || !form.title.trim()) return;
-    const originalDate = activities.find((item) => item.id === editingActivityId)?.expirationDate?.slice(0, 10);
-    if (form.expirationDate && form.expirationDate !== originalDate && (form.expirationDate < activityToday() || form.expirationDate > deadlineMaximum())) {
-      setError("La fecha límite debe estar entre hoy y el 31 de diciembre del año actual.");
+    const originalDate = activities
+      .find((item) => item.id === editingActivityId)
+      ?.expirationDate?.slice(0, 10);
+    if (
+      form.expirationDate &&
+      form.expirationDate !== originalDate &&
+      (form.expirationDate < activityToday() ||
+        form.expirationDate > deadlineMaximum())
+    ) {
+      setError(
+        "La fecha límite debe estar entre hoy y el 31 de diciembre del año actual.",
+      );
       return;
     }
     try {
@@ -171,7 +192,9 @@ export default function ActivitiesPage() {
           await createActivity(token, payload);
         }
       } else {
-        setError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
+        setError(
+          "Sin conexión y sin base local. Reintenta cuando vuelva la señal.",
+        );
         return;
       }
       setForm({
@@ -194,7 +217,9 @@ export default function ActivitiesPage() {
 
   function complete(item: Activity) {
     if (item.status !== "PENDING") return;
-    const hasClinical = Boolean(item.Vaccination || item.Weighting || item.Breeding);
+    const hasClinical = Boolean(
+      item.Vaccination || item.Weighting || item.Breeding,
+    );
     if (hasClinical) return;
     setCompletingActivity(item);
     if (item.category === "CALVING" || item.category === "PREGNANCY_CHECK") {
@@ -241,7 +266,9 @@ export default function ActivitiesPage() {
   }
 
   if (user?.role === "PARTNER") {
-    return <ReadOnlyActivities activities={activities} error={error} />;
+    return (
+      <ReadOnlyActivities activities={activities} error={translate(error)} />
+    );
   }
 
   const now = new Date();
@@ -255,7 +282,8 @@ export default function ActivitiesPage() {
   ).length;
   const reproductiveThisMonth = activities.filter(
     (item) =>
-      (item.category === "PREGNANCY_CHECK" || item.category === "INSEMINATION") &&
+      (item.category === "PREGNANCY_CHECK" ||
+        item.category === "INSEMINATION") &&
       item.registerDate &&
       new Date(item.registerDate) >= monthStart,
   ).length;
@@ -271,16 +299,18 @@ export default function ActivitiesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm text-muted-foreground">
-            Planificación de la granja
+            <T text="Planificación de la granja" />
           </p>
-          <h1 className="text-3xl font-semibold">Actividades</h1>
+          <h1 className="text-3xl font-semibold">
+            <T text="Actividades" />
+          </h1>
           <p className="text-sm text-muted-foreground">
-            Registro de todas las actividades del ganado
+            <T text="Registro de todas las actividades del ganado" />
           </p>
         </div>
         <Button onClick={() => setRegistrationOpen(true)}>
           <Plus className="mr-2 h-4 w-4" />
-          Registrar Actividad
+          <T text="Registrar Actividad" />
         </Button>
       </div>
       <ActivityRegistrationDialog
@@ -320,31 +350,33 @@ export default function ActivitiesPage() {
       />
       <EditSpecializedActivityDialog
         activity={editingSpecializedActivity}
-        onOpenChange={(open) => { if (!open) setEditingSpecializedActivity(null); }}
+        onOpenChange={(open) => {
+          if (!open) setEditingSpecializedActivity(null);
+        }}
         onSuccess={load}
       />
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <ActivityMetric
           icon={ActivityIcon}
-          label="Act. 30d"
+          label={translate("Act. 30d")}
           value={recentActivities}
           tint="green"
         />
         <ActivityMetric
           icon={TrendingUp}
-          label="Tactos (mes)"
+          label={translate("Tactos (mes)")}
           value={reproductiveThisMonth}
           tint="blue"
         />
         <ActivityMetric
           icon={Syringe}
-          label="Vacunas 7d"
+          label={translate("Vacunas 7d")}
           value={vaccinationsThisWeek}
           tint="green"
         />
         <ActivityMetric
           icon={CalendarDays}
-          label="Total de actividades"
+          label={translate("Total de actividades")}
           value={activities.length}
           tint="neutral"
         />
@@ -355,7 +387,7 @@ export default function ActivitiesPage() {
           onClick={() => setFilters({ ...filters, category: "" })}
           className={`rounded-full border px-3 py-1.5 text-sm ${filters.category === "" ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground"}`}
         >
-          Todas
+          <T text="Todas" />
         </button>
         {Object.entries(categoryLabels).map(([category, label]) => (
           <button
@@ -364,13 +396,13 @@ export default function ActivitiesPage() {
             onClick={() => setFilters({ ...filters, category })}
             className={`rounded-full border px-3 py-1.5 text-sm ${filters.category === category ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground"}`}
           >
-            {label}
+            {translate(label)}
           </button>
         ))}
       </div>
       {error && (
         <p className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
+          {translate(error)}
         </p>
       )}
       {showForm && (
@@ -378,22 +410,33 @@ export default function ActivitiesPage() {
           onSubmit={submit}
           className="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-2"
         >
-          <p className="text-sm text-muted-foreground md:col-span-2">Planifica una actividad: indica el título, su prioridad y quién la realizará. La descripción, fecha límite y responsable son opcionales.</p>
+          <p className="text-sm text-muted-foreground md:col-span-2">
+            <T text="Planifica una actividad: indica el título, su prioridad y quién la realizará. La descripción, fecha límite y responsable son opcionales." />
+          </p>
           <div className="md:col-span-2">
-            <label htmlFor="activity-title" className="text-sm font-medium">Título *</label>
+            <label htmlFor="activity-title" className="text-sm font-medium">
+              <T text="Título *" />
+            </label>
             <Input
               id="activity-title"
               required
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="Ej. Vacunar lote de terneros"
+              placeholder={translate("Ej. Vacunar lote de terneros")}
             />
           </div>
           <div className="md:col-span-2">
-            <label htmlFor="activity-description" className="text-sm font-medium">Descripción</label>
+            <label
+              htmlFor="activity-description"
+              className="text-sm font-medium"
+            >
+              <T text="Descripción" />
+            </label>
             <textarea
               id="activity-description"
-              placeholder="Explica el trabajo que se debe realizar y las indicaciones para el responsable."
+              placeholder={translate(
+                "Explica el trabajo que se debe realizar y las indicaciones para el responsable.",
+              )}
               className="mt-1 min-h-20 w-full rounded-lg border bg-transparent p-2 text-sm"
               value={form.description}
               onChange={(e) =>
@@ -402,7 +445,7 @@ export default function ActivitiesPage() {
             />
           </div>
           <label className="text-sm font-medium">
-            Prioridad
+            <T text="Prioridad" />
             <select
               className="mt-1 block h-9 w-full rounded-lg border bg-background px-2"
               value={form.priority}
@@ -415,14 +458,16 @@ export default function ActivitiesPage() {
             >
               {Object.entries(priorityLabels).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {translate(label)}
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-xs font-normal text-muted-foreground">Alta para trabajo urgente; media o baja según su importancia.</span>
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">
+              <T text="Alta para trabajo urgente; media o baja según su importancia." />
+            </span>
           </label>
           <label className="text-sm font-medium">
-            Categoria
+            <T text="Categoria" />
             <select
               className="mt-1 block h-9 w-full rounded-lg border bg-background px-2"
               value={form.category}
@@ -435,27 +480,38 @@ export default function ActivitiesPage() {
             >
               {Object.entries(categoryLabels).map(([value, label]) => (
                 <option key={value} value={value}>
-                  {label}
+                  {translate(label)}
                 </option>
               ))}
             </select>
           </label>
           <label className="text-sm font-medium">
-            Fecha límite
+            <T text="Fecha límite" />
             <Input
               type="date"
               aria-describedby="activity-deadline-help"
-              min={activities.find((item) => item.id === editingActivityId)?.expirationDate?.slice(0, 10) === form.expirationDate ? undefined : activityToday()}
+              min={
+                activities
+                  .find((item) => item.id === editingActivityId)
+                  ?.expirationDate?.slice(0, 10) === form.expirationDate
+                  ? undefined
+                  : activityToday()
+              }
               max={deadlineMaximum()}
               value={form.expirationDate}
               onChange={(e) =>
                 setForm({ ...form, expirationDate: e.target.value })
               }
             />
-            <span id="activity-deadline-help" className="mt-1 block text-xs font-normal text-muted-foreground">Selecciona una fecha entre hoy y el 31 de diciembre del año actual. Las actividades vencidas conservan su fecha al editar otros datos.</span>
+            <span
+              id="activity-deadline-help"
+              className="mt-1 block text-xs font-normal text-muted-foreground"
+            >
+              <T text="Selecciona una fecha entre hoy y el 31 de diciembre del año actual. Las actividades vencidas conservan su fecha al editar otros datos." />
+            </span>
           </label>
           <label className="text-sm font-medium">
-            Responsable
+            <T text="Responsable" />
             <select
               disabled={user?.role !== "OWNER"}
               className="mt-1 block h-9 w-full rounded-lg border bg-background px-2"
@@ -464,24 +520,35 @@ export default function ActivitiesPage() {
                 setForm({ ...form, responsibleId: e.target.value })
               }
             >
-              <option value="">Sin asignar</option>
+              <option value="">
+                <T text="Sin asignar" />
+              </option>
               {staff.map((person) => (
                 <option key={person.id} value={person.id}>
                   {person.firstName} {person.lastName}
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-xs font-normal text-muted-foreground">Persona encargada de realizar la actividad. Puedes dejarla sin asignar.</span>
+            <span className="mt-1 block text-xs font-normal text-muted-foreground">
+              <T text="Persona encargada de realizar la actividad. Puedes dejarla sin asignar." />
+            </span>
           </label>
           <div className="flex justify-end gap-2 md:col-span-2">
             <Button
               type="button"
               variant="outline"
-              onClick={() => { setShowForm(false); setEditingActivityId(null); }}
+              onClick={() => {
+                setShowForm(false);
+                setEditingActivityId(null);
+              }}
             >
-              Cancelar
+              <T text="Cancelar" />
             </Button>
-            <Button type="submit">{editingActivityId ? "Guardar cambios" : "Crear actividad"}</Button>
+            <Button type="submit">
+              {editingActivityId
+                ? translate("Guardar cambios")
+                : translate("Crear actividad")}
+            </Button>
           </div>
         </form>
       )}
@@ -491,10 +558,12 @@ export default function ActivitiesPage() {
           value={filters.priority}
           onChange={(e) => setFilters({ ...filters, priority: e.target.value })}
         >
-          <option value="">Todas las prioridades</option>
+          <option value="">
+            <T text="Todas las prioridades" />
+          </option>
           {Object.entries(priorityLabels).map(([value, label]) => (
             <option key={value} value={value}>
-              {label}
+              {translate(label)}
             </option>
           ))}
         </select>
@@ -503,10 +572,12 @@ export default function ActivitiesPage() {
           value={filters.category}
           onChange={(e) => setFilters({ ...filters, category: e.target.value })}
         >
-          <option value="">Todas las categorias</option>
+          <option value="">
+            <T text="Todas las categorias" />
+          </option>
           {Object.entries(categoryLabels).map(([value, label]) => (
             <option key={value} value={value}>
-              {label}
+              {translate(label)}
             </option>
           ))}
         </select>
@@ -516,8 +587,12 @@ export default function ActivitiesPage() {
             value={filters.mine}
             onChange={(e) => setFilters({ ...filters, mine: e.target.value })}
           >
-            <option value="">Todas las actividades</option>
-            <option value="true">Asignadas a mi</option>
+            <option value="">
+              <T text="Todas las actividades" />
+            </option>
+            <option value="true">
+              <T text="Asignadas a mi" />
+            </option>
           </select>
         )}
       </div>
@@ -525,13 +600,14 @@ export default function ActivitiesPage() {
         <div className="flex items-center gap-2 border-b p-4">
           <CalendarDays className="h-5 w-5 text-primary" />
           <h2 className="font-semibold">
-            Listado de actividades ({activities.length})
+            <T text="Listado de actividades (" />
+            {activities.length})
           </h2>
         </div>
         <div className="divide-y">
           {activities.length === 0 ? (
             <p className="p-10 text-center text-sm text-muted-foreground">
-              No hay actividades con estos filtros.
+              <T text="No hay actividades con estos filtros." />
             </p>
           ) : (
             activities.map((item) => (
@@ -543,22 +619,22 @@ export default function ActivitiesPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-medium">{item.title}</h3>
                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
-                      {categoryLabels[item.category]}
+                      {translate(categoryLabels[item.category])}
                     </span>
                     <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs">
-                      {priorityLabels[item.priority]}
+                      {translate(priorityLabels[item.priority])}
                     </span>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {item.description || "Sin descripción"}{" "}
+                    {item.description || translate("Sin descripción")}{" "}
                     {item.expirationDate &&
-                      `· Límite: ${new Date(item.expirationDate).toLocaleDateString()}`}
+                      `· Límite: ${new Date(item.expirationDate).toLocaleDateString(locale)}`}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Responsable:{" "}
+                    <T text="Responsable:" />{" "}
                     {item.User_Activity_responsibleIdToUser
                       ? `${item.User_Activity_responsibleIdToUser.firstName} ${item.User_Activity_responsibleIdToUser.lastName}`
-                      : "Sin asignar"}
+                      : translate("Sin asignar")}
                     {item.Animal && ` · Animal: ${item.Animal.tag}`}
                   </p>
                   {item.Vaccination?.VaccinationDetail.map((detail) => (
@@ -566,7 +642,8 @@ export default function ActivitiesPage() {
                       key={detail.Vaccine.name}
                       className="mt-1 text-xs text-muted-foreground"
                     >
-                      Vacuna: {detail.Vaccine.name}
+                      <T text="Vacuna:" />
+                      {detail.Vaccine.name}
                       {detail.doseAmount
                         ? ` · Dosis aplicada: ${detail.doseAmount}`
                         : ""}
@@ -577,19 +654,22 @@ export default function ActivitiesPage() {
                       key={detail.Animal.id}
                       className="mt-1 text-xs text-muted-foreground"
                     >
-                      {detail.Animal.tag}: {detail.weight} kg
+                      {detail.Animal.tag}: {detail.weight}
+                      <T text="kg" />
                       {detail.date
-                        ? ` · ${new Date(detail.date).toLocaleDateString()}`
+                        ? ` · ${new Date(detail.date).toLocaleDateString(locale)}`
                         : ""}
                       {detail.observation ? ` · ${detail.observation}` : ""}
                     </p>
                   ))}
                   {item.Breeding && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      Toro: {item.Breeding.Father?.tag ?? "No disponible"} ·
-                      Vaca: {item.Breeding.Mother.tag}
+                      <T text="Toro:" />
+                      {item.Breeding.Father?.tag ?? translate("No disponible")}
+                      <T text="· Vaca:" />
+                      {item.Breeding.Mother.tag}
                       {item.Breeding.dueDate
-                        ? ` · Fecha probable de parto: ${new Date(item.Breeding.dueDate).toLocaleDateString()}`
+                        ? ` · Fecha probable de parto: ${new Date(item.Breeding.dueDate).toLocaleDateString(locale)}`
                         : ""}
                     </p>
                   )}
@@ -598,7 +678,7 @@ export default function ActivitiesPage() {
                   <Button
                     size="icon"
                     variant="outline"
-                    title="Editar actividad"
+                    title={translate("Editar actividad")}
                     onClick={() => edit(item)}
                   >
                     <Pencil className="h-4 w-4" />
@@ -610,7 +690,7 @@ export default function ActivitiesPage() {
                       <Button
                         size="icon"
                         variant="outline"
-                        title="Completar registro"
+                        title={translate("Completar registro")}
                         onClick={() => complete(item)}
                       >
                         <Check className="h-4 w-4" />
@@ -619,7 +699,7 @@ export default function ActivitiesPage() {
                   {item.status === "COMPLETED" && (
                     <span
                       className="inline-flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary"
-                      title="Completada"
+                      title={translate("Completada")}
                     >
                       <CheckCircle2 className="h-4 w-4" />
                     </span>
@@ -627,7 +707,7 @@ export default function ActivitiesPage() {
                   <Button
                     size="icon"
                     variant="ghost"
-                    title="Eliminar"
+                    title={translate("Eliminar")}
                     onClick={() => void remove(item.id)}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -653,6 +733,7 @@ function ActivityMetric({
   value: number;
   tint: "green" | "blue" | "neutral";
 }) {
+  const translate = useT();
   const tone =
     tint === "green"
       ? "bg-emerald-500/10 text-emerald-600"
@@ -663,7 +744,7 @@ function ActivityMetric({
     <div className="rounded-lg border bg-card p-4">
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold uppercase text-muted-foreground">
-          {label}
+          {translate(label)}
         </p>
         <span className={`rounded-md p-2 ${tone}`}>
           <Icon className="h-4 w-4" />
@@ -681,27 +762,31 @@ function ReadOnlyActivities({
   activities: Activity[];
   error: string | null;
 }) {
+  const locale = useLocale();
+  const translate = useT();
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6 md:p-8">
       <header className="space-y-1">
         <p className="text-sm font-medium text-primary">
-          Planificación de la granja
+          <T text="Planificación de la granja" />
         </p>
-        <h1 className="text-3xl font-semibold">Actividades</h1>
+        <h1 className="text-3xl font-semibold">
+          <T text="Actividades" />
+        </h1>
         <p className="text-sm text-muted-foreground">
-          Consulta las actividades registradas para el equipo.
+          <T text="Consulta las actividades registradas para el equipo." />
         </p>
       </header>
       {error && (
         <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
+          {translate(error)}
         </p>
       )}
       <section className="overflow-hidden rounded-lg border bg-card">
         <div className="flex items-center gap-3 border-b p-5">
           <CalendarDays className="h-5 w-5 text-primary" />
           <h2 className="font-semibold">
-            Actividades disponibles{" "}
+            <T text="Actividades disponibles" />{" "}
             <span className="ml-1 text-sm font-normal text-muted-foreground">
               {activities.length}
             </span>
@@ -711,10 +796,10 @@ function ReadOnlyActivities({
           <div className="flex min-h-48 flex-col items-center justify-center px-5 text-center">
             <CalendarDays className="mb-3 h-8 w-8 text-muted-foreground/60" />
             <p className="text-sm font-medium">
-              No hay actividades registradas
+              <T text="No hay actividades registradas" />
             </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Las actividades nuevas aparecerán aquí.
+              <T text="Las actividades nuevas aparecerán aquí." />
             </p>
           </div>
         ) : (
@@ -728,20 +813,20 @@ function ReadOnlyActivities({
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-medium">{item.title}</h3>
                     <span className="rounded-sm bg-muted px-2 py-1 text-xs">
-                      {categoryLabels[item.category]}
+                      {translate(categoryLabels[item.category])}
                     </span>
                     <span className="rounded-sm bg-primary/10 px-2 py-1 text-xs">
-                      {priorityLabels[item.priority]}
+                      {translate(priorityLabels[item.priority])}
                     </span>
                   </div>
                   <p className="mt-2 text-sm text-muted-foreground">
-                    {item.description || "Sin descripción"}
+                    {item.description || translate("Sin descripción")}
                   </p>
                   <p className="mt-2 text-xs text-muted-foreground">
-                    Responsable:{" "}
+                    <T text="Responsable:" />{" "}
                     {item.User_Activity_responsibleIdToUser
                       ? `${item.User_Activity_responsibleIdToUser.firstName} ${item.User_Activity_responsibleIdToUser.lastName}`
-                      : "Sin asignar"}
+                      : translate("Sin asignar")}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -751,13 +836,14 @@ function ReadOnlyActivities({
                     <Clock3 className="h-4 w-4" />
                   )}
                   {item.status === "COMPLETED"
-                    ? "Completada"
+                    ? translate("Completada")
                     : item.status === "CANCELLED"
-                      ? "Cancelada"
-                      : "Pendiente"}
+                      ? translate("Cancelada")
+                      : translate("Pendiente")}
                   {item.expirationDate && (
                     <span className="ml-2">
-                      · {new Date(item.expirationDate).toLocaleDateString()}
+                      ·{" "}
+                      {new Date(item.expirationDate).toLocaleDateString(locale)}
                     </span>
                   )}
                 </div>

@@ -178,6 +178,17 @@ model User {
   ChatConversationsOwned                ChatConversation[] @relation("ChatConversationOwner")
   ChatConversationsAuthored             ChatConversation[] @relation("ChatConversationAuthor")
   ChatMessagesOwned                     ChatMessage[]      @relation("ChatMessageOwner")
+  FarmSettings                          FarmSettings?
+}
+
+model FarmSettings {
+  id            String   @id @default(uuid()) @db.Uuid
+  ownerId       String   @unique @db.Uuid
+  farmName      String   @default("")
+  defaultLocale String   @default("es-419")
+  version       Int      @default(1)
+  updatedAt     DateTime @updatedAt
+  Owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 }
 
 model CustomRole {

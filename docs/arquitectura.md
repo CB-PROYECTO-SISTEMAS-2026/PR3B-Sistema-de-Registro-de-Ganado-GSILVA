@@ -13,6 +13,15 @@
 - **Modular Monolith:** un solo proceso NestJS con módulos aislados por dominio. Sin microservicios.
 - **Offline-First:** el dispositivo es la fuente de escritura; PostgreSQL es el destino final. PowerSync sincroniza entre ambos.
 
+### Configuración de granja e idioma (US20, implementación parcial)
+
+- `backend/src/modules/farm-settings/`: `GET/PATCH /farm-settings` y administración del catálogo en `/farm-settings/vaccines`. El dueño se obtiene de `AuthenticatedUser.farmId`; las modificaciones y el catálogo administrativo requieren `OwnerGuard`.
+- `FarmSettings` contiene una fila por dueño: nombre de granja, idioma (`es-419` o `en`), versión y fecha de actualización. La versión evita sobrescribir cambios de otro dispositivo. Las lecturas sin configuración devuelven valores iniciales sin insertar filas.
+- Se reutiliza `Vaccine`, incluyendo `obligatory` y desactivación con `status=INACTIVE`, conservando las aplicaciones históricas. La migración conserva como obligatorias las vacunas existentes que coinciden con la selección inicial `User.appliedVaccines` del dueño. Ese campo se mantiene por compatibilidad con el onboarding; el catálogo administra las obligaciones posteriores.
+- `frontend/src/features/farm-settings/` presenta Datos de la granja y Catálogo de vacunas en `/settings`, separados de Mi cuenta. No restringe ni automatiza tratamientos veterinarios: `obligatory` es una propiedad del catálogo de la granja.
+- `frontend/src/i18n/` utiliza `next-intl`, un catálogo central español → inglés y componentes/hooks de traducción. El selector de navegación cambia la vista del dispositivo; guardar el idioma de la granja fija el valor inicial para sus usuarios al ingresar. La preferencia visual se conserva en una cookie y actualiza el atributo `lang` del documento.
+- Los textos ingresados por usuarios y los archivos de reportes conservan su contenido original. Las reglas y la cola de PowerSync no se modificaron para esta entrega. No incluye protección de razas.
+
 ---
 
 ## Stack tecnológico

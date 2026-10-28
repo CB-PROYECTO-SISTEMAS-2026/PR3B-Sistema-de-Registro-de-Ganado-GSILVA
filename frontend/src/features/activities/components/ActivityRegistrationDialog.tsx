@@ -1,6 +1,12 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
-import { activityToday, deadlineMaximum, animalDateMinimum, recordDateError } from "../dates";
+import {
+  activityToday,
+  deadlineMaximum,
+  animalDateMinimum,
+  recordDateError,
+} from "../dates";
 
 import {
   ArrowLeft,
@@ -34,11 +40,12 @@ import {
   saveWeightingOffline,
 } from "../offline";
 import { createActivity, type Activity, type ActivityCategory } from "../api";
-import { ActivityFields, activityFieldsPayload, emptyActivityFields } from "./ActivityFields";
 import {
-  ActivityStepper,
-  type ActivityWizardStep,
-} from "./ActivityStepper";
+  ActivityFields,
+  activityFieldsPayload,
+  emptyActivityFields,
+} from "./ActivityFields";
+import { ActivityStepper, type ActivityWizardStep } from "./ActivityStepper";
 import { PreviewActivityStep } from "./steps/PreviewActivityStep";
 import { ReproductiveRegistrationDialog } from "./ReproductiveRegistrationDialog";
 import {
@@ -85,15 +92,19 @@ export function ActivityRegistrationDialog({
   onSuccess,
   pendingActivity = null,
 }: ActivityRegistrationDialogProps) {
+  const translate = useT();
   const { token, user } = useAuth();
   const db = useContext(PowerSyncContext);
-  const [activityFields, setActivityFields] = useState({ ...emptyActivityFields });
+  const [activityFields, setActivityFields] = useState({
+    ...emptyActivityFields,
+  });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<Stage>("categories");
   const [wizardStep, setWizardStep] = useState<ActivityWizardStep>("common");
   const [reproductiveOpen, setReproductiveOpen] = useState(false);
   const offline = typeof navigator !== "undefined" && !navigator.onLine;
-  const assignOnly = !pendingActivity && isAssigningToOther(user?.id, activityFields);
+  const assignOnly =
+    !pendingActivity && isAssigningToOther(user?.id, activityFields);
   const completingId = pendingActivity?.id;
   const [mode, setMode] = useState<WeightingMode>("manual");
   const [animals, setAnimals] = useState<Animal[]>([]);
@@ -198,8 +209,16 @@ export function ActivityRegistrationDialog({
     );
   }, [animals, search]);
 
-  const dateAnimals = animals.filter((animal) => selectedAnimalIds.includes(animal.id) || (stage === "insemination" && animal.id === fatherId));
-  const dateMinimum = dateAnimals.length ? animalDateMinimum(dateAnimals) : animals.map((animal) => (animal.birthDate ?? animal.registerDate).slice(0, 10)).sort()[0] ?? "1900-01-01";
+  const dateAnimals = animals.filter(
+    (animal) =>
+      selectedAnimalIds.includes(animal.id) ||
+      (stage === "insemination" && animal.id === fatherId),
+  );
+  const dateMinimum = dateAnimals.length
+    ? animalDateMinimum(dateAnimals)
+    : (animals
+        .map((animal) => (animal.birthDate ?? animal.registerDate).slice(0, 10))
+        .sort()[0] ?? "1900-01-01");
 
   function resetAndClose(nextOpen: boolean) {
     if (!nextOpen) {
@@ -271,7 +290,10 @@ export function ActivityRegistrationDialog({
       return;
     }
     if (wizardStep === "specific") {
-      if (stage === "vaccination" && (!selectedVaccineId || !selectedAnimalIds.length)) {
+      if (
+        stage === "vaccination" &&
+        (!selectedVaccineId || !selectedAnimalIds.length)
+      ) {
         setError("Selecciona una vacuna y al menos un animal.");
         return;
       }
@@ -283,7 +305,10 @@ export function ActivityRegistrationDialog({
         setError("Al completar una tarea asignada, selecciona un solo animal.");
         return;
       }
-      if (stage === "insemination" && (!fatherId || !selectedAnimalIds.length)) {
+      if (
+        stage === "insemination" &&
+        (!fatherId || !selectedAnimalIds.length)
+      ) {
         setError("Selecciona un toro y al menos una hembra.");
         return;
       }
@@ -292,7 +317,9 @@ export function ActivityRegistrationDialog({
         stage === "insemination" &&
         selectedAnimalIds.length !== 1
       ) {
-        setError("Al completar una tarea asignada, selecciona una sola hembra.");
+        setError(
+          "Al completar una tarea asignada, selecciona una sola hembra.",
+        );
         return;
       }
       if (stage === "weighting" && mode === "manual") {
@@ -304,7 +331,9 @@ export function ActivityRegistrationDialog({
           !records.length ||
           records.some((r) => !Number.isFinite(r.weight) || r.weight <= 0)
         ) {
-          setError("Selecciona animales e ingresa un peso mayor a cero para cada uno.");
+          setError(
+            "Selecciona animales e ingresa un peso mayor a cero para cada uno.",
+          );
           return;
         }
       }
@@ -434,7 +463,10 @@ export function ActivityRegistrationDialog({
       return;
     }
     const dateError = recordDateError(date, dateMinimum);
-    if (dateError) { setError(dateError); return; }
+    if (dateError) {
+      setError(dateError);
+      return;
+    }
     if (!selectedVaccineId || selectedAnimalIds.length === 0) {
       setError("Selecciona una vacuna y al menos un animal.");
       return;
@@ -492,7 +524,10 @@ export function ActivityRegistrationDialog({
       return;
     }
     const dateError = recordDateError(date, dateMinimum);
-    if (dateError) { setError(dateError); return; }
+    if (dateError) {
+      setError(dateError);
+      return;
+    }
     const records = selectedAnimalIds.map((animalId) => ({
       animalId,
       weight: Number(weights[animalId]),
@@ -567,7 +602,10 @@ export function ActivityRegistrationDialog({
   async function handleBulkUpload() {
     if (!token) return;
     const file = fileInputRef.current?.files?.[0];
-    if (!activityFields.title.trim()) { setError("El título de la actividad es obligatorio."); return; }
+    if (!activityFields.title.trim()) {
+      setError("El título de la actividad es obligatorio.");
+      return;
+    }
     if (!file) {
       setError("Selecciona un archivo Excel o CSV para continuar.");
       return;
@@ -576,7 +614,11 @@ export function ActivityRegistrationDialog({
     setError(null);
     setImportReport(null);
     try {
-      const report = await importWeightingsRequest(token, file, activityFieldsPayload(activityFields));
+      const report = await importWeightingsRequest(
+        token,
+        file,
+        activityFieldsPayload(activityFields),
+      );
       setImportReport(report);
       if (report.successCount) await onSuccess();
     } catch (err) {
@@ -597,7 +639,10 @@ export function ActivityRegistrationDialog({
       return;
     }
     const dateError = recordDateError(date, dateMinimum);
-    if (dateError) { setError(dateError); return; }
+    if (dateError) {
+      setError(dateError);
+      return;
+    }
     if (!fatherId || selectedAnimalIds.length === 0) {
       setError("Selecciona un toro y al menos una hembra.");
       return;
@@ -651,737 +696,831 @@ export function ActivityRegistrationDialog({
 
   return (
     <>
-    <Dialog open={open} onOpenChange={resetAndClose}>
-      <DialogPopup className="max-h-[90vh] max-w-3xl overflow-y-auto p-0">
-        <div className="sticky top-0 z-10 flex items-start gap-3 border-b bg-background px-6 py-5 pr-14">
-          {stage !== "categories" && (
-            <button
-              type="button"
-              onClick={goWizardBack}
-              className="mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted"
-              aria-label="Volver"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-          )}
-          <div className="min-w-0 flex-1">
-            <DialogTitle>
-              {pendingActivity
-                ? `Completar: ${pendingActivity.title}`
-                : stage === "categories"
-                  ? "Registrar nueva actividad"
-                  : stage === "vaccination"
-                    ? "Registrar Vacunación"
-                    : stage === "insemination"
-                      ? "Inseminación Artificial"
+      <Dialog open={open} onOpenChange={resetAndClose}>
+        <DialogPopup className="max-h-[90vh] max-w-3xl overflow-y-auto p-0">
+          <div className="sticky top-0 z-10 flex items-start gap-3 border-b bg-background px-6 py-5 pr-14">
+            {stage !== "categories" && (
+              <button
+                type="button"
+                onClick={goWizardBack}
+                className="mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted"
+                aria-label={translate("Volver")}
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+            )}
+            <div className="min-w-0 flex-1">
+              <DialogTitle>
+                {pendingActivity
+                  ? `Completar: ${pendingActivity.title}`
+                  : stage === "categories"
+                    ? translate("Registrar nueva actividad")
+                    : stage === "vaccination"
+                      ? translate("Registrar Vacunación")
+                      : stage === "insemination"
+                        ? translate("Inseminación Artificial")
                         : mode === "manual"
                           ? "Registrar Pesaje"
-                          : "Carga masiva de Pesajes"}
-            </DialogTitle>
-            <DialogDescription>
-              {stage === "categories"
-                ? "Selecciona el tipo de registro que deseas realizar."
-                : wizardStep === "common"
-                  ? assignOnly
-                    ? "Paso 1: datos de la tarea a asignar."
-                    : "Paso 1: título, prioridad, responsable y fecha de expiración."
-                  : wizardStep === "specific"
-                    ? "Paso 2: datos específicos del tipo de actividad."
-                    : assignOnly
-                      ? "Confirmá la asignación. El responsable completará el registro después."
-                      : "Paso 3: revisá y confirmá el registro."}
-            </DialogDescription>
-            {stage !== "categories" && (
-              <ActivityStepper
-                current={wizardStep}
-                assignOnly={assignOnly}
-                className="mt-3"
-              />
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-5 p-6">
-          {stage === "categories" && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {[
-                {
-                  title: "Vacunación",
-                  description: "Registrar aplicación de vacunas",
-                  icon: Syringe,
-                  color: "text-red-600 bg-red-500/10",
-                  action: () => pickStage("vaccination"),
-                },
-                {
-                  title: "Pesaje",
-                  description: "Registrar peso de animales",
-                  icon: Scale,
-                  color: "text-blue-600 bg-blue-500/10",
-                  action: () => pickStage("weighting"),
-                },
-                {
-                  title: "Actividades Reproductivas",
-                  description: "Inseminación, partos y tactos",
-                  icon: HeartPulse,
-                  color: "text-pink-600 bg-pink-500/10",
-                  action: () => { resetAndClose(false); setReproductiveOpen(true); },
-                },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.title}
-                    type="button"
-                    onClick={item.action}
-                    className="flex min-h-24 items-center gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/30"
-                  >
-                    <span
-                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-md ${item.color}`}
-                    >
-                      <Icon className="h-5 w-5" />
-                    </span>
-                    <span>
-                      <span className="block font-semibold">{item.title}</span>
-                      <span className="mt-0.5 block text-sm text-muted-foreground">
-                        {item.description}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
+                          : translate("Carga masiva de Pesajes")}
+              </DialogTitle>
+              <DialogDescription>
+                {stage === "categories"
+                  ? translate(
+                      "Selecciona el tipo de registro que deseas realizar.",
+                    )
+                  : wizardStep === "common"
+                    ? assignOnly
+                      ? "Paso 1: datos de la tarea a asignar."
+                      : translate(
+                          "Paso 1: título, prioridad, responsable y fecha de expiración.",
+                        )
+                    : wizardStep === "specific"
+                      ? translate(
+                          "Paso 2: datos específicos del tipo de actividad.",
+                        )
+                      : assignOnly
+                        ? translate(
+                            "Confirmá la asignación. El responsable completará el registro después.",
+                          )
+                        : translate("Paso 3: revisá y confirmá el registro.")}
+              </DialogDescription>
+              {stage !== "categories" && (
+                <ActivityStepper
+                  current={wizardStep}
+                  assignOnly={assignOnly}
+                  className="mt-3"
+                />
+              )}
             </div>
-          )}
+          </div>
 
-          {stage !== "categories" && (
-            <>
-              {isLoading && (
-                <p className="text-sm text-muted-foreground">
-                  Cargando animales y vacunas...
-                </p>
-              )}
-              {error && (
-                <p
-                  role="alert"
-                  className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
-                >
-                  {error}
-                </p>
-              )}
-            </>
-          )}
-
-          {stage === "insemination" && (
-            <form onSubmit={blockImplicitSubmit} className="space-y-5">
-              {wizardStep === "common" && (
-                <ActivityFields value={activityFields} onChange={setActivityFields} />
-              )}
-              {wizardStep === "preview" && (
-                <PreviewActivityStep
-                  typeLabel={typeLabel}
-                  fields={activityFields}
-                  offline={offline}
-                  assignOnly={assignOnly}
-                  specificSummary={
-                    <ul className="list-disc space-y-1 pl-4">
-                      <li>Fecha: {date}</li>
-                      <li>Toro: {animals.find((a) => a.id === fatherId)?.tag ?? "—"}</li>
-                      <li>Hembras: {selectedAnimalIds.length}</li>
-                    </ul>
-                  }
-                />
-              )}
-              {wizardStep === "specific" && (
-              <>
-              <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="text-sm font-medium">
-                  Fecha de Servicio <span className="text-destructive">*</span>
-                  <input
-                    required
-                    type="date" min={dateMinimum} max={deadlineMaximum()}
-                    value={date}
-                    onChange={(event) => setDate(event.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
-                  />
-                </label>
-                <label className="text-sm font-medium">
-                  Nombre del Toro <span className="text-destructive">*</span>
-                  <select
-                    required
-                    value={fatherId}
-                    onChange={(event) => setFatherId(event.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
-                  >
-                    <option value="">Seleccionar toro</option>
-                    {animals
-                      .filter((animal) => animal.gender === "MALE")
-                      .map((animal) => (
-                        <option key={animal.id} value={animal.id}>
-                          {animal.tag}
-                          {animal.name ? ` · ${animal.name}` : ""}
-                        </option>
-                      ))}
-                  </select>
-                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                    Solo aparecen toros activos registrados en la granja.
-                  </span>
-                </label>
-              </div>
-              {fatherId && (
-                <div className="rounded-md bg-muted/40 p-4">
-                  <p className="text-sm font-medium">Datos del toro</p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {animals.find((animal) => animal.id === fatherId)?.tag}
-                    {animals.find((animal) => animal.id === fatherId)?.breed
-                      ? ` · ${animals.find((animal) => animal.id === fatherId)?.breed?.replaceAll("_", " ")}`
-                      : " · Sin raza registrada"}
-                  </p>
-                </div>
-              )}
-              <AnimalPicker
-                title="Hembras elegibles"
-                animals={visibleAnimals.filter(
-                  (animal) => animal.gender === "FEMALE",
-                )}
-                total={
-                  animals.filter((animal) => animal.gender === "FEMALE").length
-                }
-                selectedIds={selectedAnimalIds}
-                search={search}
-                onSearch={setSearch}
-                onToggle={toggleAnimal}
-                onToggleVisible={() =>
-                  toggleVisibleAnimals(
-                    visibleAnimals.filter(
-                      (animal) => animal.gender === "FEMALE",
-                    ),
-                  )
-                }
-                emptyMessage="No hay hembras activas disponibles."
-              />
-              <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
-                Fecha probable de parto: {" "}
-                {date ? formatExpectedDueDate(date) : "Selecciona la fecha de servicio"}
-              </div>
-              </>
-              )}
-              <div className="flex justify-end gap-2 border-t pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => resetAndClose(false)}
-                >
-                  Cancelar
-                </Button>
-                {wizardStep !== "preview" ? (
-                  <Button type="button" onClick={goWizardNext}>
-                    Siguiente
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    disabled={
-                      isSubmitting ||
-                      !confirmArmed ||
-                      (!assignOnly && (isLoading || !animals.length))
-                    }
-                    onClick={() => void confirmInsemination()}
-                  >
-                    <Dna className="h-4 w-4" />
-                    {isSubmitting
-                      ? assignOnly
-                        ? "Asignando..."
-                        : "Registrando..."
-                      : assignOnly
-                        ? "Asignar tarea"
-                        : "Confirmar registro"}
-                  </Button>
-                )}
-              </div>
-            </form>
-          )}
-
-          {stage === "vaccination" && (
-            <form onSubmit={blockImplicitSubmit} className="space-y-5">
-              {wizardStep === "common" && (
-                <ActivityFields value={activityFields} onChange={setActivityFields} />
-              )}
-              {wizardStep === "preview" && (
-                <PreviewActivityStep
-                  typeLabel={typeLabel}
-                  fields={activityFields}
-                  offline={offline}
-                  assignOnly={assignOnly}
-                  specificSummary={
-                    <ul className="list-disc space-y-1 pl-4">
-                      <li>Fecha: {date}</li>
-                      <li>
-                        Vacuna:{" "}
-                        {vaccines.find((v) => v.id === selectedVaccineId)?.name ?? "—"}
-                      </li>
-                      <li>Animales: {selectedAnimalIds.length}</li>
-                    </ul>
-                  }
-                />
-              )}
-              {wizardStep === "specific" && (
-              <>
-              <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="space-y-1.5 text-sm font-medium">
-                  Vacuna <span className="text-destructive">*</span>
-                  <span className="flex gap-2">
-                    <select
-                      required
-                      value={selectedVaccineId}
-                      onChange={(event) =>
-                        setSelectedVaccineId(event.target.value)
-                      }
-                      className="h-11 min-w-0 flex-1 rounded-md border bg-background px-3 font-normal"
-                    >
-                      <option value="">Seleccionar vacuna</option>
-                      {vaccines.map((vaccine) => (
-                        <option key={vaccine.id} value={vaccine.id}>
-                          {vaccine.name}
-                        </option>
-                      ))}
-                    </select>
-                    <Button
+          <div className="space-y-5 p-6">
+            {stage === "categories" && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  {
+                    title: "Vacunación",
+                    description: "Registrar aplicación de vacunas",
+                    icon: Syringe,
+                    color: "text-red-600 bg-red-500/10",
+                    action: () => pickStage("vaccination"),
+                  },
+                  {
+                    title: "Pesaje",
+                    description: "Registrar peso de animales",
+                    icon: Scale,
+                    color: "text-blue-600 bg-blue-500/10",
+                    action: () => pickStage("weighting"),
+                  },
+                  {
+                    title: "Actividades Reproductivas",
+                    description: "Inseminación, partos y tactos",
+                    icon: HeartPulse,
+                    color: "text-pink-600 bg-pink-500/10",
+                    action: () => {
+                      resetAndClose(false);
+                      setReproductiveOpen(true);
+                    },
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.title}
                       type="button"
-                      variant="outline"
-                      size="icon"
-                      title="Agregar vacuna personalizada"
-                      onClick={() => setShowVaccineForm((current) => !current)}
+                      onClick={item.action}
+                      className="flex min-h-24 items-center gap-4 rounded-lg border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/30"
                     >
-                      <Plus className="h-4 w-4" />
-                    </Button>
-                  </span>
-                  <span className="block text-xs font-normal text-muted-foreground">
-                    Vacunas configuradas para tu granja.
-                  </span>
-                </label>
-                <label className="space-y-1.5 text-sm font-medium">
-                  Fecha de Vacunación{" "}
-                  <span className="text-destructive">*</span>
-                  <span className="relative block">
-                    <CalendarDays className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <input
-                      required
-                      type="date" min={dateMinimum} max={deadlineMaximum()}
-                      value={date}
-                      onChange={(event) => setDate(event.target.value)}
-                      className="h-11 w-full rounded-md border bg-background pl-10 pr-3 font-normal"
-                    />
-                  </span>
-                </label>
-              </div>
-              {showVaccineForm && (
-                <div className="grid gap-3 rounded-md border bg-muted/20 p-4 sm:grid-cols-2">
-                  <label className="text-sm font-medium">
-                    Nombre *
-                    <input
-                      required
-                      maxLength={80}
-                      value={customVaccine.name}
-                      onChange={(event) =>
-                        setCustomVaccine({
-                          ...customVaccine,
-                          name: event.target.value,
-                        })
-                      }
-                      className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                    />
-                  </label>
-                  <label className="text-sm font-medium">
-                    Dosis
-                    <input
-                      value={customVaccine.dose}
-                      onChange={(event) =>
-                        setCustomVaccine({
-                          ...customVaccine,
-                          dose: event.target.value,
-                        })
-                      }
-                      className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                      placeholder="1 dosis"
-                    />
-                  </label>
-                  <label className="text-sm font-medium">
-                    Vía de administración
-                    <input
-                      value={customVaccine.administrationRoute}
-                      onChange={(event) =>
-                        setCustomVaccine({
-                          ...customVaccine,
-                          administrationRoute: event.target.value,
-                        })
-                      }
-                      className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                      placeholder="Intramuscular"
-                    />
-                  </label>
-                  <div className="flex justify-end gap-2 sm:col-span-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => setShowVaccineForm(false)}
-                    >
-                      Cancelar
-                    </Button>
-                    <Button
-                      type="button"
-                      disabled={isSubmitting || !customVaccine.name.trim()}
-                      onClick={() => void handleCreateVaccine()}
-                    >
-                      Guardar vacuna
-                    </Button>
-                  </div>
-                </div>
-              )}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="text-sm font-medium">
-                  Dosis aplicada
-                  <input
-                    type="number"
-                    min="0.001"
-                    step="0.001"
-                    value={doseAmount}
-                    onChange={(event) => setDoseAmount(event.target.value)}
-                    className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                    placeholder="Cantidad"
-                  />
-                </label>
-                <label className="text-sm font-medium">
-                  Vía de Administración
-                  <input
-                    readOnly
-                    value={
-                      vaccines.find(
-                        (vaccine) => vaccine.id === selectedVaccineId,
-                      )?.administrationRoute ?? ""
-                    }
-                    className="mt-1.5 h-10 w-full rounded-md border bg-muted/50 px-3 font-normal"
-                    placeholder="Según vacuna"
-                  />
-                </label>
-              </div>
-              <label className="block text-sm font-medium">
-                Observaciones
-                <textarea
-                  value={observation}
-                  onChange={(event) => setObservation(event.target.value)}
-                  className="mt-1.5 min-h-24 w-full rounded-md border bg-background p-3 font-normal"
-                  placeholder="Observaciones adicionales..."
-                />
-              </label>
-              <AnimalPicker
-                animals={visibleAnimals}
-                total={animals.length}
-                selectedIds={selectedAnimalIds}
-                search={search}
-                onSearch={setSearch}
-                onToggle={toggleAnimal}
-                onToggleVisible={toggleVisibleAnimals}
-              />
-              </>
-              )}
-              <div className="flex justify-end gap-2 border-t pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => resetAndClose(false)}
-                >
-                  Cancelar
-                </Button>
-                {wizardStep !== "preview" ? (
-                  <Button type="button" onClick={goWizardNext}>
-                    Siguiente
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    disabled={
-                      isSubmitting ||
-                      !confirmArmed ||
-                      (!assignOnly && (isLoading || !animals.length))
-                    }
-                    onClick={() => void confirmVaccination()}
-                  >
-                    <Syringe className="h-4 w-4" />
-                    {isSubmitting
-                      ? assignOnly
-                        ? "Asignando..."
-                        : "Registrando..."
-                      : assignOnly
-                        ? "Asignar tarea"
-                        : "Confirmar registro"}
-                  </Button>
-                )}
-              </div>
-            </form>
-          )}
-
-          {stage === "weighting" && (
-            <>
-              {wizardStep === "specific" && (
-              <div className="inline-flex rounded-md border bg-muted/40 p-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("manual");
-                    setError(null);
-                  }}
-                  className={`rounded-sm px-3 py-2 text-sm ${mode === "manual" ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
-                >
-                  Carga Manual
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("bulk");
-                    setError(null);
-                  }}
-                  className={`rounded-sm px-3 py-2 text-sm ${mode === "bulk" ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
-                >
-                  Carga Masiva
-                </button>
-              </div>
-              )}
-              {mode === "manual" ? (
-                <form onSubmit={blockImplicitSubmit} className="space-y-5">
-              {wizardStep === "common" && (
-                <ActivityFields value={activityFields} onChange={setActivityFields} />
-              )}
-              {wizardStep === "preview" && (
-                <PreviewActivityStep
-                  typeLabel={typeLabel}
-                  fields={activityFields}
-                  offline={offline}
-                  assignOnly={assignOnly}
-                  specificSummary={
-                    <ul className="list-disc space-y-1 pl-4">
-                      <li>Fecha: {date}</li>
-                      <li>Animales: {selectedAnimalIds.length}</li>
-                    </ul>
-                  }
-                />
-              )}
-              {wizardStep === "specific" && (
-              <>
-              <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
-                  <div className="grid gap-4 md:grid-cols-2">
-                    <label className="text-sm font-medium">
-                      Fecha de Pesaje{" "}
-                      <span className="text-destructive">*</span>
-                      <input
-                        required
-                        type="date" min={dateMinimum} max={deadlineMaximum()}
-                        value={date}
-                        onChange={(event) => setDate(event.target.value)}
-                        className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
-                      />
-                    </label>
-                    <label className="text-sm font-medium">
-                      Observaciones
-                      <textarea
-                        value={observation}
-                        onChange={(event) => setObservation(event.target.value)}
-                        className="mt-1.5 min-h-11 w-full rounded-md border bg-background px-3 py-2 font-normal"
-                        placeholder="Observaciones del pesaje..."
-                      />
-                    </label>
-                  </div>
-                  <AnimalPicker
-                    animals={visibleAnimals}
-                    total={animals.length}
-                    selectedIds={selectedAnimalIds}
-                    search={search}
-                    onSearch={setSearch}
-                    onToggle={toggleAnimal}
-                    onToggleVisible={toggleVisibleAnimals}
-                    weights={weights}
-                    onWeightChange={(animalId, value) =>
-                      setWeights((current) => ({
-                        ...current,
-                        [animalId]: value,
-                      }))
-                    }
-                  />
-              </>
-              )}
-                  <div className="flex justify-end gap-2 border-t pt-4">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => resetAndClose(false)}
-                    >
-                      Cancelar
-                    </Button>
-                    {wizardStep !== "preview" ? (
-                      <Button type="button" onClick={goWizardNext}>
-                        Siguiente
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        disabled={
-                          isSubmitting ||
-                          !confirmArmed ||
-                          (!assignOnly && (isLoading || !animals.length))
-                        }
-                        onClick={() => void confirmWeighting()}
+                      <span
+                        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-md ${item.color}`}
                       >
-                        <Scale className="h-4 w-4" />
-                        {isSubmitting
-                          ? assignOnly
-                            ? "Asignando..."
-                            : "Registrando..."
-                          : assignOnly
-                            ? "Asignar tarea"
-                            : "Confirmar registro"}
-                      </Button>
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <span>
+                        <span className="block font-semibold">
+                          {item.title}
+                        </span>
+                        <span className="mt-0.5 block text-sm text-muted-foreground">
+                          {item.description}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {stage !== "categories" && (
+              <>
+                {isLoading && (
+                  <p className="text-sm text-muted-foreground">
+                    <T text="Cargando animales y vacunas..." />
+                  </p>
+                )}
+                {error && (
+                  <p
+                    role="alert"
+                    className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+                  >
+                    {translate(error)}
+                  </p>
+                )}
+              </>
+            )}
+
+            {stage === "insemination" && (
+              <form onSubmit={blockImplicitSubmit} className="space-y-5">
+                {wizardStep === "common" && (
+                  <ActivityFields
+                    value={activityFields}
+                    onChange={setActivityFields}
+                  />
+                )}
+                {wizardStep === "preview" && (
+                  <PreviewActivityStep
+                    typeLabel={typeLabel}
+                    fields={activityFields}
+                    offline={offline}
+                    assignOnly={assignOnly}
+                    specificSummary={
+                      <ul className="list-disc space-y-1 pl-4">
+                        <li>
+                          <T text="Fecha:" /> {date}
+                        </li>
+                        <li>
+                          <T text="Toro:" />{" "}
+                          {animals.find((a) => a.id === fatherId)?.tag ?? "—"}
+                        </li>
+                        <li>
+                          <T text="Hembras:" /> {selectedAnimalIds.length}
+                        </li>
+                      </ul>
+                    }
+                  />
+                )}
+                {wizardStep === "specific" && (
+                  <>
+                    <h3 className="text-sm font-semibold">
+                      <T text="Datos específicos del registro" />
+                    </h3>
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <label className="text-sm font-medium">
+                        <T text="Fecha de Servicio" />
+                        <span className="text-destructive">*</span>
+                        <input
+                          required
+                          type="date"
+                          min={dateMinimum}
+                          max={deadlineMaximum()}
+                          value={date}
+                          onChange={(event) => setDate(event.target.value)}
+                          className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                        />
+                      </label>
+                      <label className="text-sm font-medium">
+                        <T text="Nombre del Toro" />
+                        <span className="text-destructive">*</span>
+                        <select
+                          required
+                          value={fatherId}
+                          onChange={(event) => setFatherId(event.target.value)}
+                          className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                        >
+                          <option value="">
+                            <T text="Seleccionar toro" />
+                          </option>
+                          {animals
+                            .filter((animal) => animal.gender === "MALE")
+                            .map((animal) => (
+                              <option key={animal.id} value={animal.id}>
+                                {animal.tag}
+                                {animal.name ? ` · ${animal.name}` : ""}
+                              </option>
+                            ))}
+                        </select>
+                        <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                          <T text="Solo aparecen toros activos registrados en la granja." />
+                        </span>
+                      </label>
+                    </div>
+                    {fatherId && (
+                      <div className="rounded-md bg-muted/40 p-4">
+                        <p className="text-sm font-medium">
+                          <T text="Datos del toro" />
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {
+                            animals.find((animal) => animal.id === fatherId)
+                              ?.tag
+                          }
+                          {animals.find((animal) => animal.id === fatherId)
+                            ?.breed
+                            ? ` · ${animals.find((animal) => animal.id === fatherId)?.breed?.replaceAll("_", " ")}`
+                            : translate(" · Sin raza registrada")}
+                        </p>
+                      </div>
                     )}
-                  </div>
-                </form>
-              ) : (
-                <div className="space-y-5">
-                  {wizardStep === "common" && (
-                    <ActivityFields value={activityFields} onChange={setActivityFields} />
-                  )}
-                  {wizardStep === "preview" && (
-                    <PreviewActivityStep
-                      typeLabel={typeLabel}
-                      fields={activityFields}
-                      offline={offline}
-                      assignOnly={assignOnly}
-                      specificSummary={<p>Importación masiva desde archivo (solo online).</p>}
+                    <AnimalPicker
+                      title={translate("Hembras elegibles")}
+                      animals={visibleAnimals.filter(
+                        (animal) => animal.gender === "FEMALE",
+                      )}
+                      total={
+                        animals.filter((animal) => animal.gender === "FEMALE")
+                          .length
+                      }
+                      selectedIds={selectedAnimalIds}
+                      search={search}
+                      onSearch={setSearch}
+                      onToggle={toggleAnimal}
+                      onToggleVisible={() =>
+                        toggleVisibleAnimals(
+                          visibleAnimals.filter(
+                            (animal) => animal.gender === "FEMALE",
+                          ),
+                        )
+                      }
+                      emptyMessage="No hay hembras activas disponibles."
                     />
+                    <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
+                      <T text="Fecha probable de parto:" />{" "}
+                      {date
+                        ? formatExpectedDueDate(date)
+                        : translate("Selecciona la fecha de servicio")}
+                    </div>
+                  </>
+                )}
+                <div className="flex justify-end gap-2 border-t pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => resetAndClose(false)}
+                  >
+                    <T text="Cancelar" />
+                  </Button>
+                  {wizardStep !== "preview" ? (
+                    <Button type="button" onClick={goWizardNext}>
+                      <T text="Siguiente" />
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      disabled={
+                        isSubmitting ||
+                        !confirmArmed ||
+                        (!assignOnly && (isLoading || !animals.length))
+                      }
+                      onClick={() => void confirmInsemination()}
+                    >
+                      <Dna className="h-4 w-4" />
+                      {isSubmitting
+                        ? assignOnly
+                          ? "Asignando..."
+                          : translate("Registrando...")
+                        : assignOnly
+                          ? translate("Asignar tarea")
+                          : translate("Confirmar registro")}
+                    </Button>
                   )}
-                  {wizardStep === "specific" && (
-                    <>
-                      <div className="rounded-md border p-4">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <h3 className="font-semibold">Seleccionar archivo</h3>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                              Sube un archivo Excel (.xlsx) o CSV con los datos de
-                              pesaje.
-                            </p>
-                          </div>
+                </div>
+              </form>
+            )}
+
+            {stage === "vaccination" && (
+              <form onSubmit={blockImplicitSubmit} className="space-y-5">
+                {wizardStep === "common" && (
+                  <ActivityFields
+                    value={activityFields}
+                    onChange={setActivityFields}
+                  />
+                )}
+                {wizardStep === "preview" && (
+                  <PreviewActivityStep
+                    typeLabel={typeLabel}
+                    fields={activityFields}
+                    offline={offline}
+                    assignOnly={assignOnly}
+                    specificSummary={
+                      <ul className="list-disc space-y-1 pl-4">
+                        <li>
+                          <T text="Fecha:" /> {date}
+                        </li>
+                        <li>
+                          <T text="Vacuna:" />{" "}
+                          {vaccines.find((v) => v.id === selectedVaccineId)
+                            ?.name ?? "—"}
+                        </li>
+                        <li>
+                          <T text="Animales:" /> {selectedAnimalIds.length}
+                        </li>
+                      </ul>
+                    }
+                  />
+                )}
+                {wizardStep === "specific" && (
+                  <>
+                    <h3 className="text-sm font-semibold">
+                      <T text="Datos específicos del registro" />
+                    </h3>
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <label className="space-y-1.5 text-sm font-medium">
+                        <T text="Vacuna" />
+                        <span className="text-destructive">*</span>
+                        <span className="flex gap-2">
+                          <select
+                            required
+                            value={selectedVaccineId}
+                            onChange={(event) =>
+                              setSelectedVaccineId(event.target.value)
+                            }
+                            className="h-11 min-w-0 flex-1 rounded-md border bg-background px-3 font-normal"
+                          >
+                            <option value="">
+                              <T text="Seleccionar vacuna" />
+                            </option>
+                            {vaccines.map((vaccine) => (
+                              <option key={vaccine.id} value={vaccine.id}>
+                                {vaccine.name}
+                              </option>
+                            ))}
+                          </select>
                           <Button
                             type="button"
                             variant="outline"
-                            disabled={isDownloading}
-                            onClick={handleTemplateDownload}
+                            size="icon"
+                            title={translate("Agregar vacuna personalizada")}
+                            onClick={() =>
+                              setShowVaccineForm((current) => !current)
+                            }
                           >
-                            <FileSpreadsheet className="h-4 w-4" />
-                            {isDownloading
-                              ? "Descargando..."
-                              : "Descargar plantilla"}
+                            <Plus className="h-4 w-4" />
+                          </Button>
+                        </span>
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          <T text="Vacunas configuradas para tu granja." />
+                        </span>
+                      </label>
+                      <label className="space-y-1.5 text-sm font-medium">
+                        <T text="Fecha de Vacunación" />{" "}
+                        <span className="text-destructive">*</span>
+                        <span className="relative block">
+                          <CalendarDays className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <input
+                            required
+                            type="date"
+                            min={dateMinimum}
+                            max={deadlineMaximum()}
+                            value={date}
+                            onChange={(event) => setDate(event.target.value)}
+                            className="h-11 w-full rounded-md border bg-background pl-10 pr-3 font-normal"
+                          />
+                        </span>
+                      </label>
+                    </div>
+                    {showVaccineForm && (
+                      <div className="grid gap-3 rounded-md border bg-muted/20 p-4 sm:grid-cols-2">
+                        <label className="text-sm font-medium">
+                          <T text="Nombre *" />
+                          <input
+                            required
+                            maxLength={80}
+                            value={customVaccine.name}
+                            onChange={(event) =>
+                              setCustomVaccine({
+                                ...customVaccine,
+                                name: event.target.value,
+                              })
+                            }
+                            className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                          />
+                        </label>
+                        <label className="text-sm font-medium">
+                          <T text="Dosis" />
+                          <input
+                            value={customVaccine.dose}
+                            onChange={(event) =>
+                              setCustomVaccine({
+                                ...customVaccine,
+                                dose: event.target.value,
+                              })
+                            }
+                            className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                            placeholder={translate("1 dosis")}
+                          />
+                        </label>
+                        <label className="text-sm font-medium">
+                          <T text="Vía de administración" />
+                          <input
+                            value={customVaccine.administrationRoute}
+                            onChange={(event) =>
+                              setCustomVaccine({
+                                ...customVaccine,
+                                administrationRoute: event.target.value,
+                              })
+                            }
+                            className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                            placeholder={translate("Intramuscular")}
+                          />
+                        </label>
+                        <div className="flex justify-end gap-2 sm:col-span-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => setShowVaccineForm(false)}
+                          >
+                            <T text="Cancelar" />
+                          </Button>
+                          <Button
+                            type="button"
+                            disabled={
+                              isSubmitting || !customVaccine.name.trim()
+                            }
+                            onClick={() => void handleCreateVaccine()}
+                          >
+                            <T text="Guardar vacuna" />
                           </Button>
                         </div>
-                        <div className="mt-4 flex min-h-40 flex-col items-center justify-center gap-3 rounded-md border border-dashed bg-muted/20 p-4 text-center">
-                          <Upload className="h-7 w-7 text-muted-foreground" />
-                          <label className="text-sm text-muted-foreground">
-                            Arrastra tu archivo aquí o selecciónalo
+                      </div>
+                    )}
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="text-sm font-medium">
+                        <T text="Dosis aplicada" />
+                        <input
+                          type="number"
+                          min="0.001"
+                          step="0.001"
+                          value={doseAmount}
+                          onChange={(event) =>
+                            setDoseAmount(event.target.value)
+                          }
+                          className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                          placeholder={translate("Cantidad")}
+                        />
+                      </label>
+                      <label className="text-sm font-medium">
+                        <T text="Vía de Administración" />
+                        <input
+                          readOnly
+                          value={
+                            vaccines.find(
+                              (vaccine) => vaccine.id === selectedVaccineId,
+                            )?.administrationRoute ?? ""
+                          }
+                          className="mt-1.5 h-10 w-full rounded-md border bg-muted/50 px-3 font-normal"
+                          placeholder={translate("Según vacuna")}
+                        />
+                      </label>
+                    </div>
+                    <label className="block text-sm font-medium">
+                      <T text="Observaciones" />
+                      <textarea
+                        value={observation}
+                        onChange={(event) => setObservation(event.target.value)}
+                        className="mt-1.5 min-h-24 w-full rounded-md border bg-background p-3 font-normal"
+                        placeholder={translate("Observaciones adicionales...")}
+                      />
+                    </label>
+                    <AnimalPicker
+                      animals={visibleAnimals}
+                      total={animals.length}
+                      selectedIds={selectedAnimalIds}
+                      search={search}
+                      onSearch={setSearch}
+                      onToggle={toggleAnimal}
+                      onToggleVisible={toggleVisibleAnimals}
+                    />
+                  </>
+                )}
+                <div className="flex justify-end gap-2 border-t pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => resetAndClose(false)}
+                  >
+                    <T text="Cancelar" />
+                  </Button>
+                  {wizardStep !== "preview" ? (
+                    <Button type="button" onClick={goWizardNext}>
+                      <T text="Siguiente" />
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      disabled={
+                        isSubmitting ||
+                        !confirmArmed ||
+                        (!assignOnly && (isLoading || !animals.length))
+                      }
+                      onClick={() => void confirmVaccination()}
+                    >
+                      <Syringe className="h-4 w-4" />
+                      {isSubmitting
+                        ? assignOnly
+                          ? "Asignando..."
+                          : translate("Registrando...")
+                        : assignOnly
+                          ? translate("Asignar tarea")
+                          : translate("Confirmar registro")}
+                    </Button>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {stage === "weighting" && (
+              <>
+                {wizardStep === "specific" && (
+                  <div className="inline-flex rounded-md border bg-muted/40 p-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("manual");
+                        setError(null);
+                      }}
+                      className={`rounded-sm px-3 py-2 text-sm ${mode === "manual" ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
+                    >
+                      <T text="Carga Manual" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("bulk");
+                        setError(null);
+                      }}
+                      className={`rounded-sm px-3 py-2 text-sm ${mode === "bulk" ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
+                    >
+                      <T text="Carga Masiva" />
+                    </button>
+                  </div>
+                )}
+                {mode === "manual" ? (
+                  <form onSubmit={blockImplicitSubmit} className="space-y-5">
+                    {wizardStep === "common" && (
+                      <ActivityFields
+                        value={activityFields}
+                        onChange={setActivityFields}
+                      />
+                    )}
+                    {wizardStep === "preview" && (
+                      <PreviewActivityStep
+                        typeLabel={typeLabel}
+                        fields={activityFields}
+                        offline={offline}
+                        assignOnly={assignOnly}
+                        specificSummary={
+                          <ul className="list-disc space-y-1 pl-4">
+                            <li>
+                              <T text="Fecha:" /> {date}
+                            </li>
+                            <li>
+                              <T text="Animales:" /> {selectedAnimalIds.length}
+                            </li>
+                          </ul>
+                        }
+                      />
+                    )}
+                    {wizardStep === "specific" && (
+                      <>
+                        <h3 className="text-sm font-semibold">
+                          <T text="Datos específicos del registro" />
+                        </h3>
+                        <div className="grid gap-4 md:grid-cols-2">
+                          <label className="text-sm font-medium">
+                            <T text="Fecha de Pesaje" />{" "}
+                            <span className="text-destructive">*</span>
                             <input
-                              ref={fileInputRef}
-                              type="file"
-                              accept=".xlsx,.csv"
-                              className="mt-2 block max-w-full text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5"
+                              required
+                              type="date"
+                              min={dateMinimum}
+                              max={deadlineMaximum()}
+                              value={date}
+                              onChange={(event) => setDate(event.target.value)}
+                              className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                            />
+                          </label>
+                          <label className="text-sm font-medium">
+                            <T text="Observaciones" />
+                            <textarea
+                              value={observation}
+                              onChange={(event) =>
+                                setObservation(event.target.value)
+                              }
+                              className="mt-1.5 min-h-11 w-full rounded-md border bg-background px-3 py-2 font-normal"
+                              placeholder={translate(
+                                "Observaciones del pesaje...",
+                              )}
                             />
                           </label>
                         </div>
-                      </div>
-                      <div className="rounded-md bg-muted/40 p-4 text-sm">
-                        <p className="font-medium">Columnas requeridas</p>
-                        <p className="mt-2 text-muted-foreground">
-                          Identificación del animal y Peso (kg). Fecha y
-                          observaciones son opcionales.
-                        </p>
-                      </div>
-                      {importReport && (
-                        <div className="space-y-2 rounded-md border p-4 text-sm">
-                          <p className="flex items-center gap-2 font-medium">
-                            <Check className="h-4 w-4 text-primary" />
-                            {importReport.successCount} de {importReport.totalRows}{" "}
-                            pesajes registrados
-                          </p>
-                          {importReport.errors.length > 0 && (
-                            <>
-                              <p className="font-medium text-destructive">
-                                {importReport.errorCount} fila(s) con errores:
-                              </p>
-                              <ul className="max-h-36 space-y-1 overflow-y-auto text-muted-foreground">
-                                {importReport.errors.map((rowError) => (
-                                  <li key={rowError.row}>
-                                    Fila {rowError.row}: {rowError.reason}
-                                  </li>
-                                ))}
-                              </ul>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
-                  <div className="flex justify-end gap-2 border-t pt-4">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => resetAndClose(false)}
-                    >
-                      Cerrar
-                    </Button>
-                    {wizardStep !== "preview" && wizardStep !== "specific" ? (
-                      <Button type="button" onClick={goWizardNext}>
-                        Siguiente
-                      </Button>
-                    ) : wizardStep === "specific" ? (
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          if (offline) {
-                            setError("La carga masiva de pesajes requiere conexión a internet.");
-                            return;
+                        <AnimalPicker
+                          animals={visibleAnimals}
+                          total={animals.length}
+                          selectedIds={selectedAnimalIds}
+                          search={search}
+                          onSearch={setSearch}
+                          onToggle={toggleAnimal}
+                          onToggleVisible={toggleVisibleAnimals}
+                          weights={weights}
+                          onWeightChange={(animalId, value) =>
+                            setWeights((current) => ({
+                              ...current,
+                              [animalId]: value,
+                            }))
                           }
-                          goWizardNext();
-                        }}
-                      >
-                        Siguiente
-                      </Button>
-                    ) : assignOnly ? (
-                      <Button
-                        type="button"
-                        disabled={isSubmitting || !confirmArmed}
-                        onClick={() => void submitAssignment()}
-                      >
-                        {isSubmitting ? "Asignando..." : "Asignar tarea"}
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        disabled={isSubmitting || isLoading || offline}
-                        onClick={handleBulkUpload}
-                      >
-                        <Upload className="h-4 w-4" />
-                        {isSubmitting ? "Procesando..." : "Confirmar y subir"}
-                      </Button>
+                        />
+                      </>
                     )}
+                    <div className="flex justify-end gap-2 border-t pt-4">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => resetAndClose(false)}
+                      >
+                        <T text="Cancelar" />
+                      </Button>
+                      {wizardStep !== "preview" ? (
+                        <Button type="button" onClick={goWizardNext}>
+                          <T text="Siguiente" />
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          disabled={
+                            isSubmitting ||
+                            !confirmArmed ||
+                            (!assignOnly && (isLoading || !animals.length))
+                          }
+                          onClick={() => void confirmWeighting()}
+                        >
+                          <Scale className="h-4 w-4" />
+                          {isSubmitting
+                            ? assignOnly
+                              ? "Asignando..."
+                              : translate("Registrando...")
+                            : assignOnly
+                              ? translate("Asignar tarea")
+                              : translate("Confirmar registro")}
+                        </Button>
+                      )}
+                    </div>
+                  </form>
+                ) : (
+                  <div className="space-y-5">
+                    {wizardStep === "common" && (
+                      <ActivityFields
+                        value={activityFields}
+                        onChange={setActivityFields}
+                      />
+                    )}
+                    {wizardStep === "preview" && (
+                      <PreviewActivityStep
+                        typeLabel={typeLabel}
+                        fields={activityFields}
+                        offline={offline}
+                        assignOnly={assignOnly}
+                        specificSummary={
+                          <p>
+                            <T text="Importación masiva desde archivo (solo online)." />
+                          </p>
+                        }
+                      />
+                    )}
+                    {wizardStep === "specific" && (
+                      <>
+                        <div className="rounded-md border p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <h3 className="font-semibold">
+                                <T text="Seleccionar archivo" />
+                              </h3>
+                              <p className="mt-1 text-sm text-muted-foreground">
+                                <T text="Sube un archivo Excel (.xlsx) o CSV con los datos de pesaje." />
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              disabled={isDownloading}
+                              onClick={handleTemplateDownload}
+                            >
+                              <FileSpreadsheet className="h-4 w-4" />
+                              {isDownloading
+                                ? "Descargando..."
+                                : translate("Descargar plantilla")}
+                            </Button>
+                          </div>
+                          <div className="mt-4 flex min-h-40 flex-col items-center justify-center gap-3 rounded-md border border-dashed bg-muted/20 p-4 text-center">
+                            <Upload className="h-7 w-7 text-muted-foreground" />
+                            <label className="text-sm text-muted-foreground">
+                              <T text="Arrastra tu archivo aquí o selecciónalo" />
+                              <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept=".xlsx,.csv"
+                                className="mt-2 block max-w-full text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5"
+                              />
+                            </label>
+                          </div>
+                        </div>
+                        <div className="rounded-md bg-muted/40 p-4 text-sm">
+                          <p className="font-medium">
+                            <T text="Columnas requeridas" />
+                          </p>
+                          <p className="mt-2 text-muted-foreground">
+                            <T text="Identificación del animal y Peso (kg). Fecha y observaciones son opcionales." />
+                          </p>
+                        </div>
+                        {importReport && (
+                          <div className="space-y-2 rounded-md border p-4 text-sm">
+                            <p className="flex items-center gap-2 font-medium">
+                              <Check className="h-4 w-4 text-primary" />
+                              {importReport.successCount} <T text="de" />{" "}
+                              {importReport.totalRows}{" "}
+                              <T text="pesajes registrados" />
+                            </p>
+                            {importReport.errors.length > 0 && (
+                              <>
+                                <p className="font-medium text-destructive">
+                                  {importReport.errorCount}
+                                  <T text="fila(s) con errores:" />
+                                </p>
+                                <ul className="max-h-36 space-y-1 overflow-y-auto text-muted-foreground">
+                                  {importReport.errors.map((rowError) => (
+                                    <li key={rowError.row}>
+                                      <T text="Fila" />
+                                      {rowError.row}: {rowError.reason}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </>
+                    )}
+                    <div className="flex justify-end gap-2 border-t pt-4">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => resetAndClose(false)}
+                      >
+                        <T text="Cerrar" />
+                      </Button>
+                      {wizardStep !== "preview" && wizardStep !== "specific" ? (
+                        <Button type="button" onClick={goWizardNext}>
+                          <T text="Siguiente" />
+                        </Button>
+                      ) : wizardStep === "specific" ? (
+                        <Button
+                          type="button"
+                          onClick={() => {
+                            if (offline) {
+                              setError(
+                                "La carga masiva de pesajes requiere conexión a internet.",
+                              );
+                              return;
+                            }
+                            goWizardNext();
+                          }}
+                        >
+                          <T text="Siguiente" />
+                        </Button>
+                      ) : assignOnly ? (
+                        <Button
+                          type="button"
+                          disabled={isSubmitting || !confirmArmed}
+                          onClick={() => void submitAssignment()}
+                        >
+                          {isSubmitting
+                            ? "Asignando..."
+                            : translate("Asignar tarea")}
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          disabled={isSubmitting || isLoading || offline}
+                          onClick={handleBulkUpload}
+                        >
+                          <Upload className="h-4 w-4" />
+                          {isSubmitting
+                            ? translate("Procesando...")
+                            : translate("Confirmar y subir")}
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </DialogPopup>
-    </Dialog>
-    <ReproductiveRegistrationDialog
-      open={reproductiveOpen}
-      onOpenChange={setReproductiveOpen}
-      onSuccess={onSuccess}
-      onOpenInsemination={openInsemination}
-    />
+                )}
+              </>
+            )}
+          </div>
+        </DialogPopup>
+      </Dialog>
+      <ReproductiveRegistrationDialog
+        open={reproductiveOpen}
+        onOpenChange={setReproductiveOpen}
+        onSuccess={onSuccess}
+        onOpenInsemination={openInsemination}
+      />
     </>
   );
 }
@@ -1417,24 +1556,32 @@ function AnimalPicker({
   weights?: Record<string, string>;
   onWeightChange?: (animalId: string, value: string) => void;
 }) {
+  const translate = useT();
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold">
-          {title} ({selectedIds.length} seleccionados)
+          {title} ({selectedIds.length}
+          <T text="seleccionados)" />
         </h3>
-        <span className="text-xs text-muted-foreground">{total} activos</span>
+        <span className="text-xs text-muted-foreground">
+          {total} <T text="activos" />
+        </span>
       </div>
       <div className="flex gap-2">
         <input
           value={search}
           onChange={(event) => onSearch(event.target.value)}
           className="h-10 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm"
-          placeholder="Buscar por nombre o caravana..."
-          aria-label="Buscar animales"
+          placeholder={translate("Buscar por nombre o caravana...")}
+          aria-label={translate("Buscar animales")}
         />
-        <Button type="button" variant="outline" onClick={() => onToggleVisible()}>
-          Seleccionar visibles
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onToggleVisible()}
+        >
+          <T text="Seleccionar visibles" />
         </Button>
       </div>
       <div className="max-h-64 overflow-y-auto rounded-md border">
@@ -1474,7 +1621,7 @@ function AnimalPicker({
                     onWeightChange(animal.id, event.target.value)
                   }
                   className="h-9 w-32 rounded-md border bg-background px-2 text-right text-sm"
-                  placeholder="0 kg"
+                  placeholder={translate("0 kg")}
                 />
               )}
             </label>

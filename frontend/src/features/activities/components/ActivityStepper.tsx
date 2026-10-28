@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/i18n/LanguageProvider";
 
 import { cn } from "cn";
 
@@ -23,14 +24,22 @@ export function ActivityStepper({
   /** Solo datos comunes + confirmación (tarea para otro responsable). */
   assignOnly?: boolean;
 }) {
+  const translate = useT();
   const order = assignOnly ? ASSIGN_ORDER : FULL_ORDER;
-  const currentIndex = order.indexOf(current === "specific" && assignOnly ? "preview" : current);
+  const currentIndex = order.indexOf(
+    current === "specific" && assignOnly ? "preview" : current,
+  );
 
   return (
-    <ol className={cn("flex items-center gap-2", className)} aria-label="Pasos del registro">
+    <ol
+      className={cn("flex items-center gap-2", className)}
+      aria-label={translate("Pasos del registro")}
+    >
       {order.map((step, index) => {
         const done = index < currentIndex;
-        const active = step === current || (assignOnly && current === "specific" && step === "preview");
+        const active =
+          step === current ||
+          (assignOnly && current === "specific" && step === "preview");
         return (
           <li key={step} className="flex min-w-0 flex-1 items-center gap-2">
             <div
@@ -46,13 +55,20 @@ export function ActivityStepper({
             <span
               className={cn(
                 "truncate text-xs sm:text-sm",
-                active ? "font-medium text-foreground" : "text-muted-foreground",
+                active
+                  ? "font-medium text-foreground"
+                  : "text-muted-foreground",
               )}
             >
-              {assignOnly && step === "preview" ? "Asignación" : LABELS[step]}
+              {assignOnly && step === "preview"
+                ? translate("Asignación")
+                : translate(LABELS[step])}
             </span>
             {index < order.length - 1 && (
-              <div className="mx-1 hidden h-px flex-1 bg-border sm:block" aria-hidden />
+              <div
+                className="mx-1 hidden h-px flex-1 bg-border sm:block"
+                aria-hidden
+              />
             )}
           </li>
         );

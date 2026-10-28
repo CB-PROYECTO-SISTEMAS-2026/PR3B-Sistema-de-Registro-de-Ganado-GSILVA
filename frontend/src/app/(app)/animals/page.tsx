@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import type { ColumnDef } from "@tanstack/react-table";
 import {
@@ -28,8 +29,17 @@ import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
 import { RegisterDeathDialog } from "@/features/herd/components/RegisterDeathDialog";
 import { deactivateAnimal } from "@/features/herd/db";
 import { useAnimals } from "@/features/herd/hooks/useAnimals";
-import { BREED_LABEL, CATEGORY_LABEL, STATUS_LABEL } from "@/features/herd/labels";
-import type { Animal, AnimalBreed, AnimalCategory, AnimalStatus } from "@/features/herd/types";
+import {
+  BREED_LABEL,
+  CATEGORY_LABEL,
+  STATUS_LABEL,
+} from "@/features/herd/labels";
+import type {
+  Animal,
+  AnimalBreed,
+  AnimalCategory,
+  AnimalStatus,
+} from "@/features/herd/types";
 import { formatCalendarDate } from "@/lib/utils";
 
 const PAGE_SIZE = 10;
@@ -47,7 +57,7 @@ export default function AnimalsPage() {
   if (!db) {
     return (
       <div className="mx-auto max-w-7xl px-6 py-8 text-sm text-muted-foreground">
-        Cargando la base local…
+        <T text="Cargando la base local…" />
       </div>
     );
   }
@@ -56,6 +66,7 @@ export default function AnimalsPage() {
 }
 
 function AnimalsLocalView() {
+  const translate = useT();
   const db = useContext(PowerSyncContext);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<AnimalCategory | "">("");
@@ -109,7 +120,9 @@ function AnimalsLocalView() {
         cell: ({ getValue }) => {
           const value = getValue<Animal["category"]>();
           return value ? (
-            <Badge variant="secondary">{CATEGORY_LABEL[value]}</Badge>
+            <Badge variant="secondary">
+              {translate(CATEGORY_LABEL[value])}
+            </Badge>
           ) : (
             <span className="text-muted-foreground">—</span>
           );
@@ -120,7 +133,7 @@ function AnimalsLocalView() {
         accessorKey: "breed",
         cell: ({ getValue }) => {
           const value = getValue<AnimalBreed | null>();
-          return value ? BREED_LABEL[value] : "—";
+          return value ? translate(BREED_LABEL[value]) : "—";
         },
       },
       {
@@ -138,13 +151,17 @@ function AnimalsLocalView() {
           const value = getValue<AnimalStatus>();
           return (
             <Badge variant="outline" className={STATUS_BADGE_CLASS[value]}>
-              {STATUS_LABEL[value]}
+              {translate(STATUS_LABEL[value])}
             </Badge>
           );
         },
       },
       {
-        header: () => <div className="text-right">Acciones</div>,
+        header: () => (
+          <div className="text-right">
+            <T text="Acciones" />
+          </div>
+        ),
         id: "actions",
         cell: ({ row }) => {
           const animal = row.original;
@@ -153,14 +170,14 @@ function AnimalsLocalView() {
               <Link
                 href={`/animals/detail?id=${animal.id}`}
                 className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-                title="Ver"
+                title={translate("Ver")}
               >
                 <Eye className="h-4 w-4" />
               </Link>
               <Link
                 href={`/animals/edit?id=${animal.id}`}
                 className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-                title="Editar"
+                title={translate("Editar")}
               >
                 <Pencil className="h-4 w-4" />
               </Link>
@@ -169,7 +186,7 @@ function AnimalsLocalView() {
                   type="button"
                   onClick={() => setDeathAnimal(animal)}
                   className="rounded-md p-1.5 text-destructive hover:bg-destructive/10"
-                  title="Registrar muerte"
+                  title={translate("Registrar muerte")}
                 >
                   <Skull className="h-4 w-4" />
                 </button>
@@ -179,7 +196,7 @@ function AnimalsLocalView() {
                   type="button"
                   onClick={() => handleDeactivate(animal)}
                   className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-                  title="Dar de baja"
+                  title={translate("Dar de baja")}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -187,7 +204,7 @@ function AnimalsLocalView() {
               <button
                 type="button"
                 className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-                title="Más opciones"
+                title={translate("Más opciones")}
               >
                 <SettingsIcon className="h-4 w-4" />
               </button>
@@ -197,7 +214,7 @@ function AnimalsLocalView() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [translate],
   );
 
   const total = list?.total ?? 0;
@@ -215,10 +232,10 @@ function AnimalsLocalView() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            Gestión de Animales
+            <T text="Gestión de Animales" />
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Administra tu ganado y registra información detallada
+            <T text="Administra tu ganado y registra información detallada" />
           </p>
         </div>
         <div className="flex gap-3">
@@ -228,36 +245,54 @@ function AnimalsLocalView() {
             onClick={() => setImportDialogOpen(true)}
           >
             <Upload className="h-4 w-4" />
-            Carga Masiva Avanzada
+            <T text="Carga Masiva Avanzada" />
           </Button>
-          <Button type="button" render={<Link href="/animals/new" />} nativeButton={false}>
+          <Button
+            type="button"
+            render={<Link href="/animals/new" />}
+            nativeButton={false}
+          >
             <Plus className="h-4 w-4" />
-            Agregar Animal
+            <T text="Agregar Animal" />
           </Button>
         </div>
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard label="Animales Activos" value={summary?.active ?? "—"} icon={Activity} />
         <StatCard
-          label="Hembra"
+          label={translate("Animales Activos")}
+          value={summary?.active ?? "—"}
+          icon={Activity}
+        />
+        <StatCard
+          label={translate("Hembra")}
           value={summary?.female ?? "—"}
           detail={summary ? `${femalePct}%` : undefined}
           icon={User}
         />
         <StatCard
-          label="Macho"
+          label={translate("Macho")}
           value={summary?.male ?? "—"}
           detail={summary ? `${malePct}%` : undefined}
           icon={User}
         />
-        <StatCard label="Vendido" value={summary?.sold ?? "—"} icon={ShoppingCart} />
-        <StatCard label="Muerto" value={summary?.dead ?? "—"} icon={Skull} />
+        <StatCard
+          label={translate("Vendido")}
+          value={summary?.sold ?? "—"}
+          icon={ShoppingCart}
+        />
+        <StatCard
+          label={translate("Muerto")}
+          value={summary?.dead ?? "—"}
+          icon={Skull}
+        />
       </div>
 
       <Card className="mt-6 gap-0 py-0">
         <CardHeader className="border-b py-4">
-          <CardTitle>Listado de Animales</CardTitle>
+          <CardTitle>
+            <T text="Listado de Animales" />
+          </CardTitle>
         </CardHeader>
 
         <DataTableToolbar
@@ -275,7 +310,7 @@ function AnimalsLocalView() {
               setCategory(value);
             }}
             options={CATEGORY_LABEL}
-            emptyLabel="Todas las categorías"
+            emptyLabel={translate("Todas las categorías")}
             triggerClassName="w-[200px]"
           />
 
@@ -286,7 +321,7 @@ function AnimalsLocalView() {
               setBreed(value);
             }}
             options={BREED_LABEL}
-            emptyLabel="Todas las razas"
+            emptyLabel={translate("Todas las razas")}
             triggerClassName="w-[180px]"
           />
 
@@ -297,12 +332,16 @@ function AnimalsLocalView() {
               setStatus(value);
             }}
             options={STATUS_LABEL}
-            emptyLabel="Todos los estados"
+            emptyLabel={translate("Todos los estados")}
             triggerClassName="w-[180px]"
           />
         </DataTableToolbar>
 
-        {error && <p className="px-4 pt-3 text-sm text-destructive">{error}</p>}
+        {error && (
+          <p className="px-4 pt-3 text-sm text-destructive">
+            {translate(error)}
+          </p>
+        )}
 
         <div className="overflow-x-auto">
           <DataTable

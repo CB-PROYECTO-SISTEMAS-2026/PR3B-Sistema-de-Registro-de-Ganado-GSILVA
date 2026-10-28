@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/i18n/LanguageProvider";
 
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -23,7 +24,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   if (isLoading || !user) {
     return (
       <div className="flex flex-1 items-center justify-center bg-background text-sm text-foreground/60">
-        Cargando...
+        <T text="Cargando..." />
       </div>
     );
   }
@@ -33,7 +34,26 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <Sidebar />
       <div className="flex flex-1 flex-col min-w-0">
         <Navbar />
-        <main className="flex-1 overflow-x-hidden">{canAccessWorkspace(user.role, pathname) ? children : <div className="mx-auto max-w-2xl space-y-4 p-8"><h1 className="text-2xl font-semibold">Acceso restringido</h1><p className="text-muted-foreground">Esta sección es exclusiva de administración. Puedes consultar tus tareas y documentos en tu espacio de trabajo.</p><Link href="/dashboard" className="inline-block rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground">Ir a mi espacio</Link></div>}</main>
+        <main className="flex-1 overflow-x-hidden">
+          {canAccessWorkspace(user.role, pathname) ? (
+            children
+          ) : (
+            <div className="mx-auto max-w-2xl space-y-4 p-8">
+              <h1 className="text-2xl font-semibold">
+                <T text="Acceso restringido" />
+              </h1>
+              <p className="text-muted-foreground">
+                <T text="Esta sección es exclusiva de administración. Puedes consultar tus tareas y documentos en tu espacio de trabajo." />
+              </p>
+              <Link
+                href="/dashboard"
+                className="inline-block rounded-md bg-primary px-4 py-2 text-sm text-primary-foreground"
+              >
+                <T text="Ir a mi espacio" />
+              </Link>
+            </div>
+          )}
+        </main>
       </div>
       {user.role === "OWNER" && <ChatFab />}
     </div>

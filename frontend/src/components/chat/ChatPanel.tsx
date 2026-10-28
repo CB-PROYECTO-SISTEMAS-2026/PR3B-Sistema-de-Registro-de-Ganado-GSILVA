@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -38,6 +39,7 @@ interface ChatPanelProps {
 }
 
 export function ChatPanel({ className }: ChatPanelProps) {
+  const translate = useT();
   const { user } = useAuth();
   const {
     conversationId,
@@ -167,8 +169,8 @@ export function ChatPanel({ className }: ChatPanelProps) {
             type="button"
             className="hidden size-8 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/80 transition-colors hover:bg-muted md:inline-flex"
             onClick={() => setSidebarCollapsed(true)}
-            title="Colapsar historial"
-            aria-label="Colapsar panel de historial"
+            title={translate("Colapsar historial")}
+            aria-label={translate("Colapsar panel de historial")}
           >
             <PanelLeft className="size-4" />
           </button>
@@ -176,21 +178,23 @@ export function ChatPanel({ className }: ChatPanelProps) {
             type="button"
             className="inline-flex size-8 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/80 transition-colors hover:bg-muted md:hidden"
             onClick={() => setHistoryOpen(false)}
-            aria-label="Cerrar historial"
+            aria-label={translate("Cerrar historial")}
           >
             <X className="size-4" />
           </button>
-          <span className="text-base font-semibold tracking-tight">Arreo</span>
+          <span className="text-base font-semibold tracking-tight">
+            <T text="Arreo" />
+          </span>
         </div>
 
         <div className="flex flex-col gap-0.5">
           <button type="button" onClick={handleNew} className={navBtnClass}>
             <Plus className="size-4" />
-            Nuevo
+            <T text="Nuevo" />
           </button>
           <button type="button" onClick={openSearch} className={navBtnClass}>
             <Search className="size-4" />
-            Buscar
+            <T text="Buscar" />
           </button>
         </div>
       </div>
@@ -198,12 +202,12 @@ export function ChatPanel({ className }: ChatPanelProps) {
       <div className="chat-theme-scroll min-h-0 flex-1 overflow-y-auto p-2">
         <p className="flex items-center gap-1.5 px-2 pb-2 text-[11px] font-medium tracking-wide text-sidebar-foreground/60 uppercase">
           <MessageSquare className="size-3" />
-          Historial
+          <T text="Historial" />
         </p>
 
         {conversations.length === 0 ? (
           <p className="px-2 text-xs text-sidebar-foreground/55">
-            Todavía no hay conversaciones. Escribí un mensaje para crear la primera.
+            <T text="Todavía no hay conversaciones. Escribí un mensaje para crear la primera." />
           </p>
         ) : (
           <ul className="space-y-0.5">
@@ -216,13 +220,11 @@ export function ChatPanel({ className }: ChatPanelProps) {
                     onClick={() => void handleOpenConversation(c.id)}
                     className={cn(
                       "w-full rounded-lg px-2.5 py-2 text-left transition-colors",
-                      active
-                        ? "bg-muted text-foreground"
-                        : "hover:bg-muted/70",
+                      active ? "bg-muted text-foreground" : "hover:bg-muted/70",
                     )}
                   >
                     <span className="line-clamp-2 text-sm leading-snug">
-                      {c.title?.trim() || "Conversación"}
+                      {c.title?.trim() || translate("Conversación")}
                     </span>
                     <span className="mt-0.5 block text-[11px] text-sidebar-foreground/50">
                       {formatChatDate(c.updateDate)}
@@ -249,7 +251,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
           <button
             type="button"
             className="absolute inset-0 bg-black/40"
-            aria-label="Cerrar historial"
+            aria-label={translate("Cerrar historial")}
             onClick={() => setHistoryOpen(false)}
           />
           <div className="relative z-10 h-full shadow-xl">{historyPanel}</div>
@@ -262,7 +264,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
             type="button"
             className="inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:hidden"
             onClick={() => setHistoryOpen(true)}
-            aria-label="Abrir historial de chats"
+            aria-label={translate("Abrir historial de chats")}
           >
             <PanelLeft className="size-4" />
           </button>
@@ -271,31 +273,33 @@ export function ChatPanel({ className }: ChatPanelProps) {
               type="button"
               className="hidden size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:inline-flex"
               onClick={() => setSidebarCollapsed(false)}
-              title="Mostrar historial"
-              aria-label="Expandir panel de historial"
+              title={translate("Mostrar historial")}
+              aria-label={translate("Expandir panel de historial")}
             >
               <PanelLeft className="size-4" />
             </button>
           )}
-          <h1 className="text-sm font-medium text-foreground">Asistente Arreo</h1>
+          <h1 className="text-sm font-medium text-foreground">
+            <T text="Asistente Arreo" />
+          </h1>
         </div>
 
         {!online && (
           <div className="mx-3 mt-2 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
-            Sin conexión: el asistente no está disponible.
+            <T text="Sin conexión: el asistente no está disponible." />
           </div>
         )}
 
         {atLimit && (
           <div className="mx-3 mt-2 rounded-md bg-accent/60 px-3 py-2 text-xs text-accent-foreground">
-            Cupo agotado.{" "}
+            <T text="Cupo agotado." />{" "}
             <Link
               href="/subscription"
               className="font-medium underline underline-offset-2"
             >
-              Mejorá tu plan
+              <T text="Mejorá tu plan" />
             </Link>{" "}
-            para más mensajes.
+            <T text="para más mensajes." />
           </div>
         )}
 
@@ -315,12 +319,11 @@ export function ChatPanel({ className }: ChatPanelProps) {
               </div>
               <div className="space-y-2">
                 <h2 className="text-xl font-semibold tracking-tight text-foreground">
-                  Hola, {welcomeName}
+                  <T text="Hola," />
+                  {welcomeName}
                 </h2>
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  Consultá animales, vacunas, pesajes, reproducción (según tu plan),
-                  actividades y reportes subidos. Solo lectura: no registro datos ni
-                  analizo imágenes.
+                  <T text="Consultá animales, vacunas, pesajes, reproducción (según tu plan), actividades y reportes subidos. Solo lectura: no registro datos ni analizo imágenes." />
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-1.5">
@@ -370,7 +373,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
             <div className="flex justify-start">
               <div className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
                 <Spinner className="size-4" />
-                {streamStatus ?? "Procesando consulta…"}
+                {streamStatus ?? translate("Procesando consulta…")}
               </div>
             </div>
           )}
@@ -378,7 +381,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
 
         {voice.listening && (
           <p className="border-t border-border bg-primary/10 px-4 py-2 text-xs text-primary">
-            Escuchando… hablá ahora. El texto se agrega al input al terminar.
+            <T text="Escuchando… hablá ahora. El texto se agrega al input al terminar." />
           </p>
         )}
 
@@ -396,10 +399,10 @@ export function ChatPanel({ className }: ChatPanelProps) {
               onChange={(e) => setDraft(e.target.value)}
               placeholder={
                 atLimit
-                  ? "Cupo de mensajes agotado"
+                  ? translate("Cupo de mensajes agotado")
                   : !online
-                    ? "Sin conexión"
-                    : "Escribí tu consulta…"
+                    ? translate("Sin conexión")
+                    : translate("Escribí tu consulta…")
               }
               disabled={!online || atLimit || sending}
               rows={1}
@@ -421,12 +424,16 @@ export function ChatPanel({ className }: ChatPanelProps) {
                 onClick={voice.toggle}
                 title={
                   !voice.supported
-                    ? "El dictado solo funciona en Chrome o Edge"
+                    ? translate("El dictado solo funciona en Chrome o Edge")
                     : voice.listening
-                      ? "Escuchando… tocá para detener"
-                      : "Dictar por voz"
+                      ? translate("Escuchando… tocá para detener")
+                      : translate("Dictar por voz")
                 }
-                aria-label={voice.listening ? "Detener dictado" : "Dictar por voz"}
+                aria-label={
+                  voice.listening
+                    ? translate("Detener dictado")
+                    : translate("Dictar por voz")
+                }
                 aria-pressed={voice.listening}
                 className={cn(
                   "inline-flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40",
@@ -444,7 +451,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
                 type="button"
                 disabled={!canSend}
                 onClick={() => void handleSend()}
-                aria-label="Enviar"
+                aria-label={translate("Enviar")}
                 className="inline-flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-40"
               >
                 {sending && showTyping ? (
@@ -465,7 +472,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
         >
           <div
             role="dialog"
-            aria-label="Buscar conversaciones"
+            aria-label={translate("Buscar conversaciones")}
             className="flex w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -475,7 +482,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
                 ref={searchInputRef}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar"
+                placeholder={translate("Buscar")}
                 className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
                 onKeyDown={(e) => {
                   if (e.key === "Escape") {
@@ -506,7 +513,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
                 type="button"
                 onClick={closeSearch}
                 className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted"
-                aria-label="Cerrar búsqueda"
+                aria-label={translate("Cerrar búsqueda")}
               >
                 <X className="size-4" />
               </button>
@@ -514,11 +521,11 @@ export function ChatPanel({ className }: ChatPanelProps) {
 
             <div className="chat-theme-scroll max-h-[min(420px,50vh)] overflow-y-auto p-2">
               <p className="px-2 py-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                Recientes
+                <T text="Recientes" />
               </p>
               {filteredConversations.length === 0 ? (
                 <p className="px-2 py-3 text-sm text-muted-foreground">
-                  No hay conversaciones que coincidan.
+                  <T text="No hay conversaciones que coincidan." />
                 </p>
               ) : (
                 <ul className="space-y-0.5">
@@ -537,7 +544,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
                         >
                           <MessageSquare className="size-4 shrink-0 text-muted-foreground" />
                           <span className="min-w-0 flex-1 truncate">
-                            {c.title?.trim() || "Conversación"}
+                            {c.title?.trim() || translate("Conversación")}
                           </span>
                           {active && (
                             <CornerDownLeft className="size-3.5 shrink-0 text-muted-foreground" />
@@ -550,7 +557,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
               )}
 
               <p className="mt-3 px-2 py-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                Acciones
+                <T text="Acciones" />
               </p>
               <button
                 type="button"
@@ -566,21 +573,27 @@ export function ChatPanel({ className }: ChatPanelProps) {
                 )}
               >
                 <UserRoundPlus className="size-4 shrink-0 text-muted-foreground" />
-                Nuevo chat
+                <T text="Nuevo chat" />
               </button>
             </div>
 
             <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
               <span>
-                Cerrar <kbd className="rounded border border-border px-1">Esc</kbd>
+                <T text="Cerrar" />
+                <kbd className="rounded border border-border px-1">
+                  <T text="Esc" />
+                </kbd>
               </span>
               <span>
-                Navegar{" "}
+                <T text="Navegar" />{" "}
                 <kbd className="rounded border border-border px-1">↑</kbd>{" "}
                 <kbd className="rounded border border-border px-1">↓</kbd>
               </span>
               <span>
-                Abrir <kbd className="rounded border border-border px-1">Enter</kbd>
+                <T text="Abrir" />
+                <kbd className="rounded border border-border px-1">
+                  <T text="Enter" />
+                </kbd>
               </span>
             </div>
           </div>

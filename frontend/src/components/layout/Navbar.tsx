@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -16,12 +17,14 @@ import {
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { AssignedTasksNotice } from "@/features/activities/components/AssignedTasksNotice";
 import { roleLabels } from "@/features/workspace/access";
+import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 
 function initials(firstName: string, lastName: string): string {
   return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
 }
 
 export function Navbar() {
+  const translate = useT();
   const router = useRouter();
   const { user, logout } = useAuth();
 
@@ -29,14 +32,21 @@ export function Navbar() {
 
   return (
     <header className="flex items-center justify-between border-b bg-card px-6 py-3">
-      <span className="text-sm text-muted-foreground">{user.role === "OWNER" ? "Plataforma Ganadera" : `Mi espacio · ${roleLabels[user.role] ?? "Colaborador"}`}</span>
+      <span className="text-sm text-muted-foreground">
+        {user.role === "OWNER"
+          ? translate("Plataforma Ganadera")
+          : `${translate("Mi espacio")} · ${translate(roleLabels[user.role] ?? "Colaborador")}`}
+      </span>
 
       <div className="flex items-center gap-3">
+        <LanguageSwitcher />
         <AssignedTasksNotice key={user.id} />
         <ThemeToggle />
 
         <DropdownMenu>
-          <DropdownMenuTrigger render={<button type="button" className="rounded-full" />}>
+          <DropdownMenuTrigger
+            render={<button type="button" className="rounded-full" />}
+          >
             <Avatar>
               <AvatarFallback className="bg-primary text-primary-foreground">
                 {initials(user.firstName, user.lastName)}
@@ -51,7 +61,7 @@ export function Navbar() {
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem render={<Link href="/settings" />}>
-              Configuración
+              <T text="Configuración" />
             </DropdownMenuItem>
             <DropdownMenuItem
               variant="destructive"
@@ -59,7 +69,7 @@ export function Navbar() {
                 void logout().finally(() => router.push("/login"));
               }}
             >
-              Cerrar sesión
+              <T text="Cerrar sesión" />
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

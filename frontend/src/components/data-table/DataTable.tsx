@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/i18n/LanguageProvider";
 
 import {
   flexRender,
@@ -41,12 +42,15 @@ export function DataTable<TData, TValue>({
           <TableRow key={headerGroup.id}>
             {headerGroup.headers.map((header) => (
               <TableHead key={header.id}>
-                {header.isPlaceholder
-                  ? null
-                  : flexRender(
-                      header.column.columnDef.header,
-                      header.getContext(),
-                    )}
+                {header.isPlaceholder ? null : typeof header.column.columnDef
+                    .header === "string" ? (
+                  <T text={header.column.columnDef.header} />
+                ) : (
+                  flexRender(
+                    header.column.columnDef.header,
+                    header.getContext(),
+                  )
+                )}
               </TableHead>
             ))}
           </TableRow>
@@ -59,7 +63,7 @@ export function DataTable<TData, TValue>({
               colSpan={columns.length}
               className="h-24 text-center text-muted-foreground"
             >
-              Cargando...
+              <T text="Cargando..." />
             </TableCell>
           </TableRow>
         ) : table.getRowModel().rows.length ? (
@@ -78,7 +82,7 @@ export function DataTable<TData, TValue>({
               colSpan={columns.length}
               className="h-24 text-center text-muted-foreground"
             >
-              {emptyMessage}
+              <T text={emptyMessage} />
             </TableCell>
           </TableRow>
         )}

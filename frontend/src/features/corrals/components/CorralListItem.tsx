@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { EllipsisVertical, Pencil, Trash2, Warehouse } from "lucide-react";
 import {
@@ -21,7 +22,12 @@ interface CorralListItemProps {
   onDeactivate: (corral: Corral) => void;
 }
 
-export function CorralListItem({ corral, onEdit, onDeactivate }: CorralListItemProps) {
+export function CorralListItem({
+  corral,
+  onEdit,
+  onDeactivate,
+}: CorralListItemProps) {
+  const translate = useT();
   const percent = Math.min(100, Math.max(0, corral.ocupacionPorcentaje));
 
   return (
@@ -36,14 +42,21 @@ export function CorralListItem({ corral, onEdit, onDeactivate }: CorralListItemP
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
               <span>
                 {corral.animalesActuales}{" "}
-                {corral.animalesActuales === 1 ? "animal" : "animales"}
+                {corral.animalesActuales === 1
+                  ? "animal"
+                  : translate("animales")}
               </span>
-              <span>Capacidad {corral.capacity}</span>
-              <span>{corral.size} ha</span>
+              <span>
+                <T text="Capacidad" /> {corral.capacity}
+              </span>
+              <span>
+                {corral.size} <T text="ha" />
+              </span>
             </span>
           </span>
           <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-            {percent}% ocupado
+            {percent}
+            <T text="% ocupado" />
           </span>
         </CollapsibleTrigger>
         <div
@@ -60,14 +73,14 @@ export function CorralListItem({ corral, onEdit, onDeactivate }: CorralListItemP
             <DropdownMenuContent align="end" className="min-w-36">
               <DropdownMenuItem onClick={() => onEdit(corral)}>
                 <Pencil />
-                Editar
+                <T text="Editar" />
               </DropdownMenuItem>
               <DropdownMenuItem
                 variant="destructive"
                 onClick={() => onDeactivate(corral)}
               >
                 <Trash2 />
-                Eliminar
+                <T text="Eliminar" />
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -85,14 +98,19 @@ export function CorralListItem({ corral, onEdit, onDeactivate }: CorralListItemP
         <div className="mt-3 flex flex-wrap gap-4 text-sm">
           <p>
             <span className="font-medium">{corral.females}</span>{" "}
-            <span className="text-muted-foreground">hembras</span>
+            <span className="text-muted-foreground">
+              <T text="hembras" />
+            </span>
           </p>
           <p>
             <span className="font-medium">{corral.males}</span>{" "}
-            <span className="text-muted-foreground">machos</span>
+            <span className="text-muted-foreground">
+              <T text="machos" />
+            </span>
           </p>
           <p className="text-muted-foreground">
-            {corral.capacidadDisponible} espacios libres
+            {corral.capacidadDisponible}
+            <T text="espacios libres" />
           </p>
         </div>
       </CollapsibleContent>

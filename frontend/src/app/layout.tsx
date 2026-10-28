@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { AuthProvider } from "@/features/auth/hooks/useAuth";
 import { PowerSyncProvider } from "@/lib/powersync/PowerSyncProvider";
 import { ThemeProvider } from "@/lib/theme/ThemeProvider";
+import { LanguageProvider } from "@/i18n/LanguageProvider";
 import "./globals.css";
 
 const THEME_INIT_SCRIPT = `
@@ -43,7 +44,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
-      lang="es"
+      lang="es-419"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
@@ -54,7 +55,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <SerwistProvider swUrl="/serwist/sw.js" cacheOnNavigation>
           <ThemeProvider>
             <AuthProvider>
-              <PowerSyncProvider>{children}</PowerSyncProvider>
+              <LanguageProvider initialLocale="es-419">
+                <PowerSyncProvider>{children}</PowerSyncProvider>
+              </LanguageProvider>
             </AuthProvider>
           </ThemeProvider>
         </SerwistProvider>

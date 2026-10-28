@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -14,6 +15,7 @@ import {
 } from "@/lib/validation/password";
 
 export default function SignupPage() {
+  const translate = useT();
   const router = useRouter();
   const { signup } = useAuth();
   const [firstName, setFirstName] = useState("");
@@ -56,13 +58,15 @@ export default function SignupPage() {
   return (
     <AuthCard active="signup">
       <h1 className="mt-6 text-center text-lg font-semibold tracking-tight">
-        Regístrate para comenzar
+        <T text="Regístrate para comenzar" />
       </h1>
 
       <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
         <div className="flex gap-3">
           <div className="flex flex-1 flex-col gap-1.5">
-            <Label htmlFor="firstName">Nombre</Label>
+            <Label htmlFor="firstName">
+              <T text="Nombre" />
+            </Label>
             <Input
               id="firstName"
               required
@@ -71,7 +75,9 @@ export default function SignupPage() {
             />
           </div>
           <div className="flex flex-1 flex-col gap-1.5">
-            <Label htmlFor="secondName">Segundo nombre</Label>
+            <Label htmlFor="secondName">
+              <T text="Segundo nombre" />
+            </Label>
             <Input
               id="secondName"
               value={secondName}
@@ -81,7 +87,9 @@ export default function SignupPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="lastName">Apellido</Label>
+          <Label htmlFor="lastName">
+            <T text="Apellido" />
+          </Label>
           <Input
             id="lastName"
             required
@@ -91,12 +99,14 @@ export default function SignupPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="email">Correo Electrónico</Label>
+          <Label htmlFor="email">
+            <T text="Correo Electrónico" />
+          </Label>
           <Input
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="example@gmail.com"
+            placeholder={translate("example@gmail.com")}
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -104,7 +114,9 @@ export default function SignupPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="password">Contraseña</Label>
+          <Label htmlFor="password">
+            <T text="Contraseña" />
+          </Label>
           <Input
             id="password"
             type="password"
@@ -122,7 +134,9 @@ export default function SignupPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="confirmPassword">Confirmar Contraseña</Label>
+          <Label htmlFor="confirmPassword">
+            <T text="Confirmar Contraseña" />
+          </Label>
           <Input
             id="confirmPassword"
             type="password"
@@ -134,10 +148,14 @@ export default function SignupPage() {
           />
         </div>
 
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p className="text-sm text-destructive">{translate(error)}</p>
+        )}
 
         <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
-          {isSubmitting ? "Creando cuenta..." : "Registrar"}
+          {isSubmitting
+            ? translate("Creando cuenta...")
+            : translate("Registrar")}
         </Button>
       </form>
     </AuthCard>

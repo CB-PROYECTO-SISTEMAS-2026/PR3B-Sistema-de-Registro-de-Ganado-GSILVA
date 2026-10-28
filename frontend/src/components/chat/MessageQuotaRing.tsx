@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/i18n/LanguageProvider";
 
 import { useState } from "react";
 import { cn } from "cn";
@@ -10,7 +11,12 @@ interface MessageQuotaRingProps {
 }
 
 /** Anillo del cupo IA (sin número al centro). Hover/click muestra restantes. */
-export function MessageQuotaRing({ used, limit, className }: MessageQuotaRingProps) {
+export function MessageQuotaRing({
+  used,
+  limit,
+  className,
+}: MessageQuotaRingProps) {
+  const translate = useT();
   const [open, setOpen] = useState(false);
   const safeLimit = Math.max(limit, 1);
   const remaining = Math.max(0, limit - used);
@@ -35,8 +41,8 @@ export function MessageQuotaRing({ used, limit, className }: MessageQuotaRingPro
         "relative inline-flex size-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
         className,
       )}
-      aria-label={label}
-      title={label}
+      aria-label={translate(label)}
+      title={translate(label)}
       onClick={() => setOpen((v) => !v)}
       onBlur={() => setOpen(false)}
       onMouseEnter={() => setOpen(true)}
@@ -79,7 +85,7 @@ export function MessageQuotaRing({ used, limit, className }: MessageQuotaRingPro
           role="tooltip"
           className="absolute bottom-full left-1/2 z-10 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-md border border-border bg-popover px-2 py-1 text-[11px] text-popover-foreground shadow-md"
         >
-          {label}
+          {translate(label)}
         </span>
       )}
     </button>

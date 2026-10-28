@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,6 +12,7 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ApiError } from "@/lib/api/client";
 
 export default function LoginPage() {
+  const translate = useT();
   const router = useRouter();
   const { login } = useAuth();
   const [email, setEmail] = useState("");
@@ -37,17 +39,19 @@ export default function LoginPage() {
   return (
     <AuthCard active="login">
       <h1 className="mt-6 text-center text-lg font-semibold tracking-tight">
-        Accede a tu cuenta
+        <T text="Accede a tu cuenta" />
       </h1>
 
       <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="email">Correo Electrónico</Label>
+          <Label htmlFor="email">
+            <T text="Correo Electrónico" />
+          </Label>
           <Input
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="example@gmail.com"
+            placeholder={translate("example@gmail.com")}
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -55,7 +59,9 @@ export default function LoginPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="password">Contraseña</Label>
+          <Label htmlFor="password">
+            <T text="Contraseña" />
+          </Label>
           <Input
             id="password"
             type="password"
@@ -66,17 +72,19 @@ export default function LoginPage() {
           />
         </div>
 
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p className="text-sm text-destructive">{translate(error)}</p>
+        )}
 
         <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
-          {isSubmitting ? "Ingresando..." : "Ingresar"}
+          {isSubmitting ? translate("Ingresando...") : translate("Ingresar")}
         </Button>
 
         <Link
           href="/forgot-password"
           className="text-center text-sm text-primary hover:underline"
         >
-          ¿Olvidaste tu contraseña?
+          <T text="¿Olvidaste tu contraseña?" />
         </Link>
       </form>
     </AuthCard>

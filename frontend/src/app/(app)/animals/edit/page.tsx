@@ -1,8 +1,15 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { PowerSyncContext } from "@powersync/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useContext, useEffect, useState, type FormEvent } from "react";
+import {
+  Suspense,
+  useContext,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -44,7 +51,9 @@ export default function EditAnimalPage() {
   return (
     <Suspense
       fallback={
-        <div className="px-6 py-8 text-sm text-muted-foreground">Cargando...</div>
+        <div className="px-6 py-8 text-sm text-muted-foreground">
+          <T text="Cargando..." />
+        </div>
       }
     >
       <EditAnimalPageInner />
@@ -58,17 +67,26 @@ function EditAnimalPageInner() {
   const id = searchParams.get("id") ?? "";
 
   if (!db) {
-    return <div className="px-6 py-8 text-sm text-muted-foreground">Cargando la base local...</div>;
+    return (
+      <div className="px-6 py-8 text-sm text-muted-foreground">
+        <T text="Cargando la base local..." />
+      </div>
+    );
   }
 
   if (!id) {
-    return <div className="px-6 py-8 text-sm text-destructive">Falta el identificador del animal.</div>;
+    return (
+      <div className="px-6 py-8 text-sm text-destructive">
+        <T text="Falta el identificador del animal." />
+      </div>
+    );
   }
 
   return <EditAnimalForm id={id} />;
 }
 
 function EditAnimalForm({ id }: { id: string }) {
+  const translate = useT();
   const router = useRouter();
   const db = useContext(PowerSyncContext);
   const { animal, isLoading, notFound } = useAnimal(id);
@@ -133,23 +151,35 @@ function EditAnimalForm({ id }: { id: string }) {
   }
 
   if (isLoading) {
-    return <div className="px-6 py-8 text-sm text-muted-foreground">Cargando...</div>;
+    return (
+      <div className="px-6 py-8 text-sm text-muted-foreground">
+        <T text="Cargando..." />
+      </div>
+    );
   }
 
   if (notFound) {
-    return <div className="px-6 py-8 text-sm text-destructive">No se encontró el animal.</div>;
+    return (
+      <div className="px-6 py-8 text-sm text-destructive">
+        <T text="No se encontró el animal." />
+      </div>
+    );
   }
 
   return (
     <div className="mx-auto max-w-2xl px-6 py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">Editar Animal</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">
+        <T text="Editar Animal" />
+      </h1>
 
       <Card className="mt-8">
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="tag">Identificación</Label>
+                <Label htmlFor="tag">
+                  <T text="Identificación" />
+                </Label>
                 <Input
                   id="tag"
                   required
@@ -158,7 +188,9 @@ function EditAnimalForm({ id }: { id: string }) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="name">Nombre</Label>
+                <Label htmlFor="name">
+                  <T text="Nombre" />
+                </Label>
                 <Input
                   id="name"
                   value={name}
@@ -169,64 +201,78 @@ function EditAnimalForm({ id }: { id: string }) {
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label>Sexo</Label>
+                <Label>
+                  <T text="Sexo" />
+                </Label>
                 <Select
                   items={GENDER_LABEL}
                   value={gender}
                   onValueChange={(value) => setGender(value as AnimalGender)}
-                  itemToStringLabel={(item) => GENDER_LABEL[item as AnimalGender]}
+                  itemToStringLabel={(item) =>
+                    translate(GENDER_LABEL[item as AnimalGender])
+                  }
                 >
                   <SelectTrigger>
                     <SelectValue>
                       {(value: AnimalGender | null) =>
-                        value ? GENDER_LABEL[value] : "Seleccionar"
+                        value
+                          ? translate(GENDER_LABEL[value])
+                          : translate("Seleccionar")
                       }
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {Object.entries(GENDER_LABEL).map(([value, label]) => (
                       <SelectItem key={value} value={value}>
-                        {label}
+                        {translate(label)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label>Categoría</Label>
+                <Label>
+                  <T text="Categoría" />
+                </Label>
                 <LabeledSelect<AnimalCategory>
                   value={category}
                   onValueChange={setCategory}
                   options={CATEGORY_LABEL}
-                  emptyLabel="Sin especificar"
+                  emptyLabel={translate("Sin especificar")}
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label>Raza</Label>
+                <Label>
+                  <T text="Raza" />
+                </Label>
                 <LabeledSelect<AnimalBreed>
                   value={breed}
                   onValueChange={setBreed}
                   options={BREED_LABEL}
-                  emptyLabel="Sin especificar"
+                  emptyLabel={translate("Sin especificar")}
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label>Color</Label>
+                <Label>
+                  <T text="Color" />
+                </Label>
                 <LabeledSelect<AnimalColor>
                   value={color}
                   onValueChange={setColor}
                   options={COLOR_LABEL}
-                  emptyLabel="Sin especificar"
+                  emptyLabel={translate("Sin especificar")}
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="birthDate">Fecha de Nacimiento</Label>
+                <Label htmlFor="birthDate">
+                  <T text="Fecha de Nacimiento" />
+                </Label>
                 <Input
                   id="birthDate"
                   type="date"
@@ -236,7 +282,9 @@ function EditAnimalForm({ id }: { id: string }) {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label>Estado</Label>
+                <Label>
+                  <T text="Estado" />
+                </Label>
                 {animal?.status === "DEAD" ? (
                   <Input value={STATUS_LABEL.DEAD} disabled />
                 ) : (
@@ -245,23 +293,28 @@ function EditAnimalForm({ id }: { id: string }) {
                     value={status === "DEAD" ? "ACTIVE" : status}
                     onValueChange={(value) => setStatus(value as AnimalStatus)}
                     itemToStringLabel={(item) =>
-                      EDITABLE_STATUS_LABEL[item as Exclude<AnimalStatus, "DEAD">] ??
-                      String(item ?? "")
+                      EDITABLE_STATUS_LABEL[
+                        item as Exclude<AnimalStatus, "DEAD">
+                      ] ?? String(item ?? "")
                     }
                   >
                     <SelectTrigger>
                       <SelectValue>
                         {(value: Exclude<AnimalStatus, "DEAD"> | null) =>
-                          value ? EDITABLE_STATUS_LABEL[value] : "Seleccionar"
+                          value
+                            ? EDITABLE_STATUS_LABEL[value]
+                            : translate("Seleccionar")
                         }
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {Object.entries(EDITABLE_STATUS_LABEL).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                          {label}
-                        </SelectItem>
-                      ))}
+                      {Object.entries(EDITABLE_STATUS_LABEL).map(
+                        ([value, label]) => (
+                          <SelectItem key={value} value={value}>
+                            {translate(label)}
+                          </SelectItem>
+                        ),
+                      )}
                     </SelectContent>
                   </Select>
                 )}
@@ -269,7 +322,9 @@ function EditAnimalForm({ id }: { id: string }) {
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="observation">Observaciones</Label>
+              <Label htmlFor="observation">
+                <T text="Observaciones" />
+              </Label>
               <Textarea
                 id="observation"
                 value={observation}
@@ -278,14 +333,22 @@ function EditAnimalForm({ id }: { id: string }) {
               />
             </div>
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && (
+              <p className="text-sm text-destructive">{translate(error)}</p>
+            )}
 
             <div className="flex justify-end gap-3">
-              <Button type="button" variant="outline" onClick={() => router.push("/animals")}>
-                Cancelar
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => router.push("/animals")}
+              >
+                <T text="Cancelar" />
               </Button>
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? "Guardando..." : "Guardar cambios"}
+                {isSubmitting
+                  ? translate("Guardando...")
+                  : translate("Guardar cambios")}
               </Button>
             </div>
           </form>

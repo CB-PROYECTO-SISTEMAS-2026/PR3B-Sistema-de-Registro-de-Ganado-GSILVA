@@ -1,3 +1,4 @@
+import { T } from "@/i18n/LanguageProvider";
 import type { LucideIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -14,7 +15,7 @@ export function StatCard({ label, value, detail, icon: Icon }: StatCardProps) {
       <CardContent className="flex items-center justify-between">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {label}
+            <T text={label} />
           </p>
           <div className="mt-2 flex items-baseline gap-2">
             <span className="text-2xl font-semibold">{value}</span>

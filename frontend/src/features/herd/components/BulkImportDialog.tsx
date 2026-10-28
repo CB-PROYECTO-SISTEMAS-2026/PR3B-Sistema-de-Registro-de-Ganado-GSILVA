@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { PowerSyncContext } from "@powersync/react";
 import { AlertTriangle, CheckCircle2, Download, Upload } from "lucide-react";
@@ -13,10 +14,7 @@ import {
 import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
-import {
-  downloadLocalAnimalTemplate,
-  importAnimalsLocally,
-} from "../excel";
+import { downloadLocalAnimalTemplate, importAnimalsLocally } from "../excel";
 import type { ImportReport } from "../types";
 
 interface BulkImportDialogProps {
@@ -30,6 +28,7 @@ export function BulkImportDialog({
   onOpenChange,
   onImported,
 }: BulkImportDialogProps) {
+  const translate = useT();
   const db = useContext(PowerSyncContext);
   const { user } = useAuth();
   const { check: checkLimit } = usePlanLimits();
@@ -79,7 +78,12 @@ export function BulkImportDialog({
         setError(planLimit.message);
         return;
       }
-      const result = await importAnimalsLocally(db, farmIdOf(user), file, planLimit);
+      const result = await importAnimalsLocally(
+        db,
+        farmIdOf(user),
+        file,
+        planLimit,
+      );
       setReport(result);
       if (result.successCount > 0) {
         onImported();
@@ -102,18 +106,20 @@ export function BulkImportDialog({
       }}
     >
       <DialogPopup>
-        <DialogTitle>Carga masiva de animales</DialogTitle>
+        <DialogTitle>
+          <T text="Carga masiva de animales" />
+        </DialogTitle>
         <DialogDescription>
-          La plantilla y la importación se procesan en este dispositivo. Al
-          reconectar, PowerSync sube los animales creados a la base remota.
+          <T text="La plantilla y la importación se procesan en este dispositivo. Al reconectar, PowerSync sube los animales creados a la base remota." />
         </DialogDescription>
 
         <div className="mt-5 space-y-5">
           <div className="rounded-lg border border-border p-4">
-            <p className="text-sm font-medium">1. Descargue la plantilla</p>
+            <p className="text-sm font-medium">
+              <T text="1. Descargue la plantilla" />
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Incluye las columnas requeridas y una lista de valores válidos
-              para sexo, categoría, raza, color y estado.
+              <T text="Incluye las columnas requeridas y una lista de valores válidos para sexo, categoría, raza, color y estado." />
             </p>
             <Button
               type="button"
@@ -123,14 +129,18 @@ export function BulkImportDialog({
               onClick={handleDownloadTemplate}
             >
               <Download className="h-4 w-4" />
-              {isDownloading ? "Descargando..." : "Descargar plantilla"}
+              {isDownloading
+                ? "Descargando..."
+                : translate("Descargar plantilla")}
             </Button>
           </div>
 
           <div className="rounded-lg border border-border p-4">
-            <p className="text-sm font-medium">2. Suba el archivo completado</p>
+            <p className="text-sm font-medium">
+              <T text="2. Suba el archivo completado" />
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Solo se aceptan archivos .xlsx con el formato de la plantilla.
+              <T text="Solo se aceptan archivos .xlsx con el formato de la plantilla." />
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <input
@@ -139,9 +149,13 @@ export function BulkImportDialog({
                 accept=".xlsx"
                 className="text-sm text-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-2.5 file:py-1 file:text-sm file:font-medium hover:file:bg-muted"
               />
-              <Button type="button" disabled={isUploading || !db} onClick={handleUpload}>
+              <Button
+                type="button"
+                disabled={isUploading || !db}
+                onClick={handleUpload}
+              >
                 <Upload className="h-4 w-4" />
-                {isUploading ? "Importando..." : "Importar archivo"}
+                {isUploading ? "Importando..." : translate("Importar archivo")}
               </Button>
             </div>
           </div>
@@ -149,7 +163,7 @@ export function BulkImportDialog({
           {error && (
             <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
+              <span>{translate(error)}</span>
             </div>
           )}
 
@@ -157,17 +171,20 @@ export function BulkImportDialog({
             <div className="rounded-lg border border-border p-4">
               <div className="flex items-center gap-2 text-sm font-medium">
                 <CheckCircle2 className="h-4 w-4 text-success" />
-                {report.successCount} de {report.totalRows} animales creados
+                {report.successCount} <T text="de" /> {report.totalRows}
+                <T text="animales creados" />
               </div>
               {report.errorCount > 0 && (
                 <div className="mt-3">
                   <p className="text-sm font-medium text-destructive">
-                    {report.errorCount} fila(s) con errores:
+                    {report.errorCount}
+                    <T text="fila(s) con errores:" />
                   </p>
                   <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-sm text-muted-foreground">
                     {report.errors.map((rowError) => (
                       <li key={rowError.row}>
-                        Fila {rowError.row}: {rowError.reason}
+                        <T text="Fila" />
+                        {rowError.row}: {rowError.reason}
                       </li>
                     ))}
                   </ul>

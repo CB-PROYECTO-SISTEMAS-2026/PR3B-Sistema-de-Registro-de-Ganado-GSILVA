@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 export function ProfileForm() {
+  const translate = useT();
   const { user, updateProfile } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [secondName, setSecondName] = useState("");
@@ -56,7 +58,9 @@ export function ProfileForm() {
       setSuccess(true);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "No se pudo actualizar el perfil",
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo actualizar el perfil",
       );
     } finally {
       setIsSubmitting(false);
@@ -64,51 +68,59 @@ export function ProfileForm() {
   }
 
   return (
-    <Card>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+    <Card className="py-0 shadow-sm">
+      <CardContent className="p-5 sm:p-6">
+        <form onSubmit={handleSubmit} className="grid gap-5 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="firstName">Nombre</Label>
+            <Label htmlFor="firstName">
+              <T text="Nombre" />
+            </Label>
             <Input
               id="firstName"
               required
               minLength={2}
               maxLength={50}
               pattern={NAME_PATTERN}
-              title={NAME_HINT}
+              title={translate(NAME_HINT)}
               value={firstName}
               onChange={(event) => setFirstName(event.target.value)}
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="secondName">Segundo nombre (opcional)</Label>
+            <Label htmlFor="secondName">
+              <T text="Segundo nombre (opcional)" />
+            </Label>
             <Input
               id="secondName"
               maxLength={50}
               pattern={NAME_PATTERN}
-              title={NAME_HINT}
+              title={translate(NAME_HINT)}
               value={secondName}
               onChange={(event) => setSecondName(event.target.value)}
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="lastName">Apellido</Label>
+            <Label htmlFor="lastName">
+              <T text="Apellido" />
+            </Label>
             <Input
               id="lastName"
               required
               minLength={2}
               maxLength={50}
               pattern={NAME_PATTERN}
-              title={NAME_HINT}
+              title={translate(NAME_HINT)}
               value={lastName}
               onChange={(event) => setLastName(event.target.value)}
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="email">Correo electrónico</Label>
+            <Label htmlFor="email">
+              <T text="Correo electrónico" />
+            </Label>
             <Input
               id="email"
               type="email"
@@ -121,7 +133,9 @@ export function ProfileForm() {
 
           {emailChanged && (
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="profilePassword">Contraseña actual</Label>
+              <Label htmlFor="profilePassword">
+                <T text="Contraseña actual" />
+              </Label>
               <Input
                 id="profilePassword"
                 type="password"
@@ -131,29 +145,47 @@ export function ProfileForm() {
                 onChange={(event) => setCurrentPassword(event.target.value)}
               />
               <span className="text-xs text-muted-foreground">
-                Necesaria para cambiar el correo.
+                <T text="Necesaria para cambiar el correo." />
               </span>
             </div>
           )}
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="role">Rol</Label>
+            <Label htmlFor="role">
+              <T text="Rol" />
+            </Label>
             <Input
               id="role"
               disabled
-              value={user ? (ROLE_LABEL[user.role] ?? user.role) : ""}
+              value={user ? translate(ROLE_LABEL[user.role] ?? user.role) : ""}
             />
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive sm:col-span-2"
+            >
+              {translate(error)}
+            </p>
+          )}
           {success && (
-            <p className="text-sm text-success-foreground">
-              Perfil actualizado correctamente.
+            <p
+              role="status"
+              className="rounded-lg bg-success p-3 text-sm text-success-foreground sm:col-span-2"
+            >
+              <T text="Perfil actualizado correctamente." />
             </p>
           )}
 
-          <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
-            {isSubmitting ? "Guardando..." : "Guardar perfil"}
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            className="mt-1 w-full sm:col-span-2 sm:w-auto sm:justify-self-end"
+          >
+            {isSubmitting
+              ? translate("Guardando...")
+              : translate("Guardar perfil")}
           </Button>
         </form>
       </CardContent>

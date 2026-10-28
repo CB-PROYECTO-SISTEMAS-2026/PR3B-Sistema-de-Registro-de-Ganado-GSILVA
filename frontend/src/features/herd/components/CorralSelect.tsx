@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import {
   Select,
@@ -18,11 +19,11 @@ interface CorralSelectProps {
   triggerClassName?: string;
 }
 
-function corralLabel(corral: Corral) {
+function corralLabel(corral: Corral, fullLabel: string) {
   const occupancy = `${corral.animalesActuales}/${corral.capacity}`;
   return corral.capacidadDisponible > 0
     ? `${corral.name} (${occupancy})`
-    : `${corral.name} (${occupancy}, lleno)`;
+    : `${corral.name} (${occupancy}, ${fullLabel})`;
 }
 
 export function CorralSelect({
@@ -31,30 +32,38 @@ export function CorralSelect({
   onValueChange,
   triggerClassName,
 }: CorralSelectProps) {
-  const items: Record<string, string> = { [NONE]: "Sin corral" };
-  for (const corral of corrals) items[corral.id] = corralLabel(corral);
+  const translate = useT();
+  const items: Record<string, string> = { [NONE]: translate("Sin corral") };
+  for (const corral of corrals)
+    items[corral.id] = corralLabel(corral, translate("lleno"));
 
   return (
     <Select
       items={items}
       value={value || NONE}
-      onValueChange={(next) => onValueChange(!next || next === NONE ? "" : String(next))}
+      onValueChange={(next) =>
+        onValueChange(!next || next === NONE ? "" : String(next))
+      }
       itemToStringLabel={(item) => items[String(item)] ?? String(item ?? "")}
     >
       <SelectTrigger className={triggerClassName}>
         <SelectValue>
-          {(selected: string | null) => items[selected ?? NONE] ?? "Sin corral"}
+          {(selected: string | null) =>
+            items[selected ?? NONE] ?? translate("Sin corral")
+          }
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={NONE}>Sin corral</SelectItem>
+        <SelectItem value={NONE}>
+          <T text="Sin corral" />
+        </SelectItem>
         {corrals.map((corral) => (
           <SelectItem
             key={corral.id}
             value={corral.id}
             disabled={corral.capacidadDisponible <= 0}
           >
-            {corralLabel(corral)}
+            {corralLabel(corral, translate("lleno"))}
           </SelectItem>
         ))}
       </SelectContent>

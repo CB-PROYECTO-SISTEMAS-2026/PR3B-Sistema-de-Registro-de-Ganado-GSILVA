@@ -222,6 +222,8 @@ El LLM solo elige **qué función llamar**. NestJS ejecuta Prisma. El LLM no toc
 
 ## Resumen de decisiones
 
+**US20 — configuración de granja e idioma:** se mantiene el monolito modular y se incorpora `farm-settings` con una fila indexada por dueño. Se reutiliza `Vaccine` en lugar de duplicar el catálogo, con baja lógica para preservar referencias históricas. Las actualizaciones de configuración usan control de versión. La interfaz utiliza `next-intl` con español latino (`es-419`) e inglés (`en`), manteniendo las rutas actuales. Los cambios administrativos se guardan mediante REST; esta entrega no cambia el modo offline ni implementa reglas de razas.
+
 | Componente | Decisión | Plan de costo |
 |---|---|---|
 | Frontend | Next.js como PWA | — |
