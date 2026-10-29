@@ -19,6 +19,10 @@ import { FarmSettingsModule } from './modules/farm-settings/farm-settings.module
 
 @Module({
   imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule, ReportsModule, BillingModule, NoveltyModule, ChatModule, AchievementsModule, FarmSettingsModule],
+import { NotificationModule } from './modules/notification/notification.module';
+
+@Module({
+  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule, ReportsModule, NoveltyModule, NotificationModule],
   controllers: [AppController],
   providers: [AppService],
 })

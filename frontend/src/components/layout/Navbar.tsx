@@ -4,6 +4,7 @@ import { T, useT } from "@/i18n/LanguageProvider";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { NotificationBell } from "@/components/layout/notifications/NotificationBell";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -41,6 +42,7 @@ export function Navbar() {
       <div className="flex items-center gap-3">
         <LanguageSwitcher />
         <AssignedTasksNotice key={user.id} />
+        <NotificationBell />
         <ThemeToggle />
 
         <DropdownMenu>
