@@ -2,12 +2,17 @@ import { validateDeadline } from './activity-dates';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { Prisma } from '../../generated/prisma/client';
+import { NotificationType } from '../../generated/prisma/enums';
+import { NotificationService } from '../notification/notification.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { UpdateActivityDto } from './dto/update-activity.dto';
 
 @Injectable()
 export class ActivityService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationService: NotificationService,
+  ) { }
 
   private async ownerId(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, userId: true, role: true } });
@@ -107,7 +112,7 @@ export class ActivityService {
     const corralIds = [...new Set([...(dto.corralIds ?? []), ...(dto.corralId ? [dto.corralId] : [])])];
     await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds);
     try {
-      return await this.prisma.activity.create({
+      const activity = await this.prisma.activity.create({
         data: {
           id: dto.id,
           title: dto.title,
@@ -123,6 +128,12 @@ export class ActivityService {
         },
         include: this.include,
       });
+      if (responsibleId && responsibleId !== userId) {
+        try {
+          await this.notificationService.notify(responsibleId, userId, NotificationType.ACTIVIDAD, 'Nueva tarea asignada', `Se te asignó la actividad: ${activity.title}`, activity.id);
+        } catch { }
+      }
+      return activity;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && dto.id) {
         const existing = await this.prisma.activity.findFirst({
@@ -169,10 +180,16 @@ export class ActivityService {
     const responsibleId = actor.role === 'OWNER' ? dto.responsibleId : userId;
     const corralIds = dto.corralIds || (dto.corralId ? [dto.corralId] : undefined);
     await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds ?? []);
-    return this.prisma.$transaction(async (tx) => {
+    const updatedActivity = await this.prisma.$transaction(async (tx) => {
       if (corralIds) await tx.activityCorral.deleteMany({ where: { activityId: id } });
       return tx.activity.update({ where: { id }, data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, status: dto.status, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId, animalId: dto.animalId, corralId: corralIds?.[0], ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}) }, include: this.include });
     });
+    if (responsibleId && responsibleId !== userId && responsibleId !== existing.responsibleId) {
+      try {
+        await this.notificationService.notify(responsibleId, userId, NotificationType.ACTIVIDAD, 'Nueva tarea asignada', `Se te asignó la actividad: ${updatedActivity.title}`, updatedActivity.id);
+      } catch { }
+    }
+    return updatedActivity;
   }
 
   async remove(userId: string, id: string) {

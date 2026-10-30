@@ -13,16 +13,32 @@ import { LivestockRecordsModule } from './modules/livestock-records/livestock-re
 import { ReportsModule } from './modules/reports/reports.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { NoveltyModule } from './modules/novelty/novelty.module';
+import { NotificationModule } from './modules/notification/notification.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { AchievementsModule } from './modules/achievements/achievements.module';
 import { FarmSettingsModule } from './modules/farm-settings/farm-settings.module';
+import { FinanceModule } from './modules/finance/finance.module';
 
 @Module({
-  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule, ReportsModule, BillingModule, NoveltyModule, ChatModule, AchievementsModule, FarmSettingsModule],
-import { NotificationModule } from './modules/notification/notification.module';
-
-@Module({
-  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule, ReportsModule, NoveltyModule, NotificationModule],
+  imports: [
+    PrismaModule,
+    MailModule,
+    AuthModule,
+    HerdModule,
+    CorralModule,
+    ActivityModule,
+    DashboardModule,
+    UsersModule,
+    LivestockRecordsModule,
+    ReportsModule,
+    BillingModule,
+    NoveltyModule,
+    NotificationModule,
+    ChatModule,
+    AchievementsModule,
+    FarmSettingsModule,
+    FinanceModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

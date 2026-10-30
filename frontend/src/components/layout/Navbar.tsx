@@ -3,6 +3,7 @@ import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { ClipboardList } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { NotificationBell } from "@/components/layout/notifications/NotificationBell";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -41,7 +42,13 @@ export function Navbar() {
 
       <div className="flex items-center gap-3">
         <LanguageSwitcher />
-        <AssignedTasksNotice key={user.id} />
+        <div className="relative [&>button>svg:first-child]:opacity-0">
+          <AssignedTasksNotice key={user.id} />
+          <ClipboardList
+            aria-hidden="true"
+            className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2"
+          />
+        </div>
         <NotificationBell />
         <ThemeToggle />
 

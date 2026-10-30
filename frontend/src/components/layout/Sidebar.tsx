@@ -52,7 +52,13 @@ const NAV_ITEMS: NavItem[] = [
     roles: ["OWNER", "WORKER", "VETERINARIAN", "PARTNER"],
   },
   { label: "Usuarios", href: "/users", icon: Users, enabled: true },
-  { label: "Finanzas", href: "/finance", icon: Wallet, enabled: false },
+  {
+    label: "Finanzas",
+    href: "/finanzas",
+    icon: Wallet,
+    enabled: true,
+    roles: ["OWNER", "PARTNER"],
+  },
   { label: "Reportes", href: "/reports", icon: BarChart3, enabled: true },
   { label: "Asistente", href: "/chat", icon: Bot, enabled: true },
   { label: "Logros", href: "/achievements", icon: Trophy, enabled: true },
@@ -73,14 +79,14 @@ export function Sidebar() {
     user?.role === "OWNER"
       ? NAV_ITEMS
       : NAV_ITEMS.filter((item) => {
-          if (item.roles?.length) return item.roles.includes(user?.role ?? "");
-          return [
-            "/dashboard",
-            "/reports",
-            "/activities",
-            "/settings",
-          ].includes(item.href);
-        });
+        if (item.roles?.length) return item.roles.includes(user?.role ?? "");
+        return [
+          "/dashboard",
+          "/reports",
+          "/activities",
+          "/settings",
+        ].includes(item.href);
+      });
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r bg-card">

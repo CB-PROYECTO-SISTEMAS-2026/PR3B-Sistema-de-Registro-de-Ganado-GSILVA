@@ -1,9 +1,11 @@
 import {
     Injectable,
+    Logger,
     NotFoundException,
     ForbiddenException,
 } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client';
+import { farmOwnerId } from '../../common/farm/farm-owner';
 import { PrismaService } from '../../common/prisma/prisma.service';
 import { CreateNoveltyDto } from './dto/create-novelty.dto';
 import { UpdateNoveltyDto } from './dto/update-novelty.dto';
@@ -12,6 +14,8 @@ import { NotificationService } from '../notification/notification.service';
 
 @Injectable()
 export class NoveltyService {
+    private readonly logger = new Logger(NoveltyService.name);
+
     constructor(
         private readonly prisma: PrismaService,
         private readonly notificationService: NotificationService,
@@ -23,25 +27,24 @@ export class NoveltyService {
             select: { id: true, userId: true, role: true },
         });
         if (!user) throw new NotFoundException('Usuario no encontrado');
-        return user.role === 'OWNER' ? user.id : user.userId ?? user.id;
+        return farmOwnerId(user);
     }
 
     async create(userId: string, dto: CreateNoveltyDto) {
         const ownerId = await this.ownerId(userId);
 
-        let createdNovelty;
-        try {
-            createdNovelty = await this.prisma.novelty.create({
-                data: {
-                    title: dto.title,
-                    description: dto.description,
-                    type: dto.type,
-                    location: dto.location,
-                    userId,
-                    ownerId,
-                },
-            });
+        const createdNovelty = await this.prisma.novelty.create({
+            data: {
+                title: dto.title,
+                description: dto.description,
+                type: dto.type,
+                location: dto.location,
+                userId,
+                ownerId,
+            },
+        });
 
+        try {
             const members = await this.prisma.user.findMany({
                 where: {
                     OR: [
@@ -59,9 +62,11 @@ export class NoveltyService {
                 members.map((member) => member.id),
                 'Nueva novedad registrada',
                 `${dto.title} · ${dto.type}`,
-            ).catch(() => undefined);
+            );
         } catch (error) {
-            throw error;
+            this.logger.warn(
+                `No se pudieron crear las notificaciones de la novedad ${createdNovelty.id}: ${error instanceof Error ? error.message : 'error desconocido'}`,
+            );
         }
 
         return createdNovelty;

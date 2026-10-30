@@ -21,6 +21,7 @@ interface NoveltyTableProps {
   canEditAll?: boolean;
   canDelete?: boolean;
   currentUserId?: string;
+  highlightedNoveltyId?: string | null;
   onEdit?: (novelty: Novelty) => void;
   onDelete?: (id: string) => void;
   isLoading?: boolean;
@@ -40,6 +41,7 @@ export function NoveltyTable({
   canEditAll = false,
   canDelete = false,
   currentUserId,
+  highlightedNoveltyId,
   onEdit,
   onDelete,
   isLoading = false,
@@ -110,7 +112,14 @@ export function NoveltyTable({
           {novelties.map((novelty) => (
             <tr
               key={novelty.id}
-              className="border-b border-border transition-colors hover:bg-muted/30"
+              id={`novelty-${novelty.id}`}
+              tabIndex={-1}
+              className={[
+                "border-b border-border transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                highlightedNoveltyId === novelty.id
+                  ? "bg-primary/10 ring-1 ring-inset ring-primary/40"
+                  : "",
+              ].join(" ")}
             >
               <td className="px-4 py-3">
                 <div className="font-medium">{novelty.title}</div>
@@ -136,32 +145,32 @@ export function NoveltyTable({
               </td>
               {((canEdit && (canEditAll || novelty.userId === currentUserId)) ||
                 canDelete) && (
-                <td className="px-4 py-3 text-center">
-                  <div className="flex justify-center gap-2">
-                    {canEdit &&
-                      (canEditAll || novelty.userId === currentUserId) && (
+                  <td className="px-4 py-3 text-center">
+                    <div className="flex justify-center gap-2">
+                      {canEdit &&
+                        (canEditAll || novelty.userId === currentUserId) && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => onEdit?.(novelty)}
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </Button>
+                        )}
+                      {canDelete && (
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() => onEdit?.(novelty)}
+                          onClick={() => setPendingDeleteId(novelty.id)}
+                          disabled={deletingId === novelty.id}
+                          className="text-destructive hover:text-destructive"
                         >
-                          <Pencil className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" />
                         </Button>
                       )}
-                    {canDelete && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setPendingDeleteId(novelty.id)}
-                        disabled={deletingId === novelty.id}
-                        className="text-destructive hover:text-destructive"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
-                </td>
-              )}
+                    </div>
+                  </td>
+                )}
             </tr>
           ))}
         </tbody>

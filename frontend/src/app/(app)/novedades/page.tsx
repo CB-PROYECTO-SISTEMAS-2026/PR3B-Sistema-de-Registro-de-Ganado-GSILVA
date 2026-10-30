@@ -1,7 +1,8 @@
 "use client";
 import { T, useT } from "@/i18n/LanguageProvider";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,6 +13,7 @@ import {
   createNovelty,
   updateNovelty,
   deleteNovelty,
+  getNovelty,
   Novelty,
   NoveltyType,
   CreateNoveltyRequest,
@@ -23,6 +25,8 @@ import { NoveltyFilters } from "@/features/novelties/components/NoveltyFilters";
 
 export default function NovedadesPage() {
   const translate = useT();
+  const searchParams = useSearchParams();
+  const requestedNoveltyId = searchParams.get("id");
   const { user, token } = useAuth();
   const [novelties, setNovelties] = useState<Novelty[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,6 +34,7 @@ export default function NovedadesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingNovelty, setEditingNovelty] = useState<Novelty | undefined>();
   const [submitting, setSubmitting] = useState(false);
+  const [highlightedNoveltyId, setHighlightedNoveltyId] = useState<string | null>(null);
 
   // Filtros
   const [filterType, setFilterType] = useState<NoveltyType | undefined>();
@@ -66,11 +71,48 @@ export default function NovedadesPage() {
       setLoading(false);
     }
   };
+  const loadNoveltiesEffect = useEffectEvent(() => loadNovelties());
 
   // Cargar al montar y cuando cambian filtros
   useEffect(() => {
-    loadNovelties();
+    loadNoveltiesEffect();
   }, [token, filterType, filterFrom, filterTo]);
+
+  useEffect(() => {
+    if (!token || !requestedNoveltyId) return;
+    if (novelties.some((novelty) => novelty.id === requestedNoveltyId)) {
+      setHighlightedNoveltyId(requestedNoveltyId);
+      return;
+    }
+
+    let cancelled = false;
+    void getNovelty(token, requestedNoveltyId)
+      .then((novelty) => {
+        if (cancelled) return;
+        setNovelties((current) =>
+          current.some((item) => item.id === novelty.id)
+            ? current
+            : [novelty, ...current],
+        );
+        setHighlightedNoveltyId(novelty.id);
+      })
+      .catch(() => {
+        if (!cancelled) setHighlightedNoveltyId(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, requestedNoveltyId, novelties]);
+
+  useEffect(() => {
+    if (!highlightedNoveltyId) return;
+    const row = document.getElementById(`novelty-${highlightedNoveltyId}`);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const timeout = window.setTimeout(() => setHighlightedNoveltyId(null), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [highlightedNoveltyId]);
 
   // Crear novedad
   const handleCreate = async (data: CreateNoveltyRequest) => {
@@ -192,6 +234,7 @@ export default function NovedadesPage() {
           canEdit={canEdit}
           canEditAll={user?.role === "OWNER"}
           canDelete={canDelete}
+          highlightedNoveltyId={highlightedNoveltyId}
           onEdit={handleEdit}
           onDelete={handleDelete}
           isLoading={loading}

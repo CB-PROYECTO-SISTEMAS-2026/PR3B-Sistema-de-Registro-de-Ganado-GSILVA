@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Bell, CheckCheck } from "lucide-react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useEffectEvent, useState } from "react";
+import { BellDot, CheckCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useLocale } from "next-intl";
+import { useT } from "@/i18n/LanguageProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -24,90 +25,105 @@ import {
 
 const POLL_INTERVAL_MS = 30_000;
 
-function formatNotificationTime(value: string) {
+function formatNotificationTime(
+  value: string,
+  locale: string,
+  translate: (text: string) => string,
+) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
-    return "Reciente";
+    return translate("Reciente");
   }
 
-  const diffMs = Date.now() - date.getTime();
-  const diffMinutes = Math.max(0, Math.floor(diffMs / 60000));
+  const diffMinutes = Math.floor((date.getTime() - Date.now()) / 60000);
+  const unit =
+    Math.abs(diffMinutes) < 60
+      ? "minute"
+      : Math.abs(diffMinutes) < 1440
+        ? "hour"
+        : "day";
+  const amount =
+    unit === "minute"
+      ? diffMinutes
+      : unit === "hour"
+        ? Math.round(diffMinutes / 60)
+        : Math.round(diffMinutes / 1440);
 
-  if (diffMinutes < 1) return "Ahora";
-  if (diffMinutes < 60) return `Hace ${diffMinutes} min`;
-
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return `Hace ${diffHours} h`;
-
-  const diffDays = Math.floor(diffHours / 24);
-  return `Hace ${diffDays} día${diffDays === 1 ? "" : "s"}`;
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
+    amount,
+    unit,
+  );
 }
 
 export function NotificationBell() {
   const router = useRouter();
-  const pathname = usePathname();
+  const locale = useLocale();
+  const translate = useT();
   const { user, token } = useAuth();
+  const userId = user?.id;
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const pollRef = useRef<number | null>(null);
+  const [loadingNotifications, setLoadingNotifications] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
-  const loadNotifications = async () => {
+  const loadNotifications = useEffectEvent(async () => {
     if (!token || !user) return;
+    setLoadingNotifications(true);
     try {
       const response = await listNotifications(token);
       setNotifications(response.items);
       setUnreadCount(response.unreadCount);
+      setLoadError(false);
     } catch {
-      setNotifications([]);
-      setUnreadCount(0);
+      setLoadError(true);
+    } finally {
+      setLoadingNotifications(false);
     }
-  };
+  });
 
   useEffect(() => {
-    if (!token || !user) {
+    if (!token || !userId) {
       setNotifications([]);
       setUnreadCount(0);
+      setLoadingNotifications(false);
       return;
     }
 
     void loadNotifications();
 
-    const startPolling = () => {
-      if (pollRef.current) {
-        window.clearInterval(pollRef.current);
-      }
-
-      pollRef.current = window.setInterval(() => {
-        if (document.visibilityState === "visible") {
-          void loadNotifications();
-        }
-      }, POLL_INTERVAL_MS);
+    let pollId: number | undefined;
+    const stopPolling = () => {
+      if (pollId !== undefined) window.clearInterval(pollId);
+      pollId = undefined;
     };
-
-    startPolling();
+    const startPolling = () => {
+      stopPolling();
+      if (document.visibilityState !== "visible") return;
+      pollId = window.setInterval(() => void loadNotifications(), POLL_INTERVAL_MS);
+    };
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
         void loadNotifications();
+        startPolling();
+      } else {
+        stopPolling();
       }
     };
 
+    startPolling();
     document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibility);
-      if (pollRef.current) {
-        window.clearInterval(pollRef.current);
-      }
+      stopPolling();
     };
-  }, [token, user?.id]);
+  }, [token, userId, refreshKey]);
 
-  const totalUnreadLabel = useMemo(() => {
-    if (unreadCount <= 9) return String(unreadCount);
-    return "9+";
-  }, [unreadCount]);
+  const totalUnreadLabel = unreadCount > 9 ? "9+" : String(unreadCount);
 
   const markRead = async (id: string) => {
     if (!token) return;
@@ -127,6 +143,12 @@ export function NotificationBell() {
   const handleItemClick = async (notification: NotificationItem) => {
     if (!notification.isRead) {
       await markRead(notification.id);
+    }
+
+    if (notification.type === "ACTIVIDAD") {
+      setOpen(false);
+      router.push("/activities");
+      return;
     }
 
     if (notification.noveltyId) {
@@ -163,9 +185,10 @@ export function NotificationBell() {
           variant="ghost"
           size="icon-sm"
           className="relative h-8 w-8 rounded-full border border-border bg-background text-foreground hover:bg-muted"
-          aria-label="Notificaciones"
+          aria-label={`${translate("Notificaciones")}: ${unreadCount} ${translate("sin leer")}`}
+          title={translate("Notificaciones")}
         >
-          <Bell className="h-4 w-4" />
+          <BellDot className="h-4 w-4" />
           {unreadCount > 0 && (
             <Badge
               variant="default"
@@ -177,11 +200,16 @@ export function NotificationBell() {
         </Button>
       } />
 
-      <DropdownMenuContent align="end" className="w-[360px] p-0">
+      <DropdownMenuContent
+        align="end"
+        className="w-[min(360px,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] p-0"
+      >
         <div className="flex items-center justify-between border-b border-border px-3 py-2">
-          <DropdownMenuLabel className="px-0 py-0 text-sm font-medium text-foreground">
-            Notificaciones
-          </DropdownMenuLabel>
+          <DropdownMenuGroup>
+            <DropdownMenuLabel className="px-0 py-0 text-sm font-medium text-foreground">
+              {translate("Notificaciones")}
+            </DropdownMenuLabel>
+          </DropdownMenuGroup>
           {unreadCount > 0 && (
             <Button
               type="button"
@@ -192,49 +220,70 @@ export function NotificationBell() {
               className="h-6 px-2 text-xs"
             >
               <CheckCheck className="mr-1 h-3.5 w-3.5" />
-              Marcar todo
+              {translate("Marcar todas como leídas")}
             </Button>
           )}
         </div>
 
         <div className="max-h-[420px] overflow-y-auto">
-          {notifications.length === 0 ? (
+          {loadingNotifications && notifications.length === 0 ? (
+            <div role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {translate("Cargando notificaciones...")}
+            </div>
+          ) : loadError && notifications.length === 0 ? (
             <div className="px-3 py-6 text-center text-sm text-muted-foreground">
-              No tienes notificaciones.
+              <p>{translate("No se pudieron cargar las notificaciones.")}</p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setRefreshKey((value) => value + 1)}
+                className="mt-2"
+              >
+                {translate("Reintentar")}
+              </Button>
+            </div>
+          ) : notifications.length === 0 ? (
+            <div className="px-3 py-6 text-center text-sm text-muted-foreground">
+              {translate("No tienes notificaciones.")}
             </div>
           ) : (
-            notifications.slice(0, 30).map((notification) => (
-              <DropdownMenuItem
-                key={notification.id}
-                onClick={() => void handleItemClick(notification)}
-                className={[
-                  "flex cursor-pointer flex-col items-start gap-1 rounded-none border-b border-border/60 px-3 py-2.5 last:border-b-0",
-                  notification.isRead ? "opacity-70" : "bg-accent/20",
-                ].join(" ")}
-              >
-                <div className="flex w-full items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-sm font-medium text-foreground">
-                      {notification.title || "Novedad"}
-                    </p>
-                    <p className="line-clamp-2 text-xs text-muted-foreground">
-                      {notification.message}
-                    </p>
+            <DropdownMenuGroup>
+              {notifications.slice(0, 30).map((notification) => (
+                <DropdownMenuItem
+                  key={notification.id}
+                  onClick={() => void handleItemClick(notification)}
+                  className={[
+                    "flex cursor-pointer flex-col items-start gap-1 rounded-none border-b border-border/60 px-3 py-2.5 last:border-b-0",
+                    notification.isRead ? "opacity-70" : "bg-accent/20",
+                  ].join(" ")}
+                >
+                  <div className="flex w-full items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-sm font-medium text-foreground">
+                        {notification.title || translate("Novedad")}
+                      </p>
+                      <p className="line-clamp-2 text-xs text-muted-foreground">
+                        {notification.message}
+                      </p>
+                    </div>
+                    {!notification.isRead && (
+                      <span className="mt-1 h-2.5 w-2.5 rounded-full bg-primary" />
+                    )}
                   </div>
-                  {!notification.isRead && (
-                    <span className="mt-1 h-2.5 w-2.5 rounded-full bg-primary" />
-                  )}
-                </div>
-                <div className="flex w-full items-center justify-between text-[11px] text-muted-foreground">
-                  <span>
-                    {notification.Actor
-                      ? `${notification.Actor.firstName} ${notification.Actor.lastName}`
-                      : "Sistema"}
-                  </span>
-                  <span>{formatNotificationTime(notification.createdAt)}</span>
-                </div>
-              </DropdownMenuItem>
-            ))
+                  <div className="flex w-full items-center justify-between text-[11px] text-muted-foreground">
+                    <span>
+                      {notification.Actor
+                        ? `${notification.Actor.firstName} ${notification.Actor.lastName}`
+                        : translate("Sistema")}
+                    </span>
+                    <span>
+                      {formatNotificationTime(notification.createdAt, locale, translate)}
+                    </span>
+                  </div>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
           )}
         </div>
       </DropdownMenuContent>
