@@ -8,10 +8,14 @@ import { PrismaService } from '../../common/prisma/prisma.service';
 import { CreateNoveltyDto } from './dto/create-novelty.dto';
 import { UpdateNoveltyDto } from './dto/update-novelty.dto';
 import { ListNoveltyQueryDto } from './dto/list-novelty-query.dto';
+import { NotificationService } from '../notification/notification.service';
 
 @Injectable()
 export class NoveltyService {
-    constructor(private readonly prisma: PrismaService) { }
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly notificationService: NotificationService,
+    ) { }
 
     private async ownerId(userId: string): Promise<string> {
         const user = await this.prisma.user.findUnique({
@@ -24,16 +28,43 @@ export class NoveltyService {
 
     async create(userId: string, dto: CreateNoveltyDto) {
         const ownerId = await this.ownerId(userId);
-        return this.prisma.novelty.create({
-            data: {
-                title: dto.title,
-                description: dto.description,
-                type: dto.type,
-                location: dto.location,
+
+        let createdNovelty;
+        try {
+            createdNovelty = await this.prisma.novelty.create({
+                data: {
+                    title: dto.title,
+                    description: dto.description,
+                    type: dto.type,
+                    location: dto.location,
+                    userId,
+                    ownerId,
+                },
+            });
+
+            const members = await this.prisma.user.findMany({
+                where: {
+                    OR: [
+                        { id: ownerId },
+                        { userId: ownerId },
+                    ],
+                    NOT: { id: userId },
+                },
+                select: { id: true },
+            });
+
+            await this.notificationService.createForNovelty(
                 userId,
-                ownerId,
-            },
-        });
+                createdNovelty.id,
+                members.map((member) => member.id),
+                'Nueva novedad registrada',
+                `${dto.title} · ${dto.type}`,
+            ).catch(() => undefined);
+        } catch (error) {
+            throw error;
+        }
+
+        return createdNovelty;
     }
 
     async findAll(userId: string, query: ListNoveltyQueryDto) {

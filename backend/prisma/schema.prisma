@@ -172,6 +172,8 @@ model User {
   Transfer                              Transfer[]
   NoveltyAuthor                         Novelty[]        @relation("NoveltyAuthor")
   NoveltyOwner                          Novelty[]        @relation("NoveltyOwner")
+  NotificationsReceived                 Notification[]   @relation("NotificationUser")
+  NotificationsSent                     Notification[]   @relation("NotificationActor")
   UserSubscriptions                     UserSubscription[] @relation("UserSubscriptionOwner")
   CurrentSubscription                   UserSubscription?  @relation("UserCurrentSubscription")
   Payments                              Payment[]
@@ -376,6 +378,25 @@ model Report {
   @@index([uploadedById, registerDate])
 }
 
+model Notification {
+  id           String           @id @default(uuid()) @db.Uuid
+  userId       String           @db.Uuid
+  actorId      String?          @db.Uuid
+  noveltyId    String?          @db.Uuid
+  type         NotificationType
+  title        String
+  message      String
+  isRead       Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  User         User             @relation("NotificationUser", fields: [userId], references: [id], onDelete: Cascade)
+  Actor        User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  Novelty      Novelty?         @relation(fields: [noveltyId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead, createdAt])
+  @@index([userId, createdAt])
+}
+
 model RolePermission {
   id         String     @id @default(uuid()) @db.Uuid
   roleId     String     @db.Uuid
@@ -578,17 +599,18 @@ enum AnimalGender {
 }
 
 model Novelty {
-  id           String      @id @default(uuid()) @db.Uuid
-  title        String
-  description  String?
-  type         NoveltyType
-  location     String?
-  registerDate DateTime    @default(now())
-  updateDate   DateTime    @updatedAt
-  userId       String      @db.Uuid
-  ownerId      String      @db.Uuid
-  User         User        @relation("NoveltyAuthor", fields: [userId], references: [id], onDelete: Restrict)
-  Owner        User        @relation("NoveltyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  id            String         @id @default(uuid()) @db.Uuid
+  title         String
+  description   String?
+  type          NoveltyType
+  location      String?
+  registerDate  DateTime       @default(now())
+  updateDate    DateTime       @updatedAt
+  userId        String         @db.Uuid
+  ownerId       String         @db.Uuid
+  User          User           @relation("NoveltyAuthor", fields: [userId], references: [id], onDelete: Restrict)
+  Owner         User           @relation("NoveltyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  Notifications Notification[]
 
   @@index([ownerId, registerDate])
   @@index([userId, registerDate])
@@ -672,4 +694,9 @@ enum ChatMessageRole {
   USER
   ASSISTANT
   TOOL
+}
+
+enum NotificationType {
+  NOVEDAD
+  SISTEMA
 }

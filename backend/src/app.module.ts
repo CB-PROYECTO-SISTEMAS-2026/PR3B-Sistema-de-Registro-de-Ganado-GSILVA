@@ -15,10 +15,27 @@ import { BillingModule } from './modules/billing/billing.module';
 import { NoveltyModule } from './modules/novelty/novelty.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { AchievementsModule } from './modules/achievements/achievements.module';
+import { NotificationModule } from './modules/notification/notification.module';
 
 @Module({
-  imports: [PrismaModule, MailModule, AuthModule, HerdModule, CorralModule, ActivityModule, DashboardModule, UsersModule, LivestockRecordsModule, ReportsModule, BillingModule, NoveltyModule, ChatModule, AchievementsModule],
+  imports: [
+    PrismaModule,
+    MailModule,
+    AuthModule,
+    HerdModule,
+    CorralModule,
+    ActivityModule,
+    DashboardModule,
+    UsersModule,
+    LivestockRecordsModule,
+    ReportsModule,
+    BillingModule,
+    NoveltyModule,
+    ChatModule,
+    AchievementsModule,
+    NotificationModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule { }
+export class AppModule {}
