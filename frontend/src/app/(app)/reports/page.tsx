@@ -9,6 +9,7 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import { activityToday } from "@/features/activities/dates";
 import { ApiError } from "@/lib/api/client";
 import { StaffReportsWorkspace } from "@/features/reports/components/StaffReportsWorkspace";
+import { PartnerDocuments } from "@/features/workspace/PartnerWorkspace";
 import {
   getAnalytics,
   exportAnalytics,
@@ -31,13 +32,13 @@ function initialPeriod(): ReportQuery {
 
 export default function ReportsPage() {
   const { user } = useAuth();
-  return user?.role === "OWNER" ? <AdminReports /> : <StaffReportsWorkspace />;
+  return ['OWNER', 'PARTNER'].includes(user?.role ?? '') ? <AdminReports /> : <StaffReportsWorkspace />;
 }
 
 function AdminReports() {
   const locale = useLocale();
   const translate = useT();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const [query, setQuery] = useState<ReportQuery>(initialPeriod);
   const [from, setFrom] = useState(query.from);
   const [to, setTo] = useState(query.to);
@@ -205,7 +206,7 @@ function AdminReports() {
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {report.metrics.map((metric) => (
               <article
-                key={metric.label}
+                key={`${metric.label}-${metric.unit ?? ""}`}
                 className="rounded-lg border bg-card p-5"
               >
                 <p className="text-sm text-muted-foreground">
@@ -343,7 +344,7 @@ function AdminReports() {
           <FileText className="mr-2 inline h-4 w-4" />
           <T text="Documentos de campo de la granja" />
         </summary>
-        <StaffReportsWorkspace />
+        {user?.role === 'PARTNER' ? <PartnerDocuments /> : <StaffReportsWorkspace />}
       </details>
     </div>
   );

@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { PartnerReadOnlyInterceptor } from './common/interceptors/partner-read-only.interceptor';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { MailModule } from './common/mail/mail.module';
@@ -40,6 +42,6 @@ import { FinanceModule } from './modules/finance/finance.module';
     FinanceModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_INTERCEPTOR, useClass: PartnerReadOnlyInterceptor }],
 })
 export class AppModule { }

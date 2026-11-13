@@ -49,7 +49,7 @@ export function Navbar() {
             className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2"
           />
         </div>
-        <NotificationBell />
+        {user.role !== "PARTNER" && <NotificationBell />}
         <ThemeToggle />
 
         <DropdownMenu>

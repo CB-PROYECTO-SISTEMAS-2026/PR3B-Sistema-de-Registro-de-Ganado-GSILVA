@@ -23,8 +23,9 @@ export class AchievementsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async progress(userId: string) {
-    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true } });
-    if (actor?.role !== 'OWNER' || actor.status !== 'ACTIVE') throw new ForbiddenException('Los logros están disponibles solo para el administrador');
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true, userId: true } });
+    if (!actor || !['OWNER', 'PARTNER'].includes(actor.role) || actor.status !== 'ACTIVE') throw new ForbiddenException('Los logros están disponibles solo para el administrador o socio');
+    if (actor.role === 'PARTNER') userId = actor.userId ?? userId;
     const nextDay = new Date(`${farmToday()}T00:00:00Z`); nextDay.setUTCDate(nextDay.getUTCDate() + 1);
     const completed = { userId, status: 'COMPLETED' as const, Activity: { status: 'COMPLETED' as const }, date: { lt: nextDay } };
     const [animals, vaccinations, activityDates, completedActivities, breedings, calvings, checks, losses] = await Promise.all([

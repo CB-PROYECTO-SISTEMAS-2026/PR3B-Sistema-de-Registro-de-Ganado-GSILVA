@@ -22,7 +22,7 @@ export default function AchievementsPage() {
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
-    if (!token || user?.role !== "OWNER") return;
+    if (!token || !["OWNER", "PARTNER"].includes(user?.role ?? "")) return;
     let cancelled = false;
     async function load() {
       setLoading(true);
@@ -46,7 +46,7 @@ export default function AchievementsPage() {
       cancelled = true;
     };
   }, [token, user?.role, refresh]);
-  if (user?.role !== "OWNER") return null;
+  if (!["OWNER", "PARTNER"].includes(user?.role ?? "")) return null;
   const next = data?.achievements
     .filter((item) => !item.complete)
     .sort((a, b) => b.percent - a.percent)[0];

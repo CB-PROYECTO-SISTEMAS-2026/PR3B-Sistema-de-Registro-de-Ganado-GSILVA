@@ -97,7 +97,7 @@ export class ActivityService {
     if (!actor) throw new NotFoundException('Usuario no encontrado');
     const ownerId = await this.ownerId(userId);
     return this.prisma.activity.findMany({
-      where: { User_Activity_userIdToUser: { OR: [{ id: ownerId }, { userId: ownerId }] }, ...(filters.priority ? { priority: filters.priority as never } : {}), ...(filters.category ? { category: filters.category as never } : {}), ...(filters.from || filters.to ? { expirationDate: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lte: new Date(filters.to) } : {}) } } : {}), ...(actor.role !== 'OWNER' || filters.mine === 'true' ? { responsibleId: userId } : {}) },
+      where: { User_Activity_userIdToUser: { OR: [{ id: ownerId }, { userId: ownerId }] }, ...(filters.priority ? { priority: filters.priority as never } : {}), ...(filters.category ? { category: filters.category as never } : {}), ...(filters.from || filters.to ? { expirationDate: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lte: new Date(filters.to) } : {}) } } : {}), ...(!['OWNER', 'PARTNER'].includes(actor.role) || filters.mine === 'true' ? { responsibleId: userId } : {}) },
       include: this.include,
       orderBy: [{ status: 'asc' }, { expirationDate: 'asc' }],
     });

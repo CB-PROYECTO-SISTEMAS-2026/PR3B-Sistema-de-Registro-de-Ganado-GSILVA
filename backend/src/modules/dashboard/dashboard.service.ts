@@ -23,7 +23,7 @@ export class DashboardService {
   async summary(userId: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, userId: true, role: true } });
     if (!user) throw new NotFoundException('Usuario no encontrado');
-    if (user.role !== 'OWNER') throw new ForbiddenException('El resumen administrativo es exclusivo del administrador');
+    if (!['OWNER', 'PARTNER'].includes(user.role)) throw new ForbiddenException('El resumen administrativo es exclusivo del administrador o socio');
     const ownerId = user.role === 'OWNER' ? user.id : (user.userId ?? user.id);
     const [animals, corrals, pending, myTasks, created, recent, completedPregnancyChecks] = await Promise.all([
       this.prisma.animal.count({ where: { userId: ownerId, status: 'ACTIVE' } }),

@@ -76,7 +76,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const { user } = useAuth();
   const navItems =
-    user?.role === "OWNER"
+    user?.role === "OWNER" || user?.role === "PARTNER"
       ? NAV_ITEMS
       : NAV_ITEMS.filter((item) => {
         if (item.roles?.length) return item.roles.includes(user?.role ?? "");
@@ -128,9 +128,9 @@ export function Sidebar() {
               className="w-full justify-start gap-3 px-3"
             >
               <Icon className="h-4 w-4" />
-              {user?.role !== "OWNER" && item.href === "/dashboard"
+              {!['OWNER', 'PARTNER'].includes(user?.role ?? '') && item.href === "/dashboard"
                 ? translate("Mi espacio")
-                : user?.role !== "OWNER" && item.href === "/reports"
+                : !['OWNER', 'PARTNER'].includes(user?.role ?? '') && item.href === "/reports"
                   ? translate("Mis documentos")
                   : translate(item.label)}
             </Button>

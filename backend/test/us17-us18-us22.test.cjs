@@ -17,6 +17,17 @@ const { ReportsService } = require('../src/modules/reports/reports.service.ts');
 const { OwnerGuard } = require('../src/common/guards/owner.guard.ts');
 const { canAccessWorkspace } = require('../../frontend/src/features/workspace/access.ts');
 const ExcelJS = require('exceljs');
+const { plainToInstance } = require('class-transformer');
+const { validate } = require('class-validator');
+const { ListNoveltyQueryDto } = require('../src/modules/novelty/dto/list-novelty-query.dto.ts');
+
+test('Socio novelty pagination converts query strings to numbers and rejects invalid pages', async () => {
+  const query = plainToInstance(ListNoveltyQueryDto, { page: '2', limit: '100' });
+  assert.equal(query.page, 2);
+  assert.equal(query.limit, 100);
+  assert.equal((await validate(query)).length, 0);
+  for (const page of ['bad', '0', '-1', '1.5']) assert.ok((await validate(plainToInstance(ListNoveltyQueryDto, { page }))).length > 0);
+});
 
 const owner = { findUnique: async () => ({ id: 'farm-a', role: 'OWNER', status: 'ACTIVE' }) };
 const query = (type) => ({ type, from: '2025-01-01', to: '2025-01-31' });
@@ -72,12 +83,19 @@ test('reproduction counts positive diagnoses, births and losses without counting
   assert.equal(report.rows.length, 3);
 });
 
-test('financial report never combines currencies or claims to represent farm income', async () => {
-  const payments = ['usd', 'bob'].map((currency) => ({ amount: 10, currency, status: 'PAID', registerDate: new Date('2025-01-02'), UserSubscription: { Subscription: { name: 'Plan' } } }));
-  const report = await new AnalyticsService({ user: owner, payment: { findMany: async () => payments } }).generate('farm-a', query('finance'));
-  assert.equal(report.metrics.length, 2);
-  assert.equal(report.rows.length, 2);
-  assert.ok(report.notes.some((note) => note.includes('No hay tablas de ventas')));
+test('financial report uses farm transactions and calculates separate balances per currency', async () => {
+  let filter;
+  const transactions = [
+    { amount: 100, currency: 'bob', type: 'INGRESO', date: new Date('2025-01-02'), category: 'Venta', description: null },
+    { amount: 30, currency: 'BOB', type: 'GASTO', date: new Date('2025-01-03'), category: 'Alimento', description: null },
+    { amount: 20, currency: 'usd', type: 'GASTO', date: new Date('2025-01-03'), category: 'Alimento', description: null },
+  ];
+  const report = await new AnalyticsService({ user: owner, transaction: { findMany: async ({ where }) => { filter = where; return transactions; } } }).generate('farm-a', query('finance'));
+  assert.equal(filter.ownerId, 'farm-a');
+  assert.equal(report.rows.length, 3);
+  assert.equal(report.metrics.find((item) => item.label === 'Balance' && item.unit === 'BOB').value, 70);
+  assert.equal(report.metrics.find((item) => item.label === 'Balance' && item.unit === 'USD').value, -20);
+  assert.equal(report.metrics.length, 7);
 });
 
 test('Excel export contains real detail, summary, and limitations including empty results', async () => {
@@ -91,7 +109,7 @@ test('Excel export contains real detail, summary, and limitations including empt
 });
 
 test('non-admin roles cannot execute analytics, achievements, or the administrative dashboard', async () => {
-  for (const role of ['WORKER', 'VETERINARIAN', 'PARTNER']) {
+  for (const role of ['WORKER', 'VETERINARIAN']) {
     const prisma = { user: { findUnique: async () => ({ role, status: 'ACTIVE' }) } };
     await assert.rejects(new AnalyticsService(prisma).generate('staff', query('mortality')), /administrador/);
     await assert.rejects(new AchievementsService(prisma).progress('staff'), /administrador/);
@@ -135,9 +153,43 @@ test('staff report listing and download are restricted to the uploader', async (
 });
 
 test('staff routes allow the workspace, activities, documents and own profile but block admin URLs', () => {
-  for (const role of ['WORKER', 'VETERINARIAN', 'PARTNER']) {
+  for (const role of ['WORKER', 'VETERINARIAN']) {
     for (const route of ['/dashboard', '/activities', '/reports', '/novedades', '/settings']) assert.equal(canAccessWorkspace(role, route), true);
     for (const route of ['/users', '/achievements', '/subscription', '/animals', '/reports-other']) assert.equal(canAccessWorkspace(role, route), false);
   }
   assert.equal(canAccessWorkspace('OWNER', '/achievements'), true);
+});
+
+const { PartnerReadOnlyInterceptor } = require('../src/common/interceptors/partner-read-only.interceptor.ts');
+test('Socio may read admin routes but every write method is rejected before any handler executes', () => {
+  let calls = 0;
+  const next = { handle: () => { calls++; return 'ok'; } };
+  const ctx = (method, role = 'PARTNER') => ({ switchToHttp: () => ({ getRequest: () => ({ method, user: { role } }) }) });
+  const interceptor = new PartnerReadOnlyInterceptor();
+  for (const method of ['GET', 'HEAD', 'OPTIONS']) assert.equal(interceptor.intercept(ctx(method), next), 'ok');
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) assert.throws(() => interceptor.intercept(ctx(method), next), /solo lectura/);
+  assert.equal(calls, 3);
+  assert.equal(interceptor.intercept(ctx('POST', 'OWNER'), next), 'ok');
+  assert.equal(interceptor.intercept(ctx('POST', 'WORKER'), next), 'ok');
+  assert.equal(new OwnerGuard().canActivate(ctx('GET')), true);
+  assert.throws(() => new OwnerGuard().canActivate(ctx('PATCH')), /administrador/);
+});
+test('Socio analytics and achievements read the linked owner, never the partner id or another farm', async () => {
+  const filters = [];
+  const findMany = async ({ where }) => { filters.push(where); return []; };
+  const count = async ({ where }) => { filters.push(where); return 0; };
+  const prisma = { user: { findUnique: async () => ({ id: 'partner-a', userId: 'farm-a', role: 'PARTNER', status: 'ACTIVE' }) }, death: { findMany }, animal: { count }, vaccination: { count }, activity: { count, findMany }, breeding: { count }, calving: { count }, pregnancyCheck: { count }, pregnancyLoss: { count } };
+  const report = await new AnalyticsService(prisma).generate('partner-a', query('mortality'));
+  assert.equal(report.type, 'mortality');
+  assert.equal(filters[0].Animal.userId, 'farm-a');
+  await new AchievementsService(prisma).progress('partner-a');
+  assert.ok(filters.slice(1).every((where) => where.userId === 'farm-a'));
+});
+test('Socio can see the full farm document library but remains read-only', async () => {
+  let filter;
+  const service = new ReportsService({ user: { findUnique: async () => ({ id: 'partner-a', userId: 'farm-a', role: 'PARTNER' }) }, report: { findMany: async ({ where }) => { filter = where; return []; } } });
+  await service.list('partner-a');
+  assert.deepEqual(filter, { ownerId: 'farm-a' });
+  for (const path of ['/dashboard','/animals','/corrales','/activities','/reports','/achievements','/users','/settings','/subscription','/finanzas','/chat']) assert.equal(canAccessWorkspace('PARTNER', path), true);
+  for (const path of ['/animals/new','/animals/a/edit','/animals/edit']) assert.equal(canAccessWorkspace('PARTNER', path), false);
 });
