@@ -3,6 +3,7 @@ import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useEffect, useEffectEvent, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { hasPermission } from "@/features/auth/permissions";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -42,15 +43,9 @@ export default function NovedadesPage() {
   const [filterTo, setFilterTo] = useState<string | undefined>();
 
   // Determinar permisos basados en rol
-  const canCreate =
-    user?.role === "OWNER" ||
-    user?.role === "WORKER" ||
-    user?.role === "VETERINARIAN";
-  const canEdit =
-    user?.role === "OWNER" ||
-    user?.role === "WORKER" ||
-    user?.role === "VETERINARIAN";
-  const canDelete = user?.role === "OWNER";
+  const canCreate = hasPermission(user, "novedades:write");
+  const canEdit = hasPermission(user, "novedades:write");
+  const canDelete = hasPermission(user, "novedades:delete");
 
   // Cargar novedades
   const loadNovelties = async () => {

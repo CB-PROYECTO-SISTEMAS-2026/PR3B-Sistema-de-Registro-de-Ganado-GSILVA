@@ -10,6 +10,8 @@ export interface StaffUser {
   email: string;
   role: UserRole;
   status: "ACTIVE" | "INACTIVE";
+  customRoleId?: string | null;
+  CustomRole?: { id: string; name: string } | null;
 }
 
 export interface CreateStaffPayload {
@@ -19,6 +21,7 @@ export interface CreateStaffPayload {
   email: string;
   password: string;
   role: UserRole;
+  customRoleId?: string | null;
 }
 
 export function listStaff(token: string) {
@@ -32,11 +35,17 @@ export function createStaff(token: string, payload: CreateStaffPayload) {
 export function updateStaff(
   token: string,
   id: string,
-  payload: Partial<Pick<StaffUser, "firstName" | "secondName" | "lastName" | "email" | "role" | "status">>,
+  payload: Partial<Pick<StaffUser, "firstName" | "secondName" | "lastName" | "email" | "role" | "status" | "customRoleId">>,
 ) {
   return apiFetch<StaffUser>(`/users/${id}`, { method: "PATCH", body: payload, token });
 }
 
 export function deleteStaff(token: string, id: string) {
   return apiFetch<{ message: string }>(`/users/${id}`, { method: "DELETE", token });
+}
+
+export interface CustomRole { id: string; name: string; permissions: { permission: string }[] }
+export function listRoles(token: string) { return apiFetch<CustomRole[]>("/users/roles", { token }); }
+export function createRole(token: string, body: { name: string; permissions: string[] }) {
+  return apiFetch<CustomRole>("/users/roles", { method: "POST", token, body });
 }

@@ -274,7 +274,7 @@ export function ActivityRegistrationDialog({
         setError("El título es obligatorio.");
         return;
       }
-      if (assignOnly && !activityFields.responsibleId) {
+      if (assignOnly && user?.role === "OWNER" && !activityFields.responsibleId) {
         setError("Selecciona un responsable para asignar la tarea.");
         return;
       }
@@ -360,7 +360,7 @@ export function ActivityRegistrationDialog({
     try {
       const ownerId = user?.id;
       if ((!token || offline) && db && ownerId) {
-        await savePendingActivityOffline(db, ownerId, category, activityFields);
+        await savePendingActivityOffline(db, ownerId, category, { ...activityFields, responsibleId: user?.role === "OWNER" ? activityFields.responsibleId : user?.id });
       } else if (token) {
         await createActivity(token, {
           ...activityFieldsPayload(activityFields),
@@ -370,6 +370,7 @@ export function ActivityRegistrationDialog({
         setError("No hay sesión ni base local para guardar offline.");
         return;
       }
+      window.dispatchEvent(new Event("arreo:activities-changed"));
       await onSuccess();
       resetAndClose(false);
     } catch (err) {
@@ -504,6 +505,7 @@ export function ActivityRegistrationDialog({
         setError("No hay sesión ni base local para guardar offline.");
         return;
       }
+      window.dispatchEvent(new Event("arreo:activities-changed"));
       await onSuccess();
       resetAndClose(false);
     } catch (err) {
@@ -569,6 +571,7 @@ export function ActivityRegistrationDialog({
         setError("No hay sesión ni base local para guardar offline.");
         return;
       }
+      window.dispatchEvent(new Event("arreo:activities-changed"));
       await onSuccess();
       resetAndClose(false);
     } catch (err) {
@@ -620,7 +623,10 @@ export function ActivityRegistrationDialog({
         activityFieldsPayload(activityFields),
       );
       setImportReport(report);
-      if (report.successCount) await onSuccess();
+      if (report.successCount) {
+        window.dispatchEvent(new Event("arreo:activities-changed"));
+        await onSuccess();
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -677,6 +683,7 @@ export function ActivityRegistrationDialog({
         setError("No hay sesión ni base local para guardar offline.");
         return;
       }
+      window.dispatchEvent(new Event("arreo:activities-changed"));
       await onSuccess();
       resetAndClose(false);
     } catch (err) {

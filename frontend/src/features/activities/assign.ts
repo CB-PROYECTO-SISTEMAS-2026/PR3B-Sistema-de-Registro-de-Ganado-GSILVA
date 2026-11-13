@@ -6,5 +6,6 @@ export function isAssigningToOther(
   fields: ActivityFieldsValue,
 ): boolean {
   const responsibleId = fields.responsibleId?.trim();
+  if (fields.registrationMode) return fields.registrationMode === "plan";
   return Boolean(userId && responsibleId && responsibleId !== userId);
 }

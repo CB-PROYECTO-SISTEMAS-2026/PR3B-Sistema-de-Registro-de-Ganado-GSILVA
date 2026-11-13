@@ -82,7 +82,32 @@ async function main() {
         await waitFor(cdp, `!!document.querySelector('h1') && !!Array.from(document.querySelectorAll('button')).find(b => window.__arreoTestNormalize(b.title) === 'Mis tareas asignadas')`);
         // A new-assignment notice is expected and can be dismissed independently.
         await evaluate(cdp, `document.querySelector('[data-slot="dialog-close"]')?.click()`);
+        if (user.role !== 'PARTNER') {
+          await navigate(cdp, '/activities');
+          await waitFor(cdp, `!!Array.from(document.querySelectorAll('button')).find(b => window.__arreoTestNormalize(b.textContent).includes('Registrar Actividad'))`);
+          await evaluate(cdp, `Array.from(document.querySelectorAll('button')).find(b => window.__arreoTestNormalize(b.title) === 'Mis tareas asignadas').click()`);
+          await waitFor(cdp, `Array.from(document.querySelectorAll('button')).some(b => b.textContent.startsWith('Completadas ('))`);
+          await evaluate(cdp, `Array.from(document.querySelectorAll('button')).find(b => b.textContent.startsWith('Todas (')).click()`);
+          await evaluate(cdp, `document.querySelector('[data-slot="dialog-close"]')?.click()`);
+          await evaluate(cdp, `Array.from(document.querySelectorAll('button')).find(b => window.__arreoTestNormalize(b.textContent).includes('Registrar Actividad')).click()`);
+          await waitFor(cdp, `Array.from(document.querySelectorAll('button')).some(b => b.textContent.includes('Pesaje')) && !!document.querySelector('[role="dialog"]')`);
+          await evaluate(cdp, `Array.from(document.querySelectorAll('[role="dialog"] button')).find(b => b.textContent.includes('Pesaje')).click()`);
+          await waitFor(cdp, `!!document.querySelector('select option[value="plan"]')`);
+          assert.equal(await evaluate(cdp, `document.querySelector('select option[value="plan"]').parentElement.value`), 'plan');
+          assert.equal(await evaluate(cdp, `!!document.querySelector('select option[value="record"]')`), true);
+          await evaluate(cdp, `document.querySelector('[data-slot="dialog-close"]')?.click()`);
+          console.log(`PASS browser task states and explicit pending/realized choice: ${user.role}`);
+        }
         if (user.role === 'OWNER') {
+          await navigate(cdp, '/users');
+          await waitFor(cdp, `!!Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Roles personalizados'))`);
+          await evaluate(cdp, `Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Roles personalizados')).click()`);
+          await waitFor(cdp, `document.querySelectorAll('main fieldset input[type="checkbox"]').length === 9`);
+          await evaluate(cdp, `Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Roles personalizados')).click()`);
+          await evaluate(cdp, `Array.from(document.querySelectorAll('button')).find(b => window.__arreoTestNormalize(b.textContent).includes('Nuevo funcionario')).click()`);
+          await waitFor(cdp, `!!document.querySelector('#customRoleId') && !!document.querySelector('#firstName')`);
+          assert.equal(await evaluate(cdp, `document.querySelector('#role').querySelector('option[value="OWNER"]') === null`), true);
+          console.log('PASS browser US5: staff form, three base roles, custom-role selection and nine permission controls');
           await navigate(cdp, '/reports');
           await waitFor(cdp, `window.__arreoTestNormalize(document.body.innerText).includes('Reproducción') && window.__arreoTestNormalize(document.body.innerText).includes('Detalle ·')`);
           for (const label of ['Producción', 'Evolución', 'Mortalidad', 'Vacunas', 'Finanzas', 'Ranking del rodeo']) {
@@ -110,6 +135,7 @@ async function main() {
           await waitFor(cdp, `window.__arreoTestNormalize(document.body.innerText).includes('Acceso restringido')`);
           console.log('PASS browser: Socio has 12 read-only sections, all admin navigation, no write controls and no create/edit routes');
         } else {
+          await navigate(cdp, '/dashboard');
           await waitFor(cdp, `window.__arreoTestNormalize(document.body.innerText).includes('Mis tareas pendientes') && !window.__arreoTestNormalize(document.body.innerText).includes('Cargando tu información')`);
           assert.equal(await evaluate(cdp, `!!document.querySelector('nav a[href="/achievements"]')`), false);
           for (const path of ['/achievements', '/users', '/subscription']) {

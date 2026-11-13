@@ -1,4 +1,5 @@
 "use client";
+import { hasPermission } from "@/features/auth/permissions";
 import { T, useT } from "@/i18n/LanguageProvider";
 
 import { Move, Plus, Warehouse } from "lucide-react";
@@ -30,6 +31,7 @@ export default function CorralesPage() {
   const translate = useT();
   const db = useContext(PowerSyncContext);
   const { token, user } = useAuth();
+  const canWrite = hasPermission(user, "corrales:write");
   const { check: checkLimit } = usePlanLimits();
   const { list, isLoading, error, refresh } = useCorrals();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -175,7 +177,7 @@ export default function CorralesPage() {
             <T text="Administra la capacidad de cada corral y su ocupación actual." />
           </p>
         </div>
-        <div className="flex flex-wrap gap-3">
+        {canWrite && <div className="flex flex-wrap gap-3">
           <Button
             type="button"
             variant="outline"
@@ -201,7 +203,7 @@ export default function CorralesPage() {
             <Plus className="h-4 w-4" />
             <T text="Agregar corral" />
           </Button>
-        </div>
+        </div>}
       </div>
 
       {moveNotice && (
@@ -306,8 +308,8 @@ export default function CorralesPage() {
               <CorralListItem
                 key={corral.id}
                 corral={corral}
-                onEdit={openEdit}
-                onDeactivate={handleDeactivate}
+                onEdit={canWrite ? openEdit : undefined}
+                onDeactivate={canWrite ? handleDeactivate : undefined}
               />
             ))
           ) : (

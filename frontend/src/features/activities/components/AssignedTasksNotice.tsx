@@ -36,6 +36,9 @@ export function AssignedTasksNotice() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [view, setView] = useState("PENDING");
+  const pendingCount = tasks.filter(task => task.status === "PENDING").length;
+  const visibleTasks = tasks.filter(task => view === "ALL" || task.status === view);
   const seen = useRef(new Set<string>());
   const userId = user?.id;
 
@@ -63,7 +66,7 @@ export function AssignedTasksNotice() {
         const items = await listActivities(token!, { mine: "true" });
         if (cancelled) return;
         const assigned = items.filter(
-          (item) => item.responsibleId === userId && item.status === "PENDING",
+          (item) => item.responsibleId === userId,
         );
         assigned.sort(
           (a, b) =>
@@ -73,7 +76,7 @@ export function AssignedTasksNotice() {
         );
         setTasks(assigned);
         setError(false);
-        if (assigned.some((item) => !seen.current.has(item.id))) {
+        if (assigned.some((item) => item.status === "PENDING" && !seen.current.has(item.id))) {
           setOpen(true);
           assigned.forEach((item) => seen.current.add(item.id));
           try {
@@ -102,11 +105,13 @@ export function AssignedTasksNotice() {
     };
     window.addEventListener("focus", reload);
     window.addEventListener("online", reload);
+    window.addEventListener("arreo:activities-changed", reload);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
       window.removeEventListener("focus", reload);
       window.removeEventListener("online", reload);
+      window.removeEventListener("arreo:activities-changed", reload);
     };
   }, [token, userId, refresh]);
 
@@ -126,7 +131,7 @@ export function AssignedTasksNotice() {
             ? translate("Mis tareas: no se pudo actualizar")
             : loading
               ? translate("Mis tareas: cargando")
-              : `Mis tareas: ${tasks.length} pendientes`
+              : `Mis tareas: ${pendingCount} pendientes`
         }
         title={translate("Mis tareas asignadas")}
         className="relative gap-2"
@@ -139,7 +144,7 @@ export function AssignedTasksNotice() {
           className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground"
           aria-hidden="true"
         >
-          {error ? "!" : loading ? "…" : tasks.length}
+          {error ? "!" : loading ? "…" : pendingCount}
         </span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
@@ -148,8 +153,10 @@ export function AssignedTasksNotice() {
             <T text="Mis tareas asignadas" />
           </DialogTitle>
           <DialogDescription>
-            <T text="Actividades pendientes a tu nombre." />
+            Actividades asignadas a tu nombre y su estado actual. El contador muestra solo las pendientes.
           </DialogDescription>
+          <div className="mt-4 flex gap-2">{[["PENDING", "Pendientes"], ["COMPLETED", "Completadas"], ["ALL", "Todas"]].map(([value, label]) => <Button key={value} variant={view === value ? "default" : "outline"} onClick={() => setView(value)} aria-pressed={view === value}>{label} ({tasks.filter(task => value === "ALL" || task.status === value).length})</Button>)}</div>
+          {!loading && !error && pendingCount === 0 && tasks.some(task => task.status === "COMPLETED") && <p className="mt-3 text-sm text-muted-foreground">Tienes actividades asignadas que ya figuran como completadas. Puedes consultarlas en Completadas; si se registraron antes de realizarlas, usa Reabrir tarea en Actividades.</p>}
           {loading && (
             <p role="status" className="mt-4 text-sm text-muted-foreground">
               <T text="Consultando tus tareas..." />
@@ -174,19 +181,19 @@ export function AssignedTasksNotice() {
               </Button>
             </div>
           )}
-          {!loading && !error && tasks.length === 0 && (
+          {!loading && !error && visibleTasks.length === 0 && (
             <p className="py-6 text-sm text-muted-foreground">
-              <T text="No tienes tareas pendientes asignadas." />
+              No hay tareas en esta vista.
             </p>
           )}
-          {tasks.length > 0 && (
+          {visibleTasks.length > 0 && (
             <div className="mt-4 space-y-3">
               {error && (
                 <p className="text-xs text-muted-foreground">
                   <T text="Última información disponible:" />
                 </p>
               )}
-              {tasks.map((task) => {
+              {visibleTasks.map((task) => {
                 const deadline = task.expirationDate?.slice(0, 10);
                 const overdue = Boolean(deadline && deadline < activityToday());
                 return (
@@ -195,6 +202,7 @@ export function AssignedTasksNotice() {
                     className="space-y-2 rounded-lg border p-4"
                   >
                     <h3 className="break-words font-medium">{task.title}</h3>
+                    <p className="text-sm font-semibold">{task.status === "PENDING" ? "Pendiente" : task.status === "COMPLETED" ? "Completada" : "Cancelada"}</p>
                     {task.description && (
                       <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
                         {task.description}
@@ -216,6 +224,7 @@ export function AssignedTasksNotice() {
                           : translate("Sin fecha de expiración")}
                       </span>
                     </div>
+                    <Link href={`/activities#activity-${task.id}`} onClick={() => setOpen(false)} className="inline-block text-sm text-primary">{task.status === "PENDING" ? "Ir a completar actividad" : "Ver actividad"}</Link>
                   </article>
                 );
               })}

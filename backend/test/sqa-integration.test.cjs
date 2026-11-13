@@ -127,6 +127,7 @@ test('administrative dashboard counts active animals from the owner farm', async
     animal: { count: async ({ where }) => { filter = where; return 4; } },
     corral: { findMany: async () => [] },
     activity: { count: async () => 0, findMany: async () => [] },
+    pregnancyCheck: { findMany: async () => [] },
   });
   const result = await service.summary('owner');
   assert.deepEqual(filter, { userId: 'owner', status: 'ACTIVE' });

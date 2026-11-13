@@ -80,7 +80,12 @@ export class UsersService {
 
   async createRole(currentUserId: string, dto: CreateRoleDto) {
     const ownerId = await this.ownerId(currentUserId);
-    return this.prisma.customRole.create({ data: { ownerId, name: dto.name, description: dto.description, permissions: { create: dto.permissions.map((permission) => ({ permission })) } }, include: { permissions: true } });
+    try {
+      return await this.prisma.customRole.create({ data: { ownerId, name: dto.name, description: dto.description, permissions: { create: dto.permissions.map((permission) => ({ permission })) } }, include: { permissions: true } });
+    } catch (error) {
+      if ((error as { code?: string }).code === 'P2002') throw new ConflictException('Ya existe un rol con ese nombre en tu granja');
+      throw error;
+    }
   }
 
   private async assertRoleOwner(roleId: string, ownerId: string) {

@@ -7,13 +7,14 @@ import { listStaff, type StaffUser } from "@/features/users/api";
 import type { ActivityPayload } from "../api";
 import { activityToday, deadlineMaximum } from "../dates";
 
-export type ActivityFieldsValue = Omit<ActivityPayload, "category">;
+export type ActivityFieldsValue = Omit<ActivityPayload, "category"> & { registrationMode?: "plan" | "record" };
 export const emptyActivityFields: ActivityFieldsValue = {
   title: "",
   description: "",
   priority: "MEDIUM",
   expirationDate: "",
   responsibleId: "",
+  registrationMode: "plan",
 };
 export type ActivityFieldsUpdate = Omit<
   ActivityFieldsValue,
@@ -26,8 +27,10 @@ export type ActivityFieldsUpdate = Omit<
 export function activityFieldsUpdate(
   value: ActivityFieldsValue,
 ): ActivityFieldsUpdate {
+  const { registrationMode, ...fields } = value;
+  void registrationMode;
   return {
-    ...value,
+    ...fields,
     title: value.title.trim(),
     description: value.description?.trim() || null,
     expirationDate: value.expirationDate || null,
@@ -35,8 +38,10 @@ export function activityFieldsUpdate(
   };
 }
 export function activityFieldsPayload(value: ActivityFieldsValue) {
+  const { registrationMode, ...fields } = value;
+  void registrationMode;
   return {
-    ...value,
+    ...fields,
     title: value.title.trim(),
     description: value.description?.trim() || undefined,
     expirationDate: value.expirationDate || undefined,
@@ -85,6 +90,13 @@ export function ActivityFields({
       <legend className="px-2 text-sm font-semibold">
         <T text="Datos de la actividad" />
       </legend>
+      {value.registrationMode && <label className="block text-sm font-medium">¿Qué deseas hacer?
+        <select className={inputClass} value={value.registrationMode} onChange={e => onChange({ ...value, registrationMode: e.target.value as "plan" | "record" })}>
+          <option value="plan">Planificar tarea pendiente</option>
+          <option value="record">Registrar actividad ya realizada</option>
+        </select>
+        <span className="mt-1 block text-xs font-normal text-muted-foreground">Planificar guarda una tarea pendiente, incluso si te la asignas a ti. Registrar una actividad realizada guarda el resultado y la completa.</span>
+      </label>}
       <label className="block text-sm font-medium">
         <T text="Título *" />
         <input

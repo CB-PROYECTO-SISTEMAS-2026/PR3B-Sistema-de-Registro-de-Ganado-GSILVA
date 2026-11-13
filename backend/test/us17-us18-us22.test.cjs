@@ -20,6 +20,52 @@ const ExcelJS = require('exceljs');
 const { plainToInstance } = require('class-transformer');
 const { validate } = require('class-validator');
 const { ListNoveltyQueryDto } = require('../src/modules/novelty/dto/list-novelty-query.dto.ts');
+const { getUserPermissions } = require('../src/common/permissions/permissions.ts');
+const { CreateRoleDto } = require('../src/modules/users/dto/create-role.dto.ts');
+const { JwtStrategy } = require('../src/modules/auth/strategies/jwt.strategy.ts');
+const { ListActivityQueryDto } = require('../src/modules/activity/dto/list-activity-query.dto.ts');
+const { CreateActivityDto } = require('../src/modules/activity/dto/create-activity.dto.ts');
+const { isAssigningToOther } = require('../../frontend/src/features/activities/assign.ts');
+test('US14 planning remains pending for self and workers; explicit realized records are distinct', () => {
+  assert.equal(isAssigningToOther('owner', { responsibleId: 'owner', registrationMode: 'plan' }), true);
+  assert.equal(isAssigningToOther('worker', { responsibleId: '', registrationMode: 'plan' }), true);
+  assert.equal(isAssigningToOther('owner', { responsibleId: 'worker', registrationMode: 'record' }), false);
+});
+
+test('US13 invalid activity filters and blank titles fail validation before reaching Prisma', async () => {
+  for (const input of [{ priority: 'URGENT' }, { category: 'GENERAL' }, { from: 'invalid' }, { from: '2026-02-30' }, { mine: 'maybe' }]) {
+    assert.ok((await validate(plainToInstance(ListActivityQueryDto, input))).length);
+  }
+  assert.equal((await validate(plainToInstance(ListActivityQueryDto, { priority: 'HIGH', mine: 'true', category: 'VACCINATION' }))).length, 0);
+  const errors = await validate(plainToInstance(CreateActivityDto, { title: '   ', priority: 'HIGH', category: 'VACCINATION' }));
+  assert.ok(errors.some(error => error.property === 'title'));
+});
+
+test('US5 explicit empty permissions deny access and custom roles cannot expand Socio writes', () => {
+  assert.deepEqual(getUserPermissions('WORKER', []), []);
+  assert.deepEqual(getUserPermissions('WORKER', ['novedades:read']), ['novedades:read']);
+  assert.equal(getUserPermissions('OWNER', []).includes('finanzas:write'), true);
+  assert.equal(getUserPermissions('PARTNER', ['finanzas:write']).includes('finanzas:write'), false);
+  assert.equal(canAccessWorkspace('WORKER', '/finanzas', ['finanzas:read']), true);
+  assert.equal(canAccessWorkspace('WORKER', '/novedades', []), false);
+});
+
+test('US5 custom roles validate names, permission identifiers and duplicate permissions', async () => {
+  for (const input of [{ name: '  ', permissions: [] }, { name: 'Role', permissions: ['users:admin'] }, { name: 'Role', permissions: ['novedades:read', 'novedades:read'] }]) {
+    assert.ok((await validate(plainToInstance(CreateRoleDto, input))).length);
+  }
+  assert.equal((await validate(plainToInstance(CreateRoleDto, { name: '  Guardia  ', permissions: [] }))).length, 0);
+});
+
+test('US5 JWT loads current database permissions and rejects inactive users', async () => {
+  const user = { id: 'worker', role: 'WORKER', status: 'ACTIVE', userId: 'farm', CustomRole: { permissions: [{ permission: 'novedades:read' }] } };
+  const strategy = new JwtStrategy({ user: { findUnique: async () => user } });
+  assert.deepEqual((await strategy.validate({ sub: user.id, type: 'access' })).permissions, ['novedades:read']);
+  user.CustomRole.permissions = [];
+  assert.deepEqual((await strategy.validate({ sub: user.id, type: 'access' })).permissions, []);
+  user.status = 'INACTIVE';
+  await assert.rejects(strategy.validate({ sub: user.id, type: 'access' }));
+});
 
 test('Socio novelty pagination converts query strings to numbers and rejects invalid pages', async () => {
   const query = plainToInstance(ListNoveltyQueryDto, { page: '2', limit: '100' });
@@ -30,6 +76,24 @@ test('Socio novelty pagination converts query strings to numbers and rejects inv
 });
 
 const owner = { findUnique: async () => ({ id: 'farm-a', role: 'OWNER', status: 'ACTIVE' }) };
+test('US15 dashboard uses positive completed diagnoses instead of completed task counts', async () => {
+  let filter;
+  const service = new DashboardService({
+    user: owner,
+    animal: { count: async () => 4 }, corral: { findMany: async () => [] },
+    activity: { count: async () => 10, findMany: async () => [] },
+    pregnancyCheck: { findMany: async ({ where }) => {
+      filter = where;
+      return [{ diagnosis: 'PREGNANT' }, { diagnosis: 'NOT_PREGNANT' }];
+    } },
+  });
+  assert.equal((await service.summary('farm-a')).metrics.pregnancyRate, 50);
+  assert.equal(filter.userId, 'farm-a');
+  assert.equal(filter.Activity.status, 'COMPLETED');
+  assert.ok(filter.date.lte instanceof Date);
+  service.prisma.pregnancyCheck.findMany = async () => [];
+  assert.equal((await service.summary('farm-a')).metrics.pregnancyRate, 0);
+});
 const query = (type) => ({ type, from: '2025-01-01', to: '2025-01-31' });
 const sample = (id, date, weight) => ({ animalId: id, weight, date: new Date(date), Animal: { tag: id, name: null }, Weighting: { date: new Date(date) } });
 

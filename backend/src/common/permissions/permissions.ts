@@ -39,7 +39,8 @@ export function getUserPermissions(
   role?: string | null,
   explicitPermissions?: string[] | null,
 ): string[] {
-  if (Array.isArray(explicitPermissions) && explicitPermissions.length > 0) {
+  if (String(role ?? '').toUpperCase() === 'OWNER') return Object.values(PERMISSIONS);
+  if (String(role ?? '').toUpperCase() !== 'PARTNER' && Array.isArray(explicitPermissions)) {
     return [...new Set(explicitPermissions)];
   }
 

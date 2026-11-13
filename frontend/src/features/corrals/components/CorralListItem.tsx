@@ -18,8 +18,8 @@ import type { Corral } from "../types";
 
 interface CorralListItemProps {
   corral: Corral;
-  onEdit: (corral: Corral) => void;
-  onDeactivate: (corral: Corral) => void;
+  onEdit?: (corral: Corral) => void;
+  onDeactivate?: (corral: Corral) => void;
 }
 
 export function CorralListItem({
@@ -63,7 +63,7 @@ export function CorralListItem({
           onClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <DropdownMenu>
+          {(onEdit || onDeactivate) && <DropdownMenu>
             <DropdownMenuTrigger
               aria-label={`Opciones de ${corral.name}`}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -71,19 +71,19 @@ export function CorralListItem({
               <EllipsisVertical className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="min-w-36">
-              <DropdownMenuItem onClick={() => onEdit(corral)}>
+              {onEdit && <DropdownMenuItem onClick={() => onEdit(corral)}>
                 <Pencil />
                 <T text="Editar" />
-              </DropdownMenuItem>
-              <DropdownMenuItem
+              </DropdownMenuItem>}
+              {onDeactivate && <DropdownMenuItem
                 variant="destructive"
                 onClick={() => onDeactivate(corral)}
               >
                 <Trash2 />
                 <T text="Eliminar" />
-              </DropdownMenuItem>
+              </DropdownMenuItem>}
             </DropdownMenuContent>
-          </DropdownMenu>
+          </DropdownMenu>}
         </div>
       </div>
       <CollapsibleContent className="border-t px-4 py-3">

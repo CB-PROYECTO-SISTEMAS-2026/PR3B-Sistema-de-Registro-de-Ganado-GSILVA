@@ -238,7 +238,7 @@ export function ReproductiveRegistrationDialog({
         setError("El título es obligatorio.");
         return;
       }
-      if (assignOnly && !activityFields.responsibleId) {
+      if (assignOnly && user?.role === "OWNER" && !activityFields.responsibleId) {
         setError("Selecciona un responsable para asignar la tarea.");
         return;
       }
@@ -278,7 +278,7 @@ export function ReproductiveRegistrationDialog({
       const category = categoryForRecordType(recordType);
       const ownerId = user?.id;
       if ((!token || offline) && db && ownerId) {
-        await savePendingActivityOffline(db, ownerId, category, activityFields);
+        await savePendingActivityOffline(db, ownerId, category, { ...activityFields, responsibleId: user?.role === "OWNER" ? activityFields.responsibleId : user?.id });
       } else if (token) {
         await createActivity(token, {
           ...activityFieldsPayload(activityFields),
@@ -287,6 +287,7 @@ export function ReproductiveRegistrationDialog({
       } else {
         throw new Error("No hay sesión ni base local para guardar offline.");
       }
+      window.dispatchEvent(new Event("arreo:activities-changed"));
       await onSuccess();
       close(false);
     } catch (err) {
@@ -408,6 +409,7 @@ export function ReproductiveRegistrationDialog({
           throw new Error("No hay sesión ni base local para guardar offline.");
         }
       }
+      window.dispatchEvent(new Event("arreo:activities-changed"));
       await onSuccess();
       close(false);
     } catch (err) {

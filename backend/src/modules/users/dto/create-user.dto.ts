@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsEnum, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { IsEmail, IsEnum, IsOptional, IsString, IsUUID, Matches, MinLength } from 'class-validator';
 import { UserRole } from '../../../generated/prisma/enums';
 import { STRONG_PASSWORD_MESSAGE, STRONG_PASSWORD_REGEX } from '../../../common/validators/strong-password';
 import { NAME_REGEX, USER_MESSAGES } from './user-fields';
@@ -13,5 +13,5 @@ export class CreateUserDto {
   @Transform(trim) @IsEmail({}, { message: USER_MESSAGES.email }) email!: string;
   @IsString() @MinLength(8, { message: USER_MESSAGES.passwordLength }) @Matches(STRONG_PASSWORD_REGEX, { message: STRONG_PASSWORD_MESSAGE }) password!: string;
   @IsEnum(UserRole, { message: USER_MESSAGES.role }) role!: UserRole;
-  @IsOptional() @IsString() customRoleId?: string;
+  @IsOptional() @IsUUID() customRoleId?: string;
 }

@@ -62,6 +62,11 @@ export function StaffDashboard() {
       cancelled = true;
     };
   }, [token, refresh]);
+  useEffect(() => {
+    const update = () => setRefresh(value => value + 1);
+    window.addEventListener("arreo:activities-changed", update);
+    return () => window.removeEventListener("arreo:activities-changed", update);
+  }, []);
   const pending = data?.tasks.filter((task) => task.status === "PENDING") ?? [];
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-8">
@@ -126,6 +131,7 @@ export function StaffDashboard() {
               </article>
             ))}
           </section>
+          {data.tasks.some(task => task.status === "COMPLETED") && <section className="rounded-lg border bg-card p-5"><h2 className="font-semibold">Actividades completadas asignadas a mí</h2><p className="mt-1 text-sm text-muted-foreground">Estas actividades ya tienen un resultado registrado. Si alguna debía quedar pendiente, puedes reabrirla en Actividades.</p>{data.tasks.filter(task => task.status === "COMPLETED").map(task => <Link className="mt-3 block text-sm text-primary" href={`/activities#activity-${task.id}`} key={task.id}>{task.title} · Completada</Link>)}</section>}
           <section className="rounded-lg border bg-card">
             <div className="flex items-center justify-between gap-3 border-b p-5">
               <h2 className="font-semibold">

@@ -34,6 +34,8 @@ async function main() {
     await call(owner, '/reports/analytics?type=mortality&from=2025-02-30&to=2025-03-01', 400);
     await call(owner, '/reports/analytics?type=other', 400);
     const achievements = await (await call(owner, '/achievements')).json();
+    for (const path of ['/activities?priority=URGENT', '/activities?category=GENERAL', '/activities?from=invalid', '/activities?mine=maybe', '/activities?from=2026-02-20&to=2026-02-01']) await call(owner, path, 400);
+    await call(owner, '/users/roles');
     assert.equal(achievements.achievements.length, 6);
     assert.ok(achievements.achievements.every((item) => item.percent >= 0 && item.percent <= 100));
     console.log('PASS real achievement progress and invalid report inputs');

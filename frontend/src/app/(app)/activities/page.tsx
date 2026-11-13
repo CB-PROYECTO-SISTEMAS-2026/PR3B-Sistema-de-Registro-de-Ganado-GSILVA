@@ -92,6 +92,10 @@ export default function ActivitiesPage() {
 
   const { activities: localActivities } = useActivities(filters);
   const activities = useRemote || !db ? remoteActivities : localActivities;
+  useEffect(() => {
+    const target = window.location.hash.slice(1);
+    if (target.startsWith("activity-")) document.getElementById(target)?.scrollIntoView({ block: "center" });
+  }, [activities]);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -218,15 +222,31 @@ export default function ActivitiesPage() {
   function complete(item: Activity) {
     if (item.status !== "PENDING") return;
     const hasClinical = Boolean(
-      item.Vaccination || item.Weighting || item.Breeding,
+      item.Vaccination || item.Weighting || item.Breeding || item.Calving || item.PregnancyCheck || item.PregnancyLoss,
     );
-    if (hasClinical) return;
+    if (hasClinical) { void changeTaskStatus(item, "COMPLETED"); return; }
     setCompletingActivity(item);
     if (item.category === "CALVING" || item.category === "PREGNANCY_CHECK") {
       setReproductiveOpen(true);
     } else {
       setRegistrationOpen(true);
     }
+  }
+  async function changeTaskStatus(item: Activity, status: "PENDING" | "COMPLETED") {
+    if (!token) return;
+    let completionObservation: string | undefined;
+    if (status === "PENDING") {
+      if (!window.confirm("¿Reabrir esta tarea como pendiente? Se conservarán los datos registrados para que puedas revisarlos y confirmar su realización.")) return;
+    } else {
+      const note = window.prompt("Confirma que la actividad se realizó. Puedes dejar observaciones del resultado (opcional):", "");
+      if (note === null) return;
+      completionObservation = note.trim() || undefined;
+    }
+    try {
+      await updateActivity(token, item.id, { status, completionObservation });
+      window.dispatchEvent(new Event("arreo:activities-changed"));
+      await load();
+    } catch (err) { setError(err instanceof ApiError ? err.message : "No se pudo actualizar la tarea."); }
   }
   async function remove(id: string) {
     if (!window.confirm("Eliminar esta actividad?")) return;
@@ -613,11 +633,13 @@ export default function ActivitiesPage() {
             activities.map((item) => (
               <div
                 key={item.id}
+                id={`activity-${item.id}`}
                 className="flex flex-wrap items-center justify-between gap-4 p-4"
               >
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-medium">{item.title}</h3>
+                    <span className="rounded-full border px-2 py-0.5 text-xs font-semibold">{item.status === "PENDING" ? "Pendiente" : item.status === "COMPLETED" ? "Completada" : "Cancelada"}</span>
                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
                       {translate(categoryLabels[item.category])}
                     </span>
@@ -673,6 +695,7 @@ export default function ActivitiesPage() {
                         : ""}
                     </p>
                   )}
+                  {(item.Vaccination?.observation || item.Weighting?.observation || item.Calving?.observation || item.PregnancyCheck?.observation || item.PregnancyLoss?.observation) && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">Observaciones: {item.Vaccination?.observation || item.Weighting?.observation || item.Calving?.observation || item.PregnancyCheck?.observation || item.PregnancyLoss?.observation}</p>}
                 </div>
                 <div className="flex gap-2">
                   <Button
@@ -683,26 +706,23 @@ export default function ActivitiesPage() {
                   >
                     <Pencil className="h-4 w-4" />
                   </Button>
-                  {item.status === "PENDING" &&
-                    !item.Vaccination &&
-                    !item.Weighting &&
-                    !item.Breeding && (
+                  {item.status === "PENDING" && (
                       <Button
-                        size="icon"
                         variant="outline"
                         title={translate("Completar registro")}
                         onClick={() => complete(item)}
                       >
                         <Check className="h-4 w-4" />
+                        Completar actividad
                       </Button>
                     )}
                   {item.status === "COMPLETED" && (
-                    <span
+                    <><span
                       className="inline-flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary"
                       title={translate("Completada")}
                     >
                       <CheckCircle2 className="h-4 w-4" />
-                    </span>
+                    </span><Button variant="outline" onClick={() => void changeTaskStatus(item, "PENDING")}>Reabrir tarea</Button></>
                   )}
                   <Button
                     size="icon"

@@ -20,6 +20,7 @@ export interface AuthenticatedUser {
   role: string;
   farmId: string;
   appliedVaccines: string[];
+  permissions?: string[];
 }
 
 @Injectable()
@@ -39,6 +40,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
+      include: { CustomRole: { include: { permissions: true } } },
     });
 
     if (!user || user.status !== 'ACTIVE') {
@@ -54,6 +56,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       role: user.role,
       farmId: farmOwnerId(user),
       appliedVaccines: user.appliedVaccines ?? [],
+      permissions:
+        user.role !== 'OWNER' && user.CustomRole
+          ? user.CustomRole.permissions.map((item) => item.permission)
+          : undefined,
     };
   }
 }

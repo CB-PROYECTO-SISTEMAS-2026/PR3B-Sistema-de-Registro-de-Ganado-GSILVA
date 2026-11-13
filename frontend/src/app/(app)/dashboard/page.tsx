@@ -3,6 +3,7 @@ import { useLocale } from "next-intl";
 import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { Activity, Beef, CalendarClock, Warehouse } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import {
@@ -18,6 +19,7 @@ export default function DashboardPage() {
   const { user, token } = useAuth();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [taskView, setTaskView] = useState<"mine" | "created" | "all">("mine");
   useEffect(() => {
     if (token && user?.role === "OWNER")
       getDashboardSummary(token)
@@ -31,6 +33,7 @@ export default function DashboardPage() {
         );
   }, [token, user?.role]);
   const metrics = summary?.metrics;
+  const visibleTasks = summary?.tasks[taskView] ?? [];
 
   if (user?.role !== "OWNER") {
     return <StaffDashboard />;
@@ -68,6 +71,11 @@ export default function DashboardPage() {
           value={metrics ? `${metrics.pregnancyRate}%` : "-"}
         />
       </div>
+      <p className="text-xs text-muted-foreground">
+        El porcentaje de preñez corresponde a diagnósticos positivos entre
+        chequeos completados y realizados hasta hoy; no representa la proporción
+        actual de hembras gestantes.
+      </p>
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-xl border bg-card p-5">
           <div className="mb-4 flex items-center gap-2">
@@ -76,9 +84,28 @@ export default function DashboardPage() {
               <T text="Mis tareas" />
             </h2>
           </div>
-          {summary?.tasks.mine.length ? (
+          <div className="mb-3 flex flex-wrap gap-2">
+            {(
+              [
+                ["mine", "Mis tareas"],
+                ["created", "Creadas por mí"],
+                ["all", "Todas"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={taskView === value}
+                onClick={() => setTaskView(value)}
+                className={`rounded-md border px-3 py-1 text-sm ${taskView === value ? "bg-primary text-primary-foreground" : ""}`}
+              >
+                {translate(label)}
+              </button>
+            ))}
+          </div>
+          {visibleTasks.length ? (
             <div className="space-y-3">
-              {summary.tasks.mine.map((item) => (
+              {visibleTasks.map((item) => (
                 <div
                   key={item.id}
                   className="flex justify-between gap-3 border-b pb-3 text-sm"
@@ -94,9 +121,15 @@ export default function DashboardPage() {
             </div>
           ) : (
             <p className="text-sm text-muted-foreground">
-              <T text="No tienes actividades asignadas." />
+              No hay actividades en esta vista.
             </p>
           )}
+          <Link
+            href="/activities"
+            className="mt-3 inline-block text-sm text-primary"
+          >
+            Ver todas las actividades
+          </Link>
         </section>
         <section className="rounded-xl border bg-card p-5">
           <div className="mb-4 flex items-center gap-2">
@@ -139,7 +172,9 @@ export default function DashboardPage() {
                 <p className="mt-1 text-xs text-muted-foreground">
                   {item.status === "COMPLETED"
                     ? translate("Completada")
-                    : translate("Pendiente")}{" "}
+                    : item.status === "CANCELLED"
+                      ? translate("Cancelada")
+                      : translate("Pendiente")}{" "}
                   ·{" "}
                   {item.User_Activity_responsibleIdToUser
                     ? `${item.User_Activity_responsibleIdToUser.firstName} ${item.User_Activity_responsibleIdToUser.lastName}`

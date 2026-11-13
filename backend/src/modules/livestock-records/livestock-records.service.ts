@@ -58,7 +58,8 @@ export class LivestockRecordsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private async activityFields(userId: string, ownerId: string, dto: ActivityFieldsDto) {
-    validateDeadline(dto.expirationDate);
+    const planned = dto.id && dto.expirationDate ? await this.prisma.activity.findFirst({ where: { id: dto.id, userId: ownerId }, select: { expirationDate: true } }) : null;
+    if (!planned?.expirationDate || planned.expirationDate.toISOString().slice(0, 10) !== dto.expirationDate?.slice(0, 10)) validateDeadline(dto.expirationDate);
     const responsibleId = userId === ownerId ? dto.responsibleId : userId;
     if (responsibleId) {
       const responsible = await this.prisma.user.findFirst({

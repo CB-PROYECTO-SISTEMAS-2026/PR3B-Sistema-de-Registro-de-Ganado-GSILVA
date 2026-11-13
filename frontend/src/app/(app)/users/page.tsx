@@ -1,7 +1,7 @@
 "use client";
 import { T, useT } from "@/i18n/LanguageProvider";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Pencil, Plus, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,9 @@ import {
   updateStaff,
   type StaffUser,
   type UserRole,
+  listRoles,
+  createRole,
+  type CustomRole,
 } from "@/features/users/api";
 
 const roleLabels: Record<UserRole, string> = {
@@ -35,6 +38,7 @@ type FormState = {
   email: string;
   password: string;
   role: Exclude<UserRole, "OWNER">;
+  customRoleId: string;
 };
 
 type FieldErrors = Partial<Record<keyof FormState, string>>;
@@ -46,6 +50,7 @@ const emptyForm: FormState = {
   email: "",
   password: "",
   role: "WORKER",
+  customRoleId: "",
 };
 
 function validateForm(form: FormState, isEditing: boolean): FieldErrors {
@@ -94,6 +99,11 @@ export default function UsersPage() {
   const translate = useT();
   const { token } = useAuth();
   const [users, setUsers] = useState<StaffUser[]>([]);
+  const [roles, setRoles] = useState<CustomRole[]>([]);
+  const [roleName, setRoleName] = useState("");
+  const [rolePermissions, setRolePermissions] = useState<string[]>([]);
+  const [showRoleForm, setShowRoleForm] = useState(false);
+  const [savingRole, setSavingRole] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState<StaffUser | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,18 +112,24 @@ export default function UsersPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     if (!token) return;
     try {
-      setUsers(await listStaff(token));
+      const [staff, customRoles] = await Promise.all([
+        listStaff(token),
+        listRoles(token),
+      ]);
+      setUsers(staff);
+      setRoles(customRoles);
+      setError(null);
     } catch (err) {
       setError(apiMessage(err, "No se pudieron cargar los usuarios."));
     }
-  }
+  }, [token]);
 
   useEffect(() => {
     void load();
-  }, [token]);
+  }, [load]);
 
   function openCreate() {
     setIsSubmitting(false);
@@ -134,6 +150,7 @@ export default function UsersPage() {
       email: user.email,
       password: "",
       role: user.role === "OWNER" ? "WORKER" : user.role,
+      customRoleId: user.customRoleId ?? "",
     });
     setFieldErrors({});
     setError(null);
@@ -189,10 +206,11 @@ export default function UsersPage() {
       if (editingUser) {
         await updateStaff(token, editingUser.id, {
           firstName: form.firstName.trim(),
-          secondName: form.secondName.trim() || undefined,
+          secondName: form.secondName.trim() || null,
           lastName: form.lastName.trim(),
           email: form.email.trim(),
           role: form.role,
+          customRoleId: form.customRoleId || null,
         });
       } else {
         await createStaff(token, {
@@ -202,6 +220,7 @@ export default function UsersPage() {
           email: form.email.trim(),
           password: form.password,
           role: form.role,
+          customRoleId: form.customRoleId || null,
         });
       }
       closeForm();
@@ -218,6 +237,27 @@ export default function UsersPage() {
       );
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function saveRole(event: FormEvent) {
+    event.preventDefault();
+    if (!token || savingRole) return;
+    setSavingRole(true);
+    setError(null);
+    try {
+      await createRole(token, {
+        name: roleName.trim(),
+        permissions: rolePermissions,
+      });
+      setShowRoleForm(false);
+      setRoleName("");
+      setRolePermissions([]);
+      await load();
+    } catch (err) {
+      setError(apiMessage(err, "No se pudo crear el rol."));
+    } finally {
+      setSavingRole(false);
     }
   }
 
@@ -246,6 +286,12 @@ export default function UsersPage() {
             <T text="Usuarios" />
           </h1>
         </div>
+        <Button
+          variant="outline"
+          onClick={() => setShowRoleForm(!showRoleForm)}
+        >
+          Roles personalizados
+        </Button>
         <Button onClick={openCreate} disabled={isSubmitting}>
           <Plus className="mr-2 h-4 w-4" />
           <T text="Nuevo funcionario" />
@@ -258,6 +304,82 @@ export default function UsersPage() {
         </p>
       )}
 
+      {showRoleForm && (
+        <form
+          onSubmit={saveRole}
+          className="space-y-4 rounded-xl border bg-card p-5"
+        >
+          <h2 className="font-semibold">Crear rol personalizado</h2>
+          <label className="block">
+            Nombre del rol
+            <Input
+              required
+              minLength={2}
+              value={roleName}
+              onChange={(e) => setRoleName(e.target.value)}
+            />
+          </label>
+          <p className="text-sm text-muted-foreground">
+            Los permisos seleccionados reemplazan los permisos del rol base en
+            estos módulos. Las tareas y los documentos propios siguen
+            disponibles. Socio siempre es de solo lectura.
+          </p>
+          <div className="grid gap-2 md:grid-cols-3">
+            {["corrales", "novedades", "finanzas"].map((module) => (
+              <fieldset
+                key={module}
+                className="space-y-2 rounded-lg border p-3"
+              >
+                <legend>{module}</legend>
+                {[
+                  ["read", "Consultar"],
+                  ["write", "Crear y editar"],
+                  ["delete", "Eliminar"],
+                ].map(([action, label]) => {
+                  const permission = `${module}:${action}`;
+                  return (
+                    <label key={permission} className="flex gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={rolePermissions.includes(permission)}
+                        onChange={(e) =>
+                          setRolePermissions((current) =>
+                            e.target.checked
+                              ? [
+                                  ...new Set([
+                                    ...current,
+                                    `${module}:read`,
+                                    permission,
+                                  ]),
+                                ]
+                              : current.filter(
+                                  (p) =>
+                                    p !== permission &&
+                                    (action !== "read" ||
+                                      !p.startsWith(`${module}:`)),
+                                ),
+                          )
+                        }
+                      />
+                      {label}
+                    </label>
+                  );
+                })}
+              </fieldset>
+            ))}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowRoleForm(false)}
+          >
+            Cancelar
+          </Button>{" "}
+          <Button type="submit" disabled={savingRole}>
+            {savingRole ? "Guardando..." : "Crear rol"}
+          </Button>
+        </form>
+      )}
       {showForm && (
         <form
           onSubmit={submit}
@@ -372,6 +494,25 @@ export default function UsersPage() {
                   </option>
                 ))}
             </select>
+            <label
+              className="mt-3 block text-sm font-medium"
+              htmlFor="customRoleId"
+            >
+              Rol personalizado (opcional)
+            </label>
+            <select
+              id="customRoleId"
+              className="mt-1 block h-9 w-full rounded-lg border bg-background px-2"
+              value={form.customRoleId}
+              onChange={(e) => updateField("customRoleId", e.target.value)}
+            >
+              <option value="">Usar permisos del rol base</option>
+              {roles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="flex items-end justify-end gap-2">
             <Button
@@ -413,7 +554,8 @@ export default function UsersPage() {
                   {user.firstName} {user.lastName}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  {user.email} · {translate(roleLabels[user.role])}
+                  {user.email} ·{" "}
+                  {user.CustomRole?.name ?? translate(roleLabels[user.role])}
                 </p>
               </div>
               <div className="flex items-center gap-2">

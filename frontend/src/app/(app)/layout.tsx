@@ -36,7 +36,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       <div className="flex flex-1 flex-col min-w-0">
         <Navbar />
         <main className="flex-1 overflow-x-hidden">
-          {canAccessWorkspace(user.role, pathname) ? (
+          {canAccessWorkspace(user.role, pathname, user.permissions) ? (
             user.role === "PARTNER" ? <PartnerWorkspace pathname={pathname}>{children}</PartnerWorkspace> : children
           ) : (
             <div className="mx-auto max-w-2xl space-y-4 p-8">

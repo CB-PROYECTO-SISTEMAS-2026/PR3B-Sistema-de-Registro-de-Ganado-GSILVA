@@ -39,6 +39,7 @@ export interface UserForAuthResponse {
   role: string;
   farmId: string;
   appliedVaccines: VaccineType[];
+  permissions?: string[];
 }
 
 export interface AuthTokens {
@@ -229,6 +230,7 @@ export class AuthService {
     try {
       const updatedUser = await this.prisma.user.update({
         where: { id: userId },
+        include: { CustomRole: { include: { permissions: true } } },
         data: {
           firstName: dto.firstName,
           secondName: dto.secondName || null,
@@ -246,6 +248,7 @@ export class AuthService {
         role: updatedUser.role,
         farmId: farmOwnerId(updatedUser),
         appliedVaccines: updatedUser.appliedVaccines as VaccineType[],
+        permissions: updatedUser.CustomRole && !['OWNER', 'PARTNER'].includes(updatedUser.role) ? updatedUser.CustomRole.permissions.map(item => item.permission) : undefined,
       };
     } catch (error) {
       if (
@@ -269,6 +272,7 @@ export class AuthService {
 
     const updatedUser = await this.prisma.user.update({
       where: { id: userId },
+      include: { CustomRole: { include: { permissions: true } } },
       data: {
         appliedVaccines: vaccines,
       },
@@ -283,6 +287,7 @@ export class AuthService {
       role: updatedUser.role,
       farmId: farmOwnerId(updatedUser),
       appliedVaccines: updatedUser.appliedVaccines as VaccineType[],
+      permissions: updatedUser.CustomRole && !['OWNER', 'PARTNER'].includes(updatedUser.role) ? updatedUser.CustomRole.permissions.map(item => item.permission) : undefined,
     };
   }
 
@@ -331,9 +336,12 @@ export class AuthService {
     return createHash('sha256').update(rawToken).digest('hex');
   }
 
-  private buildAuthResponse(
-    user: Omit<UserForAuthResponse, 'farmId'> & { userId: string | null },
+  private async buildAuthResponse(
+    user: Omit<UserForAuthResponse, 'farmId'> & { userId: string | null; customRoleId?: string | null },
   ) {
+    const customRole = user.customRoleId && !['OWNER', 'PARTNER'].includes(user.role)
+      ? await this.prisma.customRole.findUnique({ where: { id: user.customRoleId }, include: { permissions: true } })
+      : null;
     const basePayload = { sub: user.id, email: user.email };
 
     const accessToken = this.jwtService.sign(
@@ -357,6 +365,7 @@ export class AuthService {
         role: user.role,
         farmId: farmOwnerId(user),
         appliedVaccines: user.appliedVaccines ?? [],
+        permissions: customRole ? customRole.permissions.map((item) => item.permission) : undefined,
       },
     };
   }

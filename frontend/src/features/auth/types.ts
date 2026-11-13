@@ -7,6 +7,7 @@ export interface AuthUser {
   role: string;
   farmId?: string;
   appliedVaccines?: string[];
+  permissions?: string[];
 }
 
 export interface AuthResponse {

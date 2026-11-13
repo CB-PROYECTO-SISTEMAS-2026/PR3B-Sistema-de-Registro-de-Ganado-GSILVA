@@ -90,6 +90,7 @@ export class ActivityService {
   } as const;
 
   async list(userId: string, filters: { priority?: string; category?: string; from?: string; to?: string; mine?: string }) {
+    if (filters.from && filters.to && new Date(filters.from) > new Date(filters.to)) throw new BadRequestException('El rango de fechas no es válido');
     const actor = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, userId: true, role: true },
@@ -181,8 +182,18 @@ export class ActivityService {
     const corralIds = dto.corralIds || (dto.corralId ? [dto.corralId] : undefined);
     await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds ?? []);
     const updatedActivity = await this.prisma.$transaction(async (tx) => {
+      if (dto.status) {
+        const note = dto.completionObservation?.trim();
+        const observations = (previous: string | null) => note ? [previous, note].filter(Boolean).join('\n') : undefined;
+        if (existing.Vaccination) await tx.vaccination.update({ where: { id }, data: { status: dto.status, observation: observations(existing.Vaccination.observation) } });
+        if (existing.Weighting) await tx.weighting.update({ where: { id }, data: { status: dto.status, observation: observations(existing.Weighting.observation) } });
+        if (existing.Breeding) await tx.breeding.update({ where: { id }, data: { status: dto.status } });
+        if (existing.Calving) await tx.calving.update({ where: { id }, data: { status: dto.status, observation: observations(existing.Calving.observation) } });
+        if (existing.PregnancyCheck && note) await tx.pregnancyCheck.update({ where: { id }, data: { observation: observations(existing.PregnancyCheck.observation) } });
+        if (existing.PregnancyLoss) await tx.pregnancyLoss.update({ where: { id: existing.PregnancyLoss.id }, data: { status: dto.status, observation: observations(existing.PregnancyLoss.observation) } });
+      }
       if (corralIds) await tx.activityCorral.deleteMany({ where: { activityId: id } });
-      return tx.activity.update({ where: { id }, data: { title: dto.title, description: dto.description, priority: dto.priority, category: dto.category, status: dto.status, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId, animalId: dto.animalId, corralId: corralIds?.[0], ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}) }, include: this.include });
+      return tx.activity.update({ where: { id }, data: { title: dto.title, description: existing.Breeding && dto.status === 'COMPLETED' && dto.completionObservation?.trim() ? [dto.description ?? existing.description, dto.completionObservation.trim()].filter(Boolean).join('\n') : dto.description, priority: dto.priority, category: dto.category, status: dto.status, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId, animalId: dto.animalId, corralId: corralIds?.[0], ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}) }, include: this.include });
     });
     if (responsibleId && responsibleId !== userId && responsibleId !== existing.responsibleId) {
       try {
@@ -207,7 +218,7 @@ export class ActivityService {
 
   private async validateLinks(ownerId: string, responsibleId?: string, animalId?: string, corralIds: string[] = []) {
     const [responsible, animal, corrals] = await Promise.all([
-      responsibleId ? this.prisma.user.findFirst({ where: { id: responsibleId, OR: [{ id: ownerId }, { userId: ownerId }] } }) : null,
+      responsibleId ? this.prisma.user.findFirst({ where: { id: responsibleId, status: 'ACTIVE', OR: [{ id: ownerId }, { userId: ownerId }] } }) : null,
       animalId ? this.prisma.animal.findFirst({ where: { id: animalId, userId: ownerId } }) : null,
       corralIds.length ? this.prisma.corral.findMany({ where: { id: { in: corralIds }, userId: ownerId }, select: { id: true } }) : [],
     ]);

@@ -1,7 +1,22 @@
-import { IsArray, IsOptional, IsString, MinLength } from 'class-validator';
+import {
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsOptional,
+  IsString,
+  MinLength,
+} from 'class-validator';
+import { PERMISSIONS } from '../../../common/permissions/permissions';
+import { Transform } from 'class-transformer';
 
 export class CreateRoleDto {
-  @IsString() @MinLength(2) name!: string;
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MinLength(2)
+  name!: string;
   @IsOptional() @IsString() description?: string;
-  @IsArray() @IsString({ each: true }) permissions!: string[];
+  @IsArray()
+  @ArrayUnique()
+  @IsIn(Object.values(PERMISSIONS), { each: true })
+  permissions!: string[];
 }

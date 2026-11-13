@@ -1,4 +1,5 @@
 "use client";
+import { hasPermission } from "@/features/auth/permissions";
 
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
@@ -50,9 +51,9 @@ export default function FinancePage() {
     const translate = useT();
     const locale = useLocale();
     const { token, user, isLoading: authLoading } = useAuth();
-    const canRead = user?.role === "OWNER" || user?.role === "PARTNER";
-    const canWrite = user?.role === "OWNER";
-    const canDelete = user?.role === "OWNER";
+    const canRead = hasPermission(user, "finanzas:read");
+    const canWrite = hasPermission(user, "finanzas:write");
+    const canDelete = hasPermission(user, "finanzas:delete");
 
     const [transactions, setTransactions] = useState<FinanceTransaction[]>([]);
     const [summary, setSummary] = useState<FinanceSummary | null>(null);

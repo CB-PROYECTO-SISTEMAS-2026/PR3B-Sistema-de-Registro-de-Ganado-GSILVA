@@ -20,6 +20,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { canAccessWorkspace } from "@/features/workspace/access";
 
 interface NavItem {
   label: string;
@@ -79,6 +80,7 @@ export function Sidebar() {
     user?.role === "OWNER" || user?.role === "PARTNER"
       ? NAV_ITEMS
       : NAV_ITEMS.filter((item) => {
+        if (Array.isArray(user?.permissions)) return canAccessWorkspace(user.role, item.href, user.permissions);
         if (item.roles?.length) return item.roles.includes(user?.role ?? "");
         return [
           "/dashboard",
