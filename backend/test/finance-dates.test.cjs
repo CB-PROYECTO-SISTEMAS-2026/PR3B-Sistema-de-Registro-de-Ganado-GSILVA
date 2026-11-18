@@ -84,6 +84,7 @@ test('service rejects impossible dates before persistence and still saves valid 
   let createCalls = 0;
   let updateCalls = 0;
   let createdData;
+  let updatedData;
   const prisma = {
     user: {
       findUnique: async () => ({
@@ -99,8 +100,9 @@ test('service rejects impossible dates before persistence and still saves valid 
         return {};
       },
       findFirst: transactionFindFirst,
-      update: async () => {
+      update: async (args) => {
         updateCalls += 1;
+        updatedData = args.data;
         return {};
       },
     },
@@ -134,13 +136,23 @@ test('service rejects impossible dates before persistence and still saves valid 
       service.createTransaction('owner-id', { ...createBody, date }),
       (error) => error instanceof BadRequestException && error.getStatus() === 400,
     );
+    await assert.rejects(
+      service.updateTransaction('owner-id', 'transaction-id', { date }),
+      (error) => error instanceof BadRequestException && error.getStatus() === 400,
+    );
   }
   assert.equal(createCalls, 0);
+  assert.equal(updateCalls, 0);
 
   await service.createTransaction('owner-id', {
     ...createBody,
     date: '2025-02-28',
   });
+  await service.updateTransaction('owner-id', 'transaction-id', {
+    date: '2025-02-28',
+  });
   assert.equal(createCalls, 1);
+  assert.equal(updateCalls, 1);
   assert.equal(createdData.date.toISOString(), '2025-02-28T00:00:00.000Z');
+  assert.equal(updatedData.date.toISOString(), '2025-02-28T00:00:00.000Z');
 });

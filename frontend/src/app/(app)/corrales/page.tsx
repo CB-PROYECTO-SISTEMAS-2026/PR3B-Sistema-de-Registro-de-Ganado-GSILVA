@@ -18,6 +18,12 @@ import {
 } from "@/features/corrals/api";
 import { useCorrals } from "@/features/corrals/hooks/useCorrals";
 import type { Corral } from "@/features/corrals/types";
+import {
+  MAX_CORRAL_CAPACITY,
+  MAX_CORRAL_SIZE,
+  parseCorralCapacity,
+  parseCorralSize,
+} from "@/features/corrals/capacity";
 import { CorralListItem } from "@/features/corrals/components/CorralListItem";
 import { MoveAnimalsWizard } from "@/features/corrals/components/MoveAnimalsWizard";
 import {
@@ -31,7 +37,7 @@ export default function CorralesPage() {
   const db = useContext(PowerSyncContext);
   const { token, user } = useAuth();
   const { check: checkLimit } = usePlanLimits();
-  const { list, isLoading, error, refresh } = useCorrals();
+  const { list, isLoading, error } = useCorrals();
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingCorral, setEditingCorral] = useState<Corral | null>(null);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
@@ -40,17 +46,42 @@ export default function CorralesPage() {
   const [size, setSize] = useState("");
   const [capacity, setCapacity] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [sizeError, setSizeError] = useState<string | null>(null);
+  const [capacityError, setCapacityError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     setFormError(null);
+    setNameError(null);
+    setSizeError(null);
+    setCapacityError(null);
 
     if (!user) return;
 
-    if (editingCorral && Number(capacity) < editingCorral.animalesActuales) {
-      setFormError(
-        `La capacidad no puede ser menor a los ${editingCorral.animalesActuales} animales que ya están en el corral. Mueve animales a otro corral antes de reducirla.`,
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setNameError("El nombre del corral es obligatorio.");
+      return;
+    }
+
+    const parsedSize = parseCorralSize(size);
+    if (parsedSize === null) {
+      setSizeError(
+        "El tamaño debe estar entre 0 y 100 hectáreas, con máximo 2 decimales.",
+      );
+      return;
+    }
+
+    const parsedCapacity = parseCorralCapacity(capacity);
+    if (parsedCapacity === null) {
+      setCapacityError("La capacidad debe ser un entero entre 1 y 1000.");
+      return;
+    }
+    if (editingCorral && parsedCapacity < editingCorral.animalesActuales) {
+      setCapacityError(
+        `La capacidad no puede ser menor a los ${editingCorral.animalesActuales} animales que ya están en el corral.`,
       );
       return;
     }
@@ -68,16 +99,16 @@ export default function CorralesPage() {
         const now = new Date().toISOString();
         if (editingCorral) {
           await updateCorral(db, editingCorral.id, {
-            name,
-            size: Number(size),
-            capacity: Number(capacity),
+            name: trimmedName,
+            size: parsedSize,
+            capacity: parsedCapacity,
           });
         } else {
           await insertCorral(db, {
             id: crypto.randomUUID(),
-            name,
-            size: Number(size),
-            capacity: Number(capacity),
+            name: trimmedName,
+            size: parsedSize,
+            capacity: parsedCapacity,
             status: "ACTIVE",
             registerDate: now,
             lastUpdate: now,
@@ -87,15 +118,15 @@ export default function CorralesPage() {
       } else if (token) {
         if (editingCorral) {
           await updateCorralRequest(token, editingCorral.id, {
-            name,
-            size: Number(size),
-            capacity: Number(capacity),
+            name: trimmedName,
+            size: parsedSize,
+            capacity: parsedCapacity,
           });
         } else {
           await createCorralRequest(token, {
-            name,
-            size: Number(size),
-            capacity: Number(capacity),
+            name: trimmedName,
+            size: parsedSize,
+            capacity: parsedCapacity,
           });
         }
       } else {
@@ -109,7 +140,6 @@ export default function CorralesPage() {
       setCapacity("");
       setIsCreateOpen(false);
       setEditingCorral(null);
-      refresh();
     } catch (err) {
       setFormError(
         err instanceof ApiError ? err.message : "No se pudo crear el corral",
@@ -134,6 +164,9 @@ export default function CorralesPage() {
     setSize(String(corral.size));
     setCapacity(String(corral.capacity));
     setFormError(null);
+    setNameError(null);
+    setSizeError(null);
+    setCapacityError(null);
     setIsCreateOpen(true);
   }
 
@@ -145,7 +178,6 @@ export default function CorralesPage() {
       } else if (token) {
         await updateCorralRequest(token, corral.id, { status: "INACTIVE" });
       }
-      refresh();
     } catch (err) {
       setFormError(
         err instanceof ApiError
@@ -162,6 +194,9 @@ export default function CorralesPage() {
     setSize("");
     setCapacity("");
     setFormError(null);
+    setNameError(null);
+    setSizeError(null);
+    setCapacityError(null);
   }
 
   return (
@@ -220,7 +255,6 @@ export default function CorralesPage() {
           setMoveNotice(
             `${count} ${count === 1 ? "animal trasladado" : "animales trasladados"} a ${destinationName}.`,
           );
-          refresh();
         }}
       />
 
@@ -348,7 +382,11 @@ export default function CorralesPage() {
               </button>
             </div>
 
-            <form onSubmit={handleCreate} className="mt-6 flex flex-col gap-4">
+            <form
+              onSubmit={handleCreate}
+              className="mt-6 flex flex-col gap-4"
+              noValidate
+            >
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="name">
                   <T text="Nombre" />
@@ -357,9 +395,16 @@ export default function CorralesPage() {
                   id="name"
                   required
                   value={name}
-                  onChange={(event) => setName(event.target.value)}
+                  aria-invalid={Boolean(nameError)}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    setNameError(null);
+                  }}
                   placeholder={translate("Corral 1")}
                 />
+                {nameError && (
+                  <p className="text-xs text-destructive">{nameError}</p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -371,34 +416,43 @@ export default function CorralesPage() {
                     id="size"
                     type="number"
                     min="0"
+                    max={MAX_CORRAL_SIZE}
                     step="0.01"
                     required
                     value={size}
-                    onChange={(event) => setSize(event.target.value)}
+                    aria-invalid={Boolean(sizeError)}
+                    onChange={(event) => {
+                      setSize(event.target.value);
+                      setSizeError(null);
+                    }}
                     placeholder={translate("12.5")}
                   />
+                  {sizeError && (
+                    <p className="text-xs text-destructive">{sizeError}</p>
+                  )}
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="capacity">
                     <T text="Capacidad (animales)" />
                   </Label>
-                  {editingCorral && (
-                    <p className="text-xs text-muted-foreground">
-                      <T text="Actualmente hay" />
-                      {editingCorral.animalesActuales}
-                      <T text="animales asignados. La capacidad no puede ser menor." />
-                    </p>
-                  )}
                   <Input
                     id="capacity"
                     type="number"
                     min={Math.max(1, editingCorral?.animalesActuales ?? 1)}
+                    max={MAX_CORRAL_CAPACITY}
                     step="1"
                     required
                     value={capacity}
-                    onChange={(event) => setCapacity(event.target.value)}
+                    aria-invalid={Boolean(capacityError)}
+                    onChange={(event) => {
+                      setCapacity(event.target.value);
+                      setCapacityError(null);
+                    }}
                     placeholder={translate("120")}
                   />
+                  {capacityError && (
+                    <p className="text-xs text-destructive">{capacityError}</p>
+                  )}
                   {editingCorral && editingCorral.animalesActuales > 0 && (
                     <span className="text-xs text-muted-foreground">
                       <T text="Hay" />

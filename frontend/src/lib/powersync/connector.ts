@@ -5,6 +5,7 @@ import {
   UpdateType,
 } from "@powersync/web";
 import { API_URL } from "@/lib/api/client";
+import { resolveCorralForUpload } from "@/features/corrals/capacity";
 import { getPowerSyncAccessToken } from "./access-token";
 
 export class BackendConnector implements PowerSyncBackendConnector {
@@ -57,7 +58,10 @@ export class BackendConnector implements PowerSyncBackendConnector {
       }
 
       for (const op of transaction.crud) {
-        const record = { ...(op.opData ?? {}), id: op.id } as Record<string, unknown>;
+        let record = { ...(op.opData ?? {}), id: op.id } as Record<string, unknown>;
+        if (op.table === "Corral" && (op.op === UpdateType.PUT || op.op === UpdateType.PATCH)) {
+          record = await resolveCorralForUpload(database, op.id, record);
+        }
 
         if (op.op === UpdateType.PUT) {
           // Detalles clínicos: los sube el padre tipado.

@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsDateString,
   IsEnum,
@@ -21,6 +22,7 @@ export class CreateAnimalDto {
   id?: string;
 
   @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @MinLength(1)
   tag!: string;
 
@@ -44,7 +46,7 @@ export class CreateAnimalDto {
   breed?: AnimalBreed;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsNotFutureDate({ message: 'La fecha de nacimiento no puede ser posterior a hoy' })
   birthDate?: string;
 
