@@ -42,6 +42,7 @@ import type {
   AnimalStatus,
 } from "@/features/herd/types";
 import { todayIsoDate } from "@/lib/date";
+import { isValidCalendarDate } from "@/lib/validation/formats";
 
 const EDITABLE_STATUS_LABEL = Object.fromEntries(
   Object.entries(STATUS_LABEL).filter(([value]) => value !== "DEAD"),
@@ -93,6 +94,7 @@ function EditAnimalForm({ id }: { id: string }) {
   const { user } = useAuth();
 
   const [tag, setTag] = useState("");
+  const [tagError, setTagError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [gender, setGender] = useState<AnimalGender>("FEMALE");
   const [category, setCategory] = useState<AnimalCategory | "">("");
@@ -120,6 +122,16 @@ function EditAnimalForm({ id }: { id: string }) {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!db) return;
+    const trimmedTag = tag.trim();
+    if (!trimmedTag) {
+      setTagError("La identificación del animal es obligatoria.");
+      return;
+    }
+    setTagError(null);
+    if (birthDate && !isValidCalendarDate(birthDate)) {
+      setError("Ingresa una fecha de nacimiento válida.");
+      return;
+    }
     if (birthDate && birthDate > todayIsoDate()) {
       setError("La fecha de nacimiento no puede ser posterior a hoy.");
       return;
@@ -127,12 +139,12 @@ function EditAnimalForm({ id }: { id: string }) {
     setError(null);
     setIsSubmitting(true);
     try {
-      if (user && (await isTagTaken(db, farmIdOf(user), tag, id))) {
+      if (user && (await isTagTaken(db, farmIdOf(user), trimmedTag, id))) {
         setError("Ya existe un animal con esa identificación en tu granja");
         return;
       }
       await updateAnimal(db, id, {
-        tag,
+        tag: trimmedTag,
         name: name || null,
         gender,
         category: category || null,
@@ -184,8 +196,15 @@ function EditAnimalForm({ id }: { id: string }) {
                   id="tag"
                   required
                   value={tag}
-                  onChange={(event) => setTag(event.target.value)}
+                  aria-invalid={Boolean(tagError)}
+                  onChange={(event) => {
+                    setTag(event.target.value);
+                    setTagError(null);
+                  }}
                 />
+                {tagError && (
+                  <p className="text-xs text-destructive">{tagError}</p>
+                )}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="name">

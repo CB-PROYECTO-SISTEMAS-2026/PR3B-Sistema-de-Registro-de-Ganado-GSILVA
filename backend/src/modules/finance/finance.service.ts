@@ -4,6 +4,7 @@ import {
     Injectable,
     NotFoundException,
 } from '@nestjs/common';
+import { isDateString } from 'class-validator';
 import { Prisma } from '../../generated/prisma/client';
 import { FinanceType } from '../../generated/prisma/enums';
 import { PrismaService } from '../../common/prisma/prisma.service';
@@ -35,6 +36,9 @@ export class FinanceService {
     }
 
     private validateDate(dateValue: string): Date {
+        if (!isDateString(dateValue, { strict: true })) {
+            throw new BadRequestException('La fecha no es válida');
+        }
         const date = new Date(dateValue);
         if (Number.isNaN(date.getTime())) {
             throw new BadRequestException('La fecha no es válida');

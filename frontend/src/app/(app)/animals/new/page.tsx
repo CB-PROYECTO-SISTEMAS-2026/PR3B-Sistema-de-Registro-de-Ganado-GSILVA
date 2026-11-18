@@ -31,6 +31,7 @@ import {
   GENDER_LABEL,
 } from "@/features/herd/labels";
 import { todayIsoDate } from "@/lib/date";
+import { isValidCalendarDate } from "@/lib/validation/formats";
 import type {
   AnimalBreed,
   AnimalCategory,
@@ -47,6 +48,7 @@ export default function NewAnimalPage() {
   const { check: checkLimit } = usePlanLimits();
 
   const [tag, setTag] = useState("");
+  const [tagError, setTagError] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [gender, setGender] = useState<AnimalGender>("FEMALE");
   const [category, setCategory] = useState<AnimalCategory | "">("");
@@ -65,6 +67,16 @@ export default function NewAnimalPage() {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!user) return;
+    const trimmedTag = tag.trim();
+    if (!trimmedTag) {
+      setTagError("La identificación del animal es obligatoria.");
+      return;
+    }
+    setTagError(null);
+    if (birthDate && !isValidCalendarDate(birthDate)) {
+      setError("Ingresa una fecha de nacimiento válida.");
+      return;
+    }
     const selectedCorral = corrals.find((corral) => corral.id === corralId);
     if (selectedCorral && selectedCorral.capacidadDisponible <= 0) {
       setError(
@@ -86,7 +98,7 @@ export default function NewAnimalPage() {
       }
       const now = new Date().toISOString();
       const payload = {
-        tag,
+        tag: trimmedTag,
         name: name || undefined,
         gender,
         category: category || undefined,
@@ -98,13 +110,13 @@ export default function NewAnimalPage() {
       };
 
       if (db) {
-        if (await isTagTaken(db, farmIdOf(user), tag)) {
+        if (await isTagTaken(db, farmIdOf(user), trimmedTag)) {
           setError("Ya existe un animal con esa identificación en tu granja");
           return;
         }
         await insertAnimal(db, {
           id: crypto.randomUUID(),
-          tag,
+          tag: trimmedTag,
           name: name || null,
           gender,
           color: color || null,
@@ -157,8 +169,15 @@ export default function NewAnimalPage() {
                   id="tag"
                   required
                   value={tag}
-                  onChange={(event) => setTag(event.target.value)}
+                  aria-invalid={Boolean(tagError)}
+                  onChange={(event) => {
+                    setTag(event.target.value);
+                    setTagError(null);
+                  }}
                 />
+                {tagError && (
+                  <p className="text-xs text-destructive">{tagError}</p>
+                )}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="name">

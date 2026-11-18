@@ -23,11 +23,20 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PowerSyncContext } from "@powersync/react";
+import { useContext } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { ApiError } from "@/lib/api/client";
-import { createCorralRequest } from "@/features/corrals/api";
+import { farmIdOf } from "@/features/auth/farm";
+import { insertCorral } from "@/features/herd/db";
 import { useCorrals } from "@/features/corrals/hooks/useCorrals";
+import { hasPendingCorralUpload } from "@/features/corrals/sync";
 import type { Corral } from "@/features/corrals/types";
+import {
+  MAX_CORRAL_CAPACITY,
+  MAX_CORRAL_SIZE,
+  parseCorralCapacity,
+  parseCorralSize,
+} from "@/features/corrals/capacity";
 
 const VACCINE_BACKEND_KEYS: Record<string, string> = {
   brucelosis: "BRUCELOSIS",
@@ -127,15 +136,25 @@ interface OnboardingWizardProps {
 export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
   const translate = useT();
   const router = useRouter();
+  const db = useContext(PowerSyncContext);
   const { user, token, isLoading, updateUserVaccines } = useAuth();
-  const { list, isLoading: isCorralsLoading, error, refresh } = useCorrals();
+  const { list, isLoading: isCorralsLoading, error } = useCorrals();
   const [currentStep, setCurrentStep] = useState<OnboardingStep>(initialStep);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [nombre, setNombre] = useState("");
   const [capacidadMaxima, setCapacidadMaxima] = useState("");
   const [hectareas, setHectareas] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const [sizeError, setSizeError] = useState<string | null>(null);
+  const [capacityError, setCapacityError] = useState<string | null>(null);
+  const [vaccineError, setVaccineError] = useState<string | null>(null);
+  const [corralSyncNotice, setCorralSyncNotice] = useState<
+    "pending" | "synced" | "check-error" | null
+  >(null);
+  const [createdCorralId, setCreatedCorralId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSavingVaccines, setIsSavingVaccines] = useState(false);
   const [registrationMethod, setRegistrationMethod] =
     useState<RegistrationMethod>("auto");
   const [rangeFrom, setRangeFrom] = useState("1");
@@ -165,6 +184,32 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
       ),
     );
   }, [user?.appliedVaccines]);
+
+  useEffect(() => {
+    if (!db || !createdCorralId) return;
+
+    let active = true;
+    let timeout: ReturnType<typeof setTimeout>;
+    const checkSync = async () => {
+      try {
+        const pending = await hasPendingCorralUpload(db, createdCorralId);
+        if (!active) return;
+        setCorralSyncNotice(pending ? "pending" : "synced");
+        if (pending) timeout = setTimeout(checkSync, 1500);
+      } catch (syncError) {
+        console.error("No se pudo comprobar la sincronización del corral", syncError);
+        if (!active) return;
+        setCorralSyncNotice("check-error");
+        timeout = setTimeout(checkSync, 5000);
+      }
+    };
+
+    void checkSync();
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+    };
+  }, [createdCorralId, db]);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -212,24 +257,55 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
     setFormError(null);
+    setNameError(null);
+    setSizeError(null);
+    setCapacityError(null);
 
-    if (!token) return;
+    if (!db || !user) {
+      setFormError("La base local todavía se está inicializando. Intenta de nuevo.");
+      return;
+    }
+    const trimmedName = nombre.trim();
+    if (!trimmedName) {
+      setNameError("El nombre del corral es obligatorio.");
+      return;
+    }
+    const parsedSize = parseCorralSize(hectareas);
+    if (parsedSize === null) {
+      setSizeError(
+        "El tamaño debe estar entre 0 y 100 hectáreas, con máximo 2 decimales.",
+      );
+      return;
+    }
+    const parsedCapacity = parseCorralCapacity(capacidadMaxima);
+    if (parsedCapacity === null) {
+      setCapacityError("La capacidad debe ser un entero entre 1 y 1000.");
+      return;
+    }
 
     setIsSubmitting(true);
     try {
-      await createCorralRequest(token, {
-        name: nombre,
-        size: Number(hectareas),
-        capacity: Number(capacidadMaxima),
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      await insertCorral(db, {
+        id,
+        name: trimmedName,
+        size: parsedSize,
+        capacity: parsedCapacity,
+        status: "ACTIVE",
+        registerDate: now,
+        lastUpdate: now,
+        userId: farmIdOf(user),
       });
+      setCreatedCorralId(id);
+      setCorralSyncNotice("pending");
       setNombre("");
       setHectareas("");
       setCapacidadMaxima("");
       setIsCreateOpen(false);
-      refresh();
     } catch (err) {
       setFormError(
-        err instanceof ApiError ? err.message : "No se pudo crear el corral",
+        err instanceof Error ? err.message : "No se pudo guardar el corral",
       );
     } finally {
       setIsSubmitting(false);
@@ -257,10 +333,12 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
 
   async function handleContinueToSummary() {
     if (!token) {
-      setCurrentStep(5);
+      setVaccineError("No se pudieron guardar las vacunas. Reintenta.");
       return;
     }
 
+    setVaccineError(null);
+    setIsSavingVaccines(true);
     try {
       const selectedValues = VACCINE_OPTIONS.filter(
         (vaccine) => selectedVaccines[vaccine.id],
@@ -270,13 +348,15 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
       setCurrentStep(5);
     } catch (error) {
       console.error("No se pudieron guardar las vacunas", error);
-      setCurrentStep(5);
+      setVaccineError("No se pudieron guardar las vacunas. Reintenta.");
+    } finally {
+      setIsSavingVaccines(false);
     }
   }
 
   if (isLoading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[radial-gradient(circle_at_top,rgba(34,197,94,0.14),transparent_35%),linear-gradient(to_bottom,#f8fbf8,#ffffff)] px-6 text-sm text-foreground/60">
+      <div className="flex min-h-screen items-center justify-center bg-background px-6 text-sm text-foreground/60">
         <T text="Cargando onboarding..." />
       </div>
     );
@@ -289,7 +369,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
   const isStepFive = currentStep === 5;
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,rgba(34,197,94,0.14),transparent_35%),linear-gradient(to_bottom,#f8fbf8,#ffffff)] px-4 py-6 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-background px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-background/85 p-4 shadow-sm backdrop-blur">
           <div>
@@ -376,7 +456,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
 
         {isStepOne && (
           <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-6 rounded-3xl border border-border/70 bg-background/95 px-6 py-10 shadow-sm sm:px-10">
-            <Beef className="h-14 w-14 text-emerald-500" />
+            <Beef className="h-14 w-14 text-primary" />
 
             <div className="text-center">
               <h2 className="text-3xl font-semibold tracking-tight">
@@ -387,7 +467,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
               </p>
             </div>
 
-            <Card className="w-full max-w-[640px] border-border/70 bg-[#f6f3ea] shadow-none">
+            <Card className="w-full max-w-[640px] border-border/70 shadow-none">
               <CardContent className="space-y-4">
                 {WELCOME_ITEMS.map((item) => {
                   const Icon = item.icon;
@@ -396,7 +476,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                       key={item.title}
                       className="flex items-start gap-3 rounded-lg px-1 py-1.5"
                     >
-                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-emerald-50 text-emerald-600">
+                      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
                         <Icon className="h-4 w-4" />
                       </div>
                       <div>
@@ -416,7 +496,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
             <div className="flex w-full max-w-[420px] flex-col gap-3">
               <Button
                 type="button"
-                className="h-12 w-full rounded-lg bg-emerald-500 text-base font-semibold hover:bg-emerald-600"
+                className="h-12 w-full rounded-lg text-base font-semibold"
                 onClick={() => setCurrentStep(2)}
               >
                 <T text="Comenzar" />
@@ -445,15 +525,15 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               <div
                 onClick={() => setRegistrationMethod("auto")}
-                className={`text-left rounded-2xl border p-4 transition ${
+                className={`cursor-pointer text-left rounded-2xl border p-4 transition ${
                   registrationMethod === "auto"
-                    ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
-                    : "border-border bg-white hover:border-emerald-200"
+                    ? "border-primary bg-primary/10 shadow-sm ring-1 ring-primary/40"
+                    : "border-border bg-card hover:border-primary/50 hover:bg-muted/50"
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
                       <Beef className="h-5 w-5" />
                     </div>
                     <div>
@@ -468,8 +548,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   <div
                     className={`mt-1 flex h-5 w-5 items-center justify-center rounded-full border ${
                       registrationMethod === "auto"
-                        ? "border-emerald-500 bg-emerald-500 text-white"
-                        : "border-border bg-white text-transparent"
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-transparent"
                     }`}
                   >
                     <Check className="h-3.5 w-3.5" />
@@ -505,7 +585,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   </div>
                 </div>
 
-                <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+                <div className="mt-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
                   <T text="Se generarán" />
                   {generatedCount}
                   <T text="registros" />
@@ -514,7 +594,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                 <Button
                   type="button"
                   variant="outline"
-                  className="mt-4 w-full border-emerald-500 text-foreground hover:bg-emerald-50"
+                  className="mt-4 w-full border-primary text-foreground hover:bg-muted"
                 >
                   <T text="Generar registros" />
                 </Button>
@@ -522,15 +602,15 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
 
               <div
                 onClick={() => setRegistrationMethod("excel")}
-                className={`text-left rounded-2xl border p-4 transition ${
+                className={`cursor-pointer text-left rounded-2xl border p-4 transition ${
                   registrationMethod === "excel"
-                    ? "border-emerald-500 bg-emerald-50/60 shadow-sm"
-                    : "border-border bg-white hover:border-emerald-200"
+                    ? "border-primary bg-primary/10 shadow-sm ring-1 ring-primary/40"
+                    : "border-border bg-card hover:border-primary/50 hover:bg-muted/50"
                 }`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
                       <FileSpreadsheet className="h-5 w-5" />
                     </div>
                     <div>
@@ -545,15 +625,15 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   <div
                     className={`mt-1 flex h-5 w-5 items-center justify-center rounded-full border ${
                       registrationMethod === "excel"
-                        ? "border-emerald-500 bg-emerald-500 text-white"
-                        : "border-border bg-white text-transparent"
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-transparent"
                     }`}
                   >
                     <Check className="h-3.5 w-3.5" />
                   </div>
                 </div>
 
-                <div className="mt-4 rounded-xl border-2 border-dashed border-border bg-[#faf8f1] px-4 py-8 text-center">
+                <div className="mt-4 rounded-xl border-2 border-dashed border-border bg-muted/30 px-4 py-8 text-center">
                   <div className="flex flex-col items-center gap-3">
                     <CloudUpload className="h-7 w-7 text-muted-foreground" />
                     <p className="max-w-xs text-sm text-muted-foreground">
@@ -592,6 +672,11 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
             </div>
 
             <div className="flex flex-col gap-3">
+              {vaccineError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {translate(vaccineError)}
+                </p>
+              )}
               <Button
                 type="button"
                 variant="outline"
@@ -602,7 +687,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
               </Button>
               <Button
                 type="button"
-                className="h-12 w-full rounded-lg bg-emerald-500 text-base font-semibold hover:bg-emerald-600"
+                className="h-12 w-full rounded-lg text-base font-semibold"
                 onClick={() => setCurrentStep(3)}
               >
                 <T text="Continuar" />
@@ -641,6 +726,24 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                 {error && (
                   <p className="border-b px-6 py-3 text-sm text-destructive">
                     {translate(error)}
+                  </p>
+                )}
+                {corralSyncNotice && (
+                  <p
+                    role="status"
+                    className={`border-b px-6 py-3 text-sm ${
+                      corralSyncNotice === "check-error"
+                        ? "text-destructive"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {corralSyncNotice === "pending" ? (
+                      <T text="Guardado localmente. Pendiente de sincronizar." />
+                    ) : corralSyncNotice === "synced" ? (
+                      <T text="Corral guardado y sincronizado." />
+                    ) : (
+                      <T text="El corral está guardado localmente, pero no se pudo comprobar si ya se sincronizó." />
+                    )}
                   </p>
                 )}
 
@@ -701,7 +804,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                     <p className="text-sm font-medium text-primary">
                       <T text="Recomendación rápida" />
                     </p>
-                    <p className="mt-1 text-sm text-foreground/70">
+                    <p className="mt-1 text-sm text-muted-foreground">
                       <T text="Puedes continuar ahora y completar la configuración después si prefieres." />
                     </p>
                   </div>
@@ -717,7 +820,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                     </Button>
                     <Button
                       type="button"
-                      className="h-12 w-full rounded-lg bg-emerald-500 text-base font-semibold hover:bg-emerald-600"
+                      className="h-12 w-full rounded-lg text-base font-semibold"
                       onClick={() => setCurrentStep(4)}
                     >
                       <T text="Continuar" />
@@ -756,8 +859,8 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                     key={vaccine.id}
                     className={`flex items-center justify-between gap-4 rounded-2xl border p-4 transition ${
                       enabled
-                        ? "border-emerald-200 bg-emerald-50/60"
-                        : "border-border bg-white"
+                        ? "border-primary bg-primary/10 ring-1 ring-primary/30"
+                        : "border-border bg-card"
                     }`}
                   >
                     <div className="min-w-0 pr-4">
@@ -776,11 +879,11 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                       aria-label={`Activar ${vaccine.name}`}
                       onClick={() => toggleVaccine(vaccine.id)}
                       className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
-                        enabled ? "bg-emerald-500" : "bg-muted-foreground/30"
+                        enabled ? "bg-primary" : "bg-muted-foreground/30"
                       }`}
                     >
                       <span
-                        className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                        className={`inline-block h-5 w-5 rounded-full border border-border bg-background shadow-sm transition-transform ${
                           enabled ? "translate-x-6" : "translate-x-1"
                         }`}
                       />
@@ -801,10 +904,13 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
               </Button>
               <Button
                 type="button"
-                className="h-12 w-full rounded-lg bg-emerald-500 text-base font-semibold hover:bg-emerald-600"
+                className="h-12 w-full rounded-lg text-base font-semibold disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
                 onClick={handleContinueToSummary}
+                disabled={isSavingVaccines}
               >
-                <T text="Continuar" />
+                {isSavingVaccines
+                  ? translate("Guardando...")
+                  : translate("Continuar")}
               </Button>
               <Link
                 href="/dashboard"
@@ -818,7 +924,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
 
         {isStepFive && (
           <div className="mx-auto flex w-full max-w-5xl flex-col items-center gap-6 rounded-3xl border border-border/70 bg-background/95 px-6 py-10 shadow-sm sm:px-10">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 shadow-sm">
+            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10 text-primary shadow-sm">
               <Check className="h-10 w-10" />
             </div>
 
@@ -837,7 +943,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
               </p>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <div className="rounded-2xl border border-border bg-white p-5 shadow-sm">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
                   <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     <T text="Animales registrados" />
                   </p>
@@ -846,7 +952,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-white p-5 shadow-sm">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
                   <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     <T text="Corrales creados" />
                   </p>
@@ -855,7 +961,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   </p>
                 </div>
 
-                <div className="rounded-2xl border border-border bg-white p-5 shadow-sm">
+                <div className="rounded-2xl border border-border bg-card p-5 shadow-sm">
                   <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                     <T text="Vacunas seleccionadas" />
                   </p>
@@ -877,7 +983,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
               </Button>
               <Button
                 type="button"
-                className="h-12 w-full rounded-lg bg-emerald-500 text-base font-semibold hover:bg-emerald-600"
+                className="h-12 w-full rounded-lg text-base font-semibold"
                 onClick={() => router.push("/dashboard")}
               >
                 <T text="Ir al panel principal" />
@@ -909,7 +1015,11 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
               </button>
             </div>
 
-            <form onSubmit={handleCreate} className="mt-6 flex flex-col gap-4">
+            <form
+              onSubmit={handleCreate}
+              className="mt-6 flex flex-col gap-4"
+              noValidate
+            >
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="nombre">
                   <T text="Nombre" />
@@ -918,9 +1028,16 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   id="nombre"
                   required
                   value={nombre}
-                  onChange={(event) => setNombre(event.target.value)}
+                  aria-invalid={Boolean(nameError)}
+                  onChange={(event) => {
+                    setNombre(event.target.value);
+                    setNameError(null);
+                  }}
                   placeholder={translate("Corral 1")}
                 />
+                {nameError && (
+                  <p className="text-xs text-destructive">{nameError}</p>
+                )}
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -931,12 +1048,20 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   id="hectareas"
                   type="number"
                   min="0"
+                  max={MAX_CORRAL_SIZE}
                   step="0.01"
                   required
                   value={hectareas}
-                  onChange={(event) => setHectareas(event.target.value)}
+                  aria-invalid={Boolean(sizeError)}
+                  onChange={(event) => {
+                    setHectareas(event.target.value);
+                    setSizeError(null);
+                  }}
                   placeholder={translate("12.5")}
                 />
+                {sizeError && (
+                  <p className="text-xs text-destructive">{sizeError}</p>
+                )}
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -947,11 +1072,20 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   id="capacidadMaxima"
                   type="number"
                   min="1"
+                  max={MAX_CORRAL_CAPACITY}
+                  step="1"
                   required
                   value={capacidadMaxima}
-                  onChange={(event) => setCapacidadMaxima(event.target.value)}
+                  aria-invalid={Boolean(capacityError)}
+                  onChange={(event) => {
+                    setCapacidadMaxima(event.target.value);
+                    setCapacityError(null);
+                  }}
                   placeholder={translate("120")}
                 />
+                {capacityError && (
+                  <p className="text-xs text-destructive">{capacityError}</p>
+                )}
               </div>
 
               {formError && (
@@ -966,7 +1100,11 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                 >
                   <T text="Cancelar" />
                 </Button>
-                <Button type="submit" disabled={isSubmitting}>
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
+                >
                   {isSubmitting
                     ? translate("Guardando...")
                     : translate("Crear corral")}

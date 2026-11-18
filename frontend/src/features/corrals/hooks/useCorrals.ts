@@ -1,7 +1,8 @@
 import { useQuery } from "@powersync/react";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { corralCapacityForDisplay } from "../capacity";
 import type { AnimalRecord, CorralRecord } from "@/lib/powersync/schema";
 import type { Corral, CorralListResponse, CorralStatus } from "../types";
 
@@ -9,20 +10,19 @@ interface UseCorralsResult {
   list: CorralListResponse | null;
   isLoading: boolean;
   error: string | null;
-  refresh: () => void;
 }
 
 function decorate(
   corral: CorralRecord,
   occupied: { total: number; males: number; females: number },
 ): Corral {
-  const capacity = corral.capacity ?? 0;
+  const capacity = corralCapacityForDisplay(corral.capacity);
   const capacidadDisponible = Math.max(0, capacity - occupied.total);
   const ocupacionPorcentaje =
     capacity > 0 ? Math.round((occupied.total / capacity) * 100) : 0;
   return {
     id: corral.id,
-    name: corral.name ?? "",
+    name: corral.name?.trim() ?? "",
     size: corral.size ?? 0,
     capacity,
     status: (corral.status as CorralStatus) || "ACTIVE",
@@ -69,12 +69,9 @@ export function useCorrals(): UseCorralsResult {
     return { items, total: items.length };
   }, [animalsQuery.data, corralsQuery.data, userId]);
 
-  const refresh = useCallback(() => undefined, []);
-
   return {
     list,
     isLoading: corralsQuery.isFetching && corralsQuery.data.length === 0,
     error: corralsQuery.error ? "No se pudo cargar el listado de corrales" : null,
-    refresh,
   };
 }
