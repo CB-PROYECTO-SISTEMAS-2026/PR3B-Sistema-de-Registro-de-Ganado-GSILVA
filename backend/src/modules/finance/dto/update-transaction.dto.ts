@@ -43,7 +43,7 @@ export class UpdateTransactionDto {
     currency?: string;
 
     @IsOptional()
-    @IsDateString({}, { message: 'La fecha no es válida' })
+    @IsDateString({ strict: true }, { message: 'La fecha no es válida' })
     date?: string;
 
     @IsOptional()
