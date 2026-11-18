@@ -202,43 +202,49 @@ export default function CorralesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-6 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
             <T text="Gestión de Corrales" />
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             <T text="Administra la capacidad de cada corral y su ocupación actual." />
           </p>
         </div>
-        {canWrite && <div className="flex flex-wrap gap-3">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              setMoveNotice(null);
-              setIsMoveOpen(true);
-            }}
-          >
-            <Move className="h-4 w-4" />
-            <T text="Mover animales" />
-          </Button>
-          <Button
-            type="button"
-            onClick={() => {
-              setEditingCorral(null);
-              setName("");
-              setSize("");
-              setCapacity("");
-              setFormError(null);
-              setIsCreateOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            <T text="Agregar corral" />
-          </Button>
-        </div>}
+        {canWrite && (
+          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 md:flex md:w-auto md:flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 w-full text-xs sm:text-sm md:w-auto"
+              onClick={() => {
+                setMoveNotice(null);
+                setIsMoveOpen(true);
+              }}
+            >
+              <Move className="h-4 w-4" />
+              <T text="Mover animales" />
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-8 w-full text-xs sm:text-sm md:w-auto"
+              onClick={() => {
+                setEditingCorral(null);
+                setName("");
+                setSize("");
+                setCapacity("");
+                setFormError(null);
+                setIsCreateOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              <T text="Agregar corral" />
+            </Button>
+          </div>
+        )}
       </div>
 
       {moveNotice && (
@@ -320,19 +326,19 @@ export default function CorralesPage() {
       </div>
 
       <Card className="mt-6 gap-0 py-0">
-        <CardHeader className="border-b py-4">
-          <CardTitle>
+        <CardHeader className="border-b py-3 sm:py-4">
+          <CardTitle className="text-base sm:text-lg">
             <T text="Listado de Corrales" />
           </CardTitle>
         </CardHeader>
 
         {error && (
-          <p className="px-4 pt-3 text-sm text-destructive">
+          <p className="px-3 pt-3 text-sm text-destructive sm:px-4">
             {translate(error)}
           </p>
         )}
 
-        <div className="flex flex-col gap-3 p-4">
+        <div className="flex flex-col gap-3 p-3 sm:p-4">
           {isLoading ? (
             <p className="text-sm text-muted-foreground">
               <T text="Cargando corrales..." />

@@ -4,10 +4,10 @@ import { T, useT } from "@/i18n/LanguageProvider";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   Activity,
+  EllipsisVertical,
   Eye,
   Pencil,
   Plus,
-  Settings as SettingsIcon,
   ShoppingCart,
   Skull,
   Trash2,
@@ -20,6 +20,12 @@ import { StatCard } from "@/components/dashboard/StatCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { DataTable } from "@/components/data-table/DataTable";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { DataTableToolbar } from "@/components/data-table/DataTableToolbar";
@@ -163,54 +169,15 @@ function AnimalsLocalView() {
           </div>
         ),
         id: "actions",
-        cell: ({ row }) => {
-          const animal = row.original;
-          return (
-            <div className="flex items-center justify-end gap-1">
-              <Link
-                href={`/animals/detail?id=${animal.id}`}
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-                title={translate("Ver")}
-              >
-                <Eye className="h-4 w-4" />
-              </Link>
-              <Link
-                href={`/animals/edit?id=${animal.id}`}
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-                title={translate("Editar")}
-              >
-                <Pencil className="h-4 w-4" />
-              </Link>
-              {animal.status !== "DEAD" && (
-                <button
-                  type="button"
-                  onClick={() => setDeathAnimal(animal)}
-                  className="rounded-md p-1.5 text-destructive hover:bg-destructive/10"
-                  title={translate("Registrar muerte")}
-                >
-                  <Skull className="h-4 w-4" />
-                </button>
-              )}
-              {animal.status !== "INACTIVE" && animal.status !== "DEAD" && (
-                <button
-                  type="button"
-                  onClick={() => handleDeactivate(animal)}
-                  className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-                  title={translate("Dar de baja")}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              )}
-              <button
-                type="button"
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-                title={translate("Más opciones")}
-              >
-                <SettingsIcon className="h-4 w-4" />
-              </button>
-            </div>
-          );
-        },
+        cell: ({ row }) => (
+          <div className="flex justify-end">
+            <AnimalActionsMenu
+              animal={row.original}
+              onRegisterDeath={setDeathAnimal}
+              onDeactivate={handleDeactivate}
+            />
+          </div>
+        ),
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -227,28 +194,37 @@ function AnimalsLocalView() {
       ? Math.round((summary.male / summary.active) * 100)
       : 0;
 
+  const animals = list?.items ?? [];
+
   return (
-    <div className="mx-auto max-w-7xl px-6 py-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+        <div className="min-w-0">
+          <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
             <T text="Gestión de Animales" />
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             <T text="Administra tu ganado y registra información detallada" />
           </p>
         </div>
-        <div className="flex gap-3">
+        <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 md:flex md:w-auto md:flex-wrap">
           <Button
             type="button"
             variant="outline"
+            size="sm"
+            className="h-8 w-full text-xs sm:text-sm md:h-8 md:w-auto"
             onClick={() => setImportDialogOpen(true)}
           >
             <Upload className="h-4 w-4" />
-            <T text="Carga Masiva Avanzada" />
+            <span className="md:hidden">{translate("Carga Masiva")}</span>
+            <span className="hidden md:inline">
+              {translate("Carga Masiva Avanzada")}
+            </span>
           </Button>
           <Button
             type="button"
+            size="sm"
+            className="h-8 w-full text-xs sm:text-sm md:h-8 md:w-auto"
             render={<Link href="/animals/new" />}
             nativeButton={false}
           >
@@ -311,7 +287,7 @@ function AnimalsLocalView() {
             }}
             options={CATEGORY_LABEL}
             emptyLabel={translate("Todas las categorías")}
-            triggerClassName="w-[200px]"
+            triggerClassName="w-full sm:w-[200px]"
           />
 
           <LabeledSelect<AnimalBreed>
@@ -322,7 +298,7 @@ function AnimalsLocalView() {
             }}
             options={BREED_LABEL}
             emptyLabel={translate("Todas las razas")}
-            triggerClassName="w-[180px]"
+            triggerClassName="w-full sm:w-[180px]"
           />
 
           <LabeledSelect<AnimalStatus>
@@ -333,7 +309,7 @@ function AnimalsLocalView() {
             }}
             options={STATUS_LABEL}
             emptyLabel={translate("Todos los estados")}
-            triggerClassName="w-[180px]"
+            triggerClassName="w-full sm:w-[180px]"
           />
         </DataTableToolbar>
 
@@ -343,13 +319,88 @@ function AnimalsLocalView() {
           </p>
         )}
 
-        <div className="overflow-x-auto">
+        <div className="hidden overflow-x-auto md:block">
           <DataTable
             columns={columns}
-            data={list?.items ?? []}
+            data={animals}
             isLoading={isLoading}
             emptyMessage="No hay animales que coincidan con la búsqueda."
           />
+        </div>
+
+        <div className="md:hidden">
+          {isLoading ? (
+            <p className="p-4 text-center text-sm text-muted-foreground">
+              <T text="Cargando..." />
+            </p>
+          ) : animals.length === 0 ? (
+            <p className="p-4 text-center text-sm text-muted-foreground">
+              <T text="No hay animales que coincidan con la búsqueda." />
+            </p>
+          ) : (
+            <ul className="divide-y">
+              {animals.map((animal) => (
+                <li key={animal.id} className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">
+                        {animal.name || animal.tag}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {animal.tag}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className={STATUS_BADGE_CLASS[animal.status]}
+                      >
+                        {translate(STATUS_LABEL[animal.status])}
+                      </Badge>
+                      <AnimalActionsMenu
+                        animal={animal}
+                        onRegisterDeath={setDeathAnimal}
+                        onDeactivate={handleDeactivate}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs sm:text-sm">
+                    <div>
+                      <p className="text-[11px] text-muted-foreground sm:text-xs">
+                        <T text="Categoría" />
+                      </p>
+                      <p>
+                        {animal.category
+                          ? translate(CATEGORY_LABEL[animal.category])
+                          : "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-muted-foreground sm:text-xs">
+                        <T text="Raza" />
+                      </p>
+                      <p>
+                        {animal.breed
+                          ? translate(BREED_LABEL[animal.breed])
+                          : "—"}
+                      </p>
+                    </div>
+                    <div className="col-span-2">
+                      <p className="text-[11px] text-muted-foreground sm:text-xs">
+                        <T text="Fecha de Nacimiento" />
+                      </p>
+                      <p>
+                        {animal.birthDate
+                          ? formatCalendarDate(animal.birthDate)
+                          : "—"}
+                      </p>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <DataTablePagination
@@ -375,5 +426,64 @@ function AnimalsLocalView() {
         }}
       />
     </div>
+  );
+}
+
+function AnimalActionsMenu({
+  animal,
+  onRegisterDeath,
+  onDeactivate,
+}: {
+  animal: Animal;
+  onRegisterDeath: (animal: Animal) => void;
+  onDeactivate: (animal: Animal) => void | Promise<void>;
+}) {
+  const translate = useT();
+  const label = animal.name || animal.tag;
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`${translate("Acciones")} · ${label}`}
+        title={translate("Acciones")}
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <EllipsisVertical className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuItem
+          render={<Link href={`/animals/detail?id=${animal.id}`} />}
+        >
+          <Eye />
+          <T text="Ver" />
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          render={<Link href={`/animals/edit?id=${animal.id}`} />}
+        >
+          <Pencil />
+          <T text="Editar" />
+        </DropdownMenuItem>
+        {animal.status !== "DEAD" && (
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => onRegisterDeath(animal)}
+          >
+            <Skull />
+            <T text="Registrar muerte" />
+          </DropdownMenuItem>
+        )}
+        {animal.status !== "INACTIVE" && animal.status !== "DEAD" && (
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => {
+              void onDeactivate(animal);
+            }}
+          >
+            <Trash2 />
+            <T text="Dar de baja" />
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

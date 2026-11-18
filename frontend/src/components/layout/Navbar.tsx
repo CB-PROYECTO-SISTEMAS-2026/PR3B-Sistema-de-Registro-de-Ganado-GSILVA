@@ -32,16 +32,24 @@ export function Navbar() {
 
   if (!user) return null;
 
+  const subtitle =
+    user.role === "OWNER"
+      ? translate("Plataforma Ganadera")
+      : `${translate("Mi espacio")} · ${translate(roleLabels[user.role] ?? "Colaborador")}`;
+
   return (
-    <header className="flex items-center justify-between border-b bg-card px-6 py-3">
-      <span className="text-sm text-muted-foreground">
-        {user.role === "OWNER"
-          ? translate("Plataforma Ganadera")
-          : `${translate("Mi espacio")} · ${translate(roleLabels[user.role] ?? "Colaborador")}`}
+    <header className="flex min-w-0 items-center justify-between gap-2 border-b bg-card px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
+      <span
+        className="min-w-0 truncate text-sm text-muted-foreground"
+        title={subtitle}
+      >
+        {subtitle}
       </span>
 
-      <div className="flex items-center gap-3">
-        <LanguageSwitcher />
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
+        <div className="hidden md:block">
+          <LanguageSwitcher />
+        </div>
         <div className="relative [&>button>svg:first-child]:opacity-0">
           <AssignedTasksNotice key={user.id} />
           <ClipboardList
@@ -50,7 +58,9 @@ export function Navbar() {
           />
         </div>
         {user.role !== "PARTNER" && <NotificationBell />}
-        <ThemeToggle />
+        <div className="hidden sm:block">
+          <ThemeToggle />
+        </div>
 
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -62,13 +72,26 @@ export function Navbar() {
               </AvatarFallback>
             </Avatar>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="min-w-48">
             <DropdownMenuGroup>
               <DropdownMenuLabel>
                 {user.firstName} {user.lastName}
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            <div className="space-y-2 px-2 py-1.5 md:hidden">
+              <p className="text-xs text-muted-foreground">
+                <T text="Idioma" />
+              </p>
+              <LanguageSwitcher />
+            </div>
+            <div className="flex items-center justify-between gap-2 px-2 py-1.5 sm:hidden">
+              <p className="text-xs text-muted-foreground">
+                <T text="Tema" />
+              </p>
+              <ThemeToggle />
+            </div>
+            <DropdownMenuSeparator className="md:hidden" />
             <DropdownMenuItem render={<Link href="/settings" />}>
               <T text="Configuración" />
             </DropdownMenuItem>

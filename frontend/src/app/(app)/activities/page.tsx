@@ -12,13 +12,21 @@ import {
   Check,
   CheckCircle2,
   Clock3,
+  EllipsisVertical,
   Pencil,
   Plus,
+  RotateCcw,
   Syringe,
   Trash2,
   TrendingUp,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ApiError } from "@/lib/api/client";
@@ -315,21 +323,25 @@ export default function ActivitiesPage() {
   ).length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted-foreground">
+    <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground sm:text-sm">
             <T text="Planificación de la granja" />
           </p>
-          <h1 className="text-3xl font-semibold">
+          <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
             <T text="Actividades" />
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             <T text="Registro de todas las actividades del ganado" />
           </p>
         </div>
-        <Button onClick={() => setRegistrationOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
+        <Button
+          size="sm"
+          className="h-8 w-full text-xs sm:text-sm md:w-auto"
+          onClick={() => setRegistrationOpen(true)}
+        >
+          <Plus className="h-4 w-4" />
           <T text="Registrar Actividad" />
         </Button>
       </div>
@@ -401,11 +413,11 @@ export default function ActivitiesPage() {
           tint="neutral"
         />
       </section>
-      <div className="flex flex-wrap gap-2">
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
         <button
           type="button"
           onClick={() => setFilters({ ...filters, category: "" })}
-          className={`rounded-full border px-3 py-1.5 text-sm ${filters.category === "" ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground"}`}
+          className={`shrink-0 rounded-full border px-2.5 py-1 text-xs sm:px-3 sm:py-1.5 sm:text-sm ${filters.category === "" ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground"}`}
         >
           <T text="Todas" />
         </button>
@@ -414,7 +426,7 @@ export default function ActivitiesPage() {
             key={category}
             type="button"
             onClick={() => setFilters({ ...filters, category })}
-            className={`rounded-full border px-3 py-1.5 text-sm ${filters.category === category ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground"}`}
+            className={`shrink-0 rounded-full border px-2.5 py-1 text-xs sm:px-3 sm:py-1.5 sm:text-sm ${filters.category === category ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground"}`}
           >
             {translate(label)}
           </button>
@@ -553,10 +565,11 @@ export default function ActivitiesPage() {
               <T text="Persona encargada de realizar la actividad. Puedes dejarla sin asignar." />
             </span>
           </label>
-          <div className="flex justify-end gap-2 md:col-span-2">
+          <div className="grid grid-cols-1 gap-2 md:col-span-2 md:flex md:justify-end">
             <Button
               type="button"
               variant="outline"
+              className="w-full md:w-auto"
               onClick={() => {
                 setShowForm(false);
                 setEditingActivityId(null);
@@ -564,7 +577,7 @@ export default function ActivitiesPage() {
             >
               <T text="Cancelar" />
             </Button>
-            <Button type="submit">
+            <Button type="submit" className="w-full md:w-auto">
               {editingActivityId
                 ? translate("Guardar cambios")
                 : translate("Crear actividad")}
@@ -572,9 +585,9 @@ export default function ActivitiesPage() {
           </div>
         </form>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap">
         <select
-          className="h-9 rounded-lg border bg-background px-3 text-sm"
+          className="h-9 w-full rounded-lg border bg-background px-3 text-sm lg:w-auto"
           value={filters.priority}
           onChange={(e) => setFilters({ ...filters, priority: e.target.value })}
         >
@@ -588,7 +601,7 @@ export default function ActivitiesPage() {
           ))}
         </select>
         <select
-          className="h-9 rounded-lg border bg-background px-3 text-sm"
+          className="h-9 w-full rounded-lg border bg-background px-3 text-sm lg:w-auto"
           value={filters.category}
           onChange={(e) => setFilters({ ...filters, category: e.target.value })}
         >
@@ -603,7 +616,7 @@ export default function ActivitiesPage() {
         </select>
         {user?.role === "OWNER" && (
           <select
-            className="h-9 rounded-lg border bg-background px-3 text-sm"
+            className="h-9 w-full rounded-lg border bg-background px-3 text-sm sm:col-span-2 lg:col-span-1 lg:w-auto"
             value={filters.mine}
             onChange={(e) => setFilters({ ...filters, mine: e.target.value })}
           >
@@ -617,16 +630,16 @@ export default function ActivitiesPage() {
         )}
       </div>
       <div className="overflow-hidden rounded-xl border bg-card">
-        <div className="flex items-center gap-2 border-b p-4">
-          <CalendarDays className="h-5 w-5 text-primary" />
-          <h2 className="font-semibold">
+        <div className="flex items-center gap-2 border-b p-3 sm:p-4">
+          <CalendarDays className="h-4 w-4 shrink-0 text-primary sm:h-5 sm:w-5" />
+          <h2 className="min-w-0 truncate text-sm font-semibold sm:text-base">
             <T text="Listado de actividades (" />
             {activities.length})
           </h2>
         </div>
         <div className="divide-y">
           {activities.length === 0 ? (
-            <p className="p-10 text-center text-sm text-muted-foreground">
+            <p className="p-6 text-center text-sm text-muted-foreground sm:p-10">
               <T text="No hay actividades con estos filtros." />
             </p>
           ) : (
@@ -634,25 +647,48 @@ export default function ActivitiesPage() {
               <div
                 key={item.id}
                 id={`activity-${item.id}`}
-                className="flex flex-wrap items-center justify-between gap-4 p-4"
+                className="flex flex-col gap-3 p-3 sm:p-4 md:flex-row md:items-start md:justify-between md:gap-4"
               >
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-medium">{item.title}</h3>
-                    <span className="rounded-full border px-2 py-0.5 text-xs font-semibold">{item.status === "PENDING" ? "Pendiente" : item.status === "COMPLETED" ? "Completada" : "Cancelada"}</span>
-                    <span className="rounded-full bg-muted px-2 py-0.5 text-xs">
-                      {translate(categoryLabels[item.category])}
-                    </span>
-                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs">
-                      {translate(priorityLabels[item.priority])}
-                    </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2 md:block">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <h3 className="text-sm font-medium sm:text-base">
+                          {item.title}
+                        </h3>
+                        <span className="rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:text-xs">
+                          {item.status === "PENDING"
+                            ? translate("Pendiente")
+                            : item.status === "COMPLETED"
+                              ? translate("Completada")
+                              : translate("Cancelada")}
+                        </span>
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] sm:text-xs">
+                          {translate(categoryLabels[item.category])}
+                        </span>
+                        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] sm:text-xs">
+                          {translate(priorityLabels[item.priority])}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="shrink-0 md:hidden">
+                      <ActivityActionsMenu
+                        item={item}
+                        onEdit={edit}
+                        onComplete={complete}
+                        onReopen={(activity) =>
+                          void changeTaskStatus(activity, "PENDING")
+                        }
+                        onDelete={(id) => void remove(id)}
+                      />
+                    </div>
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
                     {item.description || translate("Sin descripción")}{" "}
                     {item.expirationDate &&
                       `· Límite: ${new Date(item.expirationDate).toLocaleDateString(locale)}`}
                   </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
                     <T text="Responsable:" />{" "}
                     {item.User_Activity_responsibleIdToUser
                       ? `${item.User_Activity_responsibleIdToUser.firstName} ${item.User_Activity_responsibleIdToUser.lastName}`
@@ -662,7 +698,7 @@ export default function ActivitiesPage() {
                   {item.Vaccination?.VaccinationDetail.map((detail) => (
                     <p
                       key={detail.Vaccine.name}
-                      className="mt-1 text-xs text-muted-foreground"
+                      className="mt-1 text-[11px] text-muted-foreground sm:text-xs"
                     >
                       <T text="Vacuna:" />
                       {detail.Vaccine.name}
@@ -671,10 +707,10 @@ export default function ActivitiesPage() {
                         : ""}
                     </p>
                   ))}
-                  {item.Weighting?.details.map((detail) => (
+                  {item.weighting?.details.map((detail) => (
                     <p
                       key={detail.Animal.id}
-                      className="mt-1 text-xs text-muted-foreground"
+                      className="mt-1 text-[11px] text-muted-foreground sm:text-xs"
                     >
                       {detail.Animal.tag}: {detail.weight}
                       <T text="kg" />
@@ -685,7 +721,7 @@ export default function ActivitiesPage() {
                     </p>
                   ))}
                   {item.Breeding && (
-                    <p className="mt-1 text-xs text-muted-foreground">
+                    <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
                       <T text="Toro:" />
                       {item.Breeding.Father?.tag ?? translate("No disponible")}
                       <T text="· Vaca:" />
@@ -695,43 +731,50 @@ export default function ActivitiesPage() {
                         : ""}
                     </p>
                   )}
-                  {(item.Vaccination?.observation || item.Weighting?.observation || item.Calving?.observation || item.PregnancyCheck?.observation || item.PregnancyLoss?.observation) && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">Observaciones: {item.Vaccination?.observation || item.Weighting?.observation || item.Calving?.observation || item.PregnancyCheck?.observation || item.PregnancyLoss?.observation}</p>}
+                  {(item.Vaccination?.observation ||
+                    item.weighting?.observation ||
+                    item.Calving?.observation ||
+                    item.PregnancyCheck?.observation ||
+                    item.PregnancyLoss?.observation) && (
+                    <p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground sm:text-sm">
+                      Observaciones:{" "}
+                      {item.Vaccination?.observation ||
+                        item.weighting?.observation ||
+                        item.Calving?.observation ||
+                        item.PregnancyCheck?.observation ||
+                        item.PregnancyLoss?.observation}
+                    </p>
+                  )}
                 </div>
-                <div className="flex gap-2">
-                  <Button
-                    size="icon"
-                    variant="outline"
-                    title={translate("Editar actividad")}
-                    onClick={() => edit(item)}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
+                <div className="hidden shrink-0 items-center gap-2 md:flex">
                   {item.status === "PENDING" && (
-                      <Button
-                        variant="outline"
-                        title={translate("Completar registro")}
-                        onClick={() => complete(item)}
-                      >
-                        <Check className="h-4 w-4" />
-                        Completar actividad
-                      </Button>
-                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      title={translate("Completar registro")}
+                      onClick={() => complete(item)}
+                    >
+                      <Check className="h-4 w-4" />
+                      <T text="Completar" />
+                    </Button>
+                  )}
                   {item.status === "COMPLETED" && (
-                    <><span
-                      className="inline-flex size-9 items-center justify-center rounded-md bg-primary/10 text-primary"
+                    <span
+                      className="inline-flex size-8 items-center justify-center rounded-md bg-primary/10 text-primary"
                       title={translate("Completada")}
                     >
                       <CheckCircle2 className="h-4 w-4" />
-                    </span><Button variant="outline" onClick={() => void changeTaskStatus(item, "PENDING")}>Reabrir tarea</Button></>
+                    </span>
                   )}
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    title={translate("Eliminar")}
-                    onClick={() => void remove(item.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  <ActivityActionsMenu
+                    item={item}
+                    onEdit={edit}
+                    onComplete={complete}
+                    onReopen={(activity) =>
+                      void changeTaskStatus(activity, "PENDING")
+                    }
+                    onDelete={(id) => void remove(id)}
+                  />
                 </div>
               </div>
             ))
@@ -739,6 +782,59 @@ export default function ActivitiesPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function ActivityActionsMenu({
+  item,
+  onEdit,
+  onComplete,
+  onReopen,
+  onDelete,
+}: {
+  item: Activity;
+  onEdit: (activity: Activity) => void;
+  onComplete: (activity: Activity) => void;
+  onReopen: (activity: Activity) => void;
+  onDelete: (id: string) => void;
+}) {
+  const translate = useT();
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`${translate("Acciones")} · ${item.title}`}
+        title={translate("Acciones")}
+        className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+      >
+        <EllipsisVertical className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        <DropdownMenuItem onClick={() => onEdit(item)}>
+          <Pencil />
+          <T text="Editar actividad" />
+        </DropdownMenuItem>
+        {item.status === "PENDING" && (
+          <DropdownMenuItem onClick={() => onComplete(item)}>
+            <Check />
+            <T text="Completar actividad" />
+          </DropdownMenuItem>
+        )}
+        {item.status === "COMPLETED" && (
+          <DropdownMenuItem onClick={() => onReopen(item)}>
+            <RotateCcw />
+            <T text="Reabrir tarea" />
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem
+          variant="destructive"
+          onClick={() => onDelete(item.id)}
+        >
+          <Trash2 />
+          <T text="Eliminar" />
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -761,16 +857,16 @@ function ActivityMetric({
         ? "bg-blue-500/10 text-blue-600"
         : "bg-muted text-muted-foreground";
   return (
-    <div className="rounded-lg border bg-card p-4">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold uppercase text-muted-foreground">
+    <div className="rounded-lg border bg-card p-3 sm:p-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-[11px] font-semibold uppercase text-muted-foreground sm:text-xs">
           {translate(label)}
         </p>
-        <span className={`rounded-md p-2 ${tone}`}>
+        <span className={`shrink-0 rounded-md p-1.5 sm:p-2 ${tone}`}>
           <Icon className="h-4 w-4" />
         </span>
       </div>
-      <p className="mt-2 text-2xl font-semibold">{value}</p>
+      <p className="mt-2 text-xl font-semibold sm:text-2xl">{value}</p>
     </div>
   );
 }
@@ -785,15 +881,15 @@ function ReadOnlyActivities({
   const locale = useLocale();
   const translate = useT();
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6 md:p-8">
+    <div className="mx-auto max-w-5xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
       <header className="space-y-1">
-        <p className="text-sm font-medium text-primary">
+        <p className="text-xs font-medium text-primary sm:text-sm">
           <T text="Planificación de la granja" />
         </p>
-        <h1 className="text-3xl font-semibold">
+        <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
           <T text="Actividades" />
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-xs text-muted-foreground sm:text-sm">
           <T text="Consulta las actividades registradas para el equipo." />
         </p>
       </header>
@@ -803,7 +899,7 @@ function ReadOnlyActivities({
         </p>
       )}
       <section className="overflow-hidden rounded-lg border bg-card">
-        <div className="flex items-center gap-3 border-b p-5">
+        <div className="flex items-center gap-2 border-b p-3 sm:gap-3 sm:p-5">
           <CalendarDays className="h-5 w-5 text-primary" />
           <h2 className="font-semibold">
             <T text="Actividades disponibles" />{" "}
@@ -827,7 +923,7 @@ function ReadOnlyActivities({
             {activities.map((item) => (
               <article
                 key={item.id}
-                className="flex flex-wrap items-start justify-between gap-4 p-5"
+                className="flex flex-col gap-3 p-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between sm:gap-4 sm:p-5"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
