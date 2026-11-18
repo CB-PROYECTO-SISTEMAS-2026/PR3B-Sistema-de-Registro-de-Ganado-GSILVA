@@ -1,9 +1,10 @@
 import { ActivityCategory, ActivityPriority } from '../../../generated/prisma/enums';
-import { IsArray, IsDateString, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class CreateActivityDto {
   @IsOptional() @IsUUID() id?: string;
-  @IsString() title!: string;
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value) @IsString() @IsNotEmpty() title!: string;
   @IsOptional() @IsString() description?: string;
   @IsEnum(ActivityPriority) priority!: ActivityPriority;
   @IsEnum(ActivityCategory) category!: ActivityCategory;

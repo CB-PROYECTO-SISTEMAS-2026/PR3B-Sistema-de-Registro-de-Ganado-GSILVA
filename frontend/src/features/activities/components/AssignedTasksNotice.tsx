@@ -1,24 +1,44 @@
 "use client";
+import { useLocale } from "next-intl";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogDescription,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { listActivities, type Activity, type ActivityPriority } from "../api";
 import { activityToday } from "../dates";
 
-const priorities: Record<ActivityPriority, string> = { HIGH: "Alta", MEDIUM: "Media", LOW: "Baja" };
-const priorityOrder: Record<ActivityPriority, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+const priorities: Record<ActivityPriority, string> = {
+  HIGH: "Alta",
+  MEDIUM: "Media",
+  LOW: "Baja",
+};
+const priorityOrder: Record<ActivityPriority, number> = {
+  HIGH: 0,
+  MEDIUM: 1,
+  LOW: 2,
+};
 
 export function AssignedTasksNotice() {
+  const locale = useLocale();
+  const translate = useT();
   const { token, user } = useAuth();
   const [tasks, setTasks] = useState<Activity[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [view, setView] = useState("PENDING");
+  const pendingCount = tasks.filter(task => task.status === "PENDING").length;
+  const visibleTasks = tasks.filter(task => view === "ALL" || task.status === view);
   const seen = useRef(new Set<string>());
   const userId = user?.id;
 
@@ -28,11 +48,16 @@ export function AssignedTasksNotice() {
     let pending = false;
     const storageKey = `arreo:assigned-tasks:${userId}`;
     try {
-      const stored: unknown = JSON.parse(sessionStorage.getItem(storageKey) ?? "[]");
+      const stored: unknown = JSON.parse(
+        sessionStorage.getItem(storageKey) ?? "[]",
+      );
       if (Array.isArray(stored)) {
-        for (const id of stored) if (typeof id === "string") seen.current.add(id);
+        for (const id of stored)
+          if (typeof id === "string") seen.current.add(id);
       }
-    } catch { /* The notice also works when browser storage is unavailable. */ }
+    } catch {
+      /* The notice also works when browser storage is unavailable. */
+    }
 
     async function load() {
       if (pending) return;
@@ -40,17 +65,28 @@ export function AssignedTasksNotice() {
       try {
         const items = await listActivities(token!, { mine: "true" });
         if (cancelled) return;
-        const assigned = items.filter((item) => item.responsibleId === userId && item.status === "PENDING");
-        assigned.sort((a, b) =>
-          (a.expirationDate?.slice(0, 10) ?? "9999-12-31").localeCompare(b.expirationDate?.slice(0, 10) ?? "9999-12-31") ||
-          priorityOrder[a.priority] - priorityOrder[b.priority],
+        const assigned = items.filter(
+          (item) => item.responsibleId === userId,
+        );
+        assigned.sort(
+          (a, b) =>
+            (a.expirationDate?.slice(0, 10) ?? "9999-12-31").localeCompare(
+              b.expirationDate?.slice(0, 10) ?? "9999-12-31",
+            ) || priorityOrder[a.priority] - priorityOrder[b.priority],
         );
         setTasks(assigned);
         setError(false);
-        if (assigned.some((item) => !seen.current.has(item.id))) {
+        if (assigned.some((item) => item.status === "PENDING" && !seen.current.has(item.id))) {
           setOpen(true);
           assigned.forEach((item) => seen.current.add(item.id));
-          try { sessionStorage.setItem(storageKey, JSON.stringify([...seen.current])); } catch { /* Storage is optional. */ }
+          try {
+            sessionStorage.setItem(
+              storageKey,
+              JSON.stringify([...seen.current]),
+            );
+          } catch {
+            /* Storage is optional. */
+          }
         }
       } catch {
         if (!cancelled) setError(true);
@@ -64,14 +100,18 @@ export function AssignedTasksNotice() {
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") void load();
     }, 60_000);
-    const reload = () => { void load(); };
+    const reload = () => {
+      void load();
+    };
     window.addEventListener("focus", reload);
     window.addEventListener("online", reload);
+    window.addEventListener("arreo:activities-changed", reload);
     return () => {
       cancelled = true;
       window.clearInterval(interval);
       window.removeEventListener("focus", reload);
       window.removeEventListener("online", reload);
+      window.removeEventListener("arreo:activities-changed", reload);
     };
   }, [token, userId, refresh]);
 
@@ -80,57 +120,131 @@ export function AssignedTasksNotice() {
       <Button
         type="button"
         variant="ghost"
-        onClick={() => { setOpen(true); setRefresh((value) => value + 1); }}
+        onClick={() => {
+          setOpen(true);
+          setRefresh((value) => value + 1);
+        }}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={error ? "Mis tareas: no se pudo actualizar" : loading ? "Mis tareas: cargando" : `Mis tareas: ${tasks.length} pendientes`}
-        title="Mis tareas asignadas"
+        aria-label={
+          error
+            ? translate("Mis tareas: no se pudo actualizar")
+            : loading
+              ? translate("Mis tareas: cargando")
+              : `Mis tareas: ${pendingCount} pendientes`
+        }
+        title={translate("Mis tareas asignadas")}
         className="relative gap-2"
       >
         <Bell aria-hidden="true" />
-        <span className="hidden sm:inline">Mis tareas</span>
-        <span className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground" aria-hidden="true">
-          {error ? "!" : loading ? "…" : tasks.length}
+        <span className="hidden sm:inline">
+          <T text="Mis tareas" />
+        </span>
+        <span
+          className="rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground"
+          aria-hidden="true"
+        >
+          {error ? "!" : loading ? "…" : pendingCount}
         </span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup className="max-h-[85vh] max-w-xl overflow-y-auto">
-          <DialogTitle>Mis tareas asignadas</DialogTitle>
-          <DialogDescription>Actividades pendientes a tu nombre.</DialogDescription>
-          {loading && <p role="status" className="mt-4 text-sm text-muted-foreground">Consultando tus tareas...</p>}
+          <DialogTitle>
+            <T text="Mis tareas asignadas" />
+          </DialogTitle>
+          <DialogDescription>
+            Actividades asignadas a tu nombre y su estado actual. El contador muestra solo las pendientes.
+          </DialogDescription>
+          <div className="mt-4 flex gap-2">{[["PENDING", "Pendientes"], ["COMPLETED", "Completadas"], ["ALL", "Todas"]].map(([value, label]) => <Button key={value} variant={view === value ? "default" : "outline"} onClick={() => setView(value)} aria-pressed={view === value}>{label} ({tasks.filter(task => value === "ALL" || task.status === value).length})</Button>)}</div>
+          {!loading && !error && pendingCount === 0 && tasks.some(task => task.status === "COMPLETED") && <p className="mt-3 text-sm text-muted-foreground">Tienes actividades asignadas que ya figuran como completadas. Puedes consultarlas en Completadas; si se registraron antes de realizarlas, usa Reabrir tarea en Actividades.</p>}
+          {loading && (
+            <p role="status" className="mt-4 text-sm text-muted-foreground">
+              <T text="Consultando tus tareas..." />
+            </p>
+          )}
           {error && (
-            <div role="alert" className="mt-4 rounded-md border border-destructive/40 p-3 text-sm">
-              <p>No se pudieron actualizar tus tareas. Comprueba tu conexión.</p>
-              <Button type="button" variant="outline" className="mt-2" onClick={() => setRefresh((value) => value + 1)}>
-                <RefreshCw aria-hidden="true" /> Reintentar
+            <div
+              role="alert"
+              className="mt-4 rounded-md border border-destructive/40 p-3 text-sm"
+            >
+              <p>
+                <T text="No se pudieron actualizar tus tareas. Comprueba tu conexión." />
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-2"
+                onClick={() => setRefresh((value) => value + 1)}
+              >
+                <RefreshCw aria-hidden="true" />
+                <T text="Reintentar" />
               </Button>
             </div>
           )}
-          {!loading && !error && tasks.length === 0 && <p className="py-6 text-sm text-muted-foreground">No tienes tareas pendientes asignadas.</p>}
-          {tasks.length > 0 && (
+          {!loading && !error && visibleTasks.length === 0 && (
+            <p className="py-6 text-sm text-muted-foreground">
+              No hay tareas en esta vista.
+            </p>
+          )}
+          {visibleTasks.length > 0 && (
             <div className="mt-4 space-y-3">
-              {error && <p className="text-xs text-muted-foreground">Última información disponible:</p>}
-              {tasks.map((task) => {
+              {error && (
+                <p className="text-xs text-muted-foreground">
+                  <T text="Última información disponible:" />
+                </p>
+              )}
+              {visibleTasks.map((task) => {
                 const deadline = task.expirationDate?.slice(0, 10);
                 const overdue = Boolean(deadline && deadline < activityToday());
                 return (
-                  <article key={task.id} className="space-y-2 rounded-lg border p-4">
+                  <article
+                    key={task.id}
+                    className="space-y-2 rounded-lg border p-4"
+                  >
                     <h3 className="break-words font-medium">{task.title}</h3>
-                    {task.description && <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{task.description}</p>}
+                    <p className="text-sm font-semibold">{task.status === "PENDING" ? "Pendiente" : task.status === "COMPLETED" ? "Completada" : "Cancelada"}</p>
+                    {task.description && (
+                      <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
+                        {task.description}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                      <span>Prioridad: {priorities[task.priority]}</span>
-                      <span className={overdue ? "font-medium text-destructive" : "text-muted-foreground"}>
-                        {deadline ? `${overdue ? "Vencida" : "Vence"}: ${new Date(`${deadline}T12:00:00`).toLocaleDateString("es-BO")}` : "Sin fecha de expiración"}
+                      <span>
+                        <T text="Prioridad:" /> {priorities[task.priority]}
+                      </span>
+                      <span
+                        className={
+                          overdue
+                            ? "font-medium text-destructive"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {deadline
+                          ? `${overdue ? "Vencida" : "Vence"}: ${new Date(`${deadline}T12:00:00`).toLocaleDateString(locale)}`
+                          : translate("Sin fecha de expiración")}
                       </span>
                     </div>
+                    <Link href={`/activities#activity-${task.id}`} onClick={() => setOpen(false)} className="inline-block text-sm text-primary">{task.status === "PENDING" ? "Ir a completar actividad" : "Ver actividad"}</Link>
                   </article>
                 );
               })}
             </div>
           )}
           <div className="mt-5 flex justify-end gap-2 border-t pt-4">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cerrar</Button>
-            <Button render={<Link href="/activities" />} nativeButton={false} onClick={() => setOpen(false)}>Ir a actividades</Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setOpen(false)}
+            >
+              <T text="Cerrar" />
+            </Button>
+            <Button
+              render={<Link href="/activities" />}
+              nativeButton={false}
+              onClick={() => setOpen(false)}
+            >
+              <T text="Ir a actividades" />
+            </Button>
           </div>
         </DialogPopup>
       </Dialog>

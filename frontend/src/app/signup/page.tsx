@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -12,8 +13,10 @@ import {
   STRONG_PASSWORD_HINT,
   STRONG_PASSWORD_PATTERN,
 } from "@/lib/validation/password";
+import { NAME_REGEX } from "@/lib/validation/formats";
 
 export default function SignupPage() {
+  const translate = useT();
   const router = useRouter();
   const { signup } = useAuth();
   const [firstName, setFirstName] = useState("");
@@ -23,23 +26,50 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [nameErrors, setNameErrors] = useState<{
+    firstName?: string;
+    secondName?: string;
+    lastName?: string;
+  }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    const trimmedFirstName = firstName.trim();
+    const trimmedSecondName = secondName.trim();
+    const trimmedLastName = lastName.trim();
+    const nextNameErrors: typeof nameErrors = {};
+    if (trimmedFirstName.length < 2 || !NAME_REGEX.test(trimmedFirstName)) {
+      nextNameErrors.firstName =
+        "Ingresa un nombre válido con letras, espacios, guiones o apóstrofos.";
+    }
+    if (trimmedSecondName && !NAME_REGEX.test(trimmedSecondName)) {
+      nextNameErrors.secondName =
+        "El segundo nombre solo puede contener letras, espacios, guiones o apóstrofos.";
+    }
+    if (trimmedLastName.length < 2 || !NAME_REGEX.test(trimmedLastName)) {
+      nextNameErrors.lastName =
+        "Ingresa un apellido válido con letras, espacios, guiones o apóstrofos.";
+    }
+    setNameErrors(nextNameErrors);
+    if (Object.keys(nextNameErrors).length > 0) return;
 
     if (password !== confirmPassword) {
       setError("Las contraseñas no coinciden");
+      return;
+    }
+    if (!new RegExp(STRONG_PASSWORD_PATTERN).test(password)) {
+      setError(STRONG_PASSWORD_HINT);
       return;
     }
 
     setIsSubmitting(true);
     try {
       await signup({
-        firstName,
-        secondName: secondName || undefined,
-        lastName,
+        firstName: trimmedFirstName,
+        secondName: trimmedSecondName || undefined,
+        lastName: trimmedLastName,
         email,
         password,
       });
@@ -56,47 +86,81 @@ export default function SignupPage() {
   return (
     <AuthCard active="signup">
       <h1 className="mt-6 text-center text-lg font-semibold tracking-tight">
-        Regístrate para comenzar
+        <T text="Regístrate para comenzar" />
       </h1>
 
       <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
         <div className="flex gap-3">
           <div className="flex flex-1 flex-col gap-1.5">
-            <Label htmlFor="firstName">Nombre</Label>
+            <Label htmlFor="firstName">
+              <T text="Nombre" />
+            </Label>
             <Input
               id="firstName"
               required
+              minLength={2}
+              maxLength={50}
               value={firstName}
-              onChange={(event) => setFirstName(event.target.value)}
+              aria-invalid={Boolean(nameErrors.firstName)}
+              onChange={(event) => {
+                setFirstName(event.target.value);
+                setNameErrors((current) => ({ ...current, firstName: undefined }));
+              }}
             />
+            {nameErrors.firstName && (
+              <p className="text-xs text-destructive">{nameErrors.firstName}</p>
+            )}
           </div>
           <div className="flex flex-1 flex-col gap-1.5">
-            <Label htmlFor="secondName">Segundo nombre</Label>
+            <Label htmlFor="secondName">
+              <T text="Segundo nombre" />
+            </Label>
             <Input
               id="secondName"
+              maxLength={50}
               value={secondName}
-              onChange={(event) => setSecondName(event.target.value)}
+              aria-invalid={Boolean(nameErrors.secondName)}
+              onChange={(event) => {
+                setSecondName(event.target.value);
+                setNameErrors((current) => ({ ...current, secondName: undefined }));
+              }}
             />
+            {nameErrors.secondName && (
+              <p className="text-xs text-destructive">{nameErrors.secondName}</p>
+            )}
           </div>
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="lastName">Apellido</Label>
+          <Label htmlFor="lastName">
+            <T text="Apellido" />
+          </Label>
           <Input
             id="lastName"
             required
+            minLength={2}
+            maxLength={50}
             value={lastName}
-            onChange={(event) => setLastName(event.target.value)}
+            aria-invalid={Boolean(nameErrors.lastName)}
+            onChange={(event) => {
+              setLastName(event.target.value);
+              setNameErrors((current) => ({ ...current, lastName: undefined }));
+            }}
           />
+          {nameErrors.lastName && (
+            <p className="text-xs text-destructive">{nameErrors.lastName}</p>
+          )}
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="email">Correo Electrónico</Label>
+          <Label htmlFor="email">
+            <T text="Correo Electrónico" />
+          </Label>
           <Input
             id="email"
             type="email"
             autoComplete="email"
-            placeholder="example@gmail.com"
+            placeholder={translate("example@gmail.com")}
             required
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -104,7 +168,9 @@ export default function SignupPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="password">Contraseña</Label>
+          <Label htmlFor="password">
+            <T text="Contraseña" />
+          </Label>
           <Input
             id="password"
             type="password"
@@ -122,7 +188,9 @@ export default function SignupPage() {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="confirmPassword">Confirmar Contraseña</Label>
+          <Label htmlFor="confirmPassword">
+            <T text="Confirmar Contraseña" />
+          </Label>
           <Input
             id="confirmPassword"
             type="password"
@@ -134,10 +202,14 @@ export default function SignupPage() {
           />
         </div>
 
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && (
+          <p className="text-sm text-destructive">{translate(error)}</p>
+        )}
 
         <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
-          {isSubmitting ? "Creando cuenta..." : "Registrar"}
+          {isSubmitting
+            ? translate("Creando cuenta...")
+            : translate("Registrar")}
         </Button>
       </form>
     </AuthCard>

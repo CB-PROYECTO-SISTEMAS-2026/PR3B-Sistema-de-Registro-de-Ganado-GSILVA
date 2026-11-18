@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { AlertTriangle } from "lucide-react";
 import type { ActivityFieldsValue } from "../ActivityFields";
@@ -21,38 +22,53 @@ export function PreviewActivityStep({
   assignOnly?: boolean;
   responsibleLabel?: string;
 }) {
+  const translate = useT();
   return (
     <div className="space-y-4">
       <div className="rounded-lg border p-4">
         <h3 className="mb-3 text-sm font-semibold">
-          {assignOnly ? "Resumen de la asignación" : "Resumen"}
+          {assignOnly ? translate("Resumen de la asignación") : "Resumen"}
         </h3>
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-muted-foreground">Tipo</dt>
+            <dt className="text-muted-foreground">
+              <T text="Tipo" />
+            </dt>
             <dd className="font-medium">{typeLabel}</dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Título</dt>
+            <dt className="text-muted-foreground">
+              <T text="Título" />
+            </dt>
             <dd className="font-medium">{fields.title.trim() || "—"}</dd>
           </div>
           <div className="sm:col-span-2">
-            <dt className="text-muted-foreground">Descripción</dt>
-            <dd className="whitespace-pre-wrap">{fields.description?.trim() || "—"}</dd>
+            <dt className="text-muted-foreground">
+              <T text="Descripción" />
+            </dt>
+            <dd className="whitespace-pre-wrap">
+              {fields.description?.trim() || "—"}
+            </dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Prioridad</dt>
-            <dd>{priorityLabels[fields.priority]}</dd>
+            <dt className="text-muted-foreground">
+              <T text="Prioridad" />
+            </dt>
+            <dd>{translate(priorityLabels[fields.priority])}</dd>
           </div>
           <div>
-            <dt className="text-muted-foreground">Fecha de expiración</dt>
-            <dd>{fields.expirationDate || "Sin fecha"}</dd>
+            <dt className="text-muted-foreground">
+              <T text="Fecha de expiración" />
+            </dt>
+            <dd>{fields.expirationDate || translate("Sin fecha")}</dd>
           </div>
           <div className="sm:col-span-2">
-            <dt className="text-muted-foreground">Responsable</dt>
+            <dt className="text-muted-foreground">
+              <T text="Responsable" />
+            </dt>
             <dd>
               {responsibleLabel ||
-                (fields.responsibleId ? "Asignado" : "Sin asignar")}
+                (fields.responsibleId ? "Asignado" : translate("Sin asignar"))}
             </dd>
           </div>
         </dl>
@@ -60,12 +76,17 @@ export function PreviewActivityStep({
 
       {assignOnly ? (
         <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm">
-          Se creará una tarea <strong>pendiente</strong>. El responsable deberá
-          completar los datos del registro (animales, dosis, etc.) cuando la ejecute.
+          <T text="Se creará una tarea" />
+          <strong>
+            <T text="pendiente" />
+          </strong>
+          <T text=". El responsable deberá completar los datos del registro (animales, dosis, etc.) cuando la ejecute." />
         </div>
       ) : (
         <div className="rounded-lg border p-4">
-          <h3 className="mb-3 text-sm font-semibold">Detalle del registro</h3>
+          <h3 className="mb-3 text-sm font-semibold">
+            <T text="Detalle del registro" />
+          </h3>
           <div className="text-sm text-muted-foreground">{specificSummary}</div>
         </div>
       )}
@@ -74,10 +95,16 @@ export function PreviewActivityStep({
         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
         <p>
           {assignOnly
-            ? "El responsable verá esta tarea en Mis tareas cuando ambos hayan sincronizado (conexión a internet)."
-            : "El responsable asignado solo verá esta tarea cuando vos hayas sincronizado (reconexión a internet) y él también esté conectado."}
+            ? translate(
+                "El responsable verá esta tarea en Mis tareas cuando ambos hayan sincronizado (conexión a internet).",
+              )
+            : translate(
+                "El responsable asignado solo verá esta tarea cuando vos hayas sincronizado (reconexión a internet) y él también esté conectado.",
+              )}
           {offline
-            ? " Estás sin conexión: el registro quedará pendiente de sincronizar."
+            ? translate(
+                " Estás sin conexión: el registro quedará pendiente de sincronizar.",
+              )
             : null}
         </p>
       </div>

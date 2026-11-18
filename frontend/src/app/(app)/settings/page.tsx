@@ -1,126 +1,214 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { changePasswordRequest } from "@/features/auth/api";
-import { ProfileForm } from "@/features/auth/components/ProfileForm";
-import { useAuth } from "@/features/auth/hooks/useAuth";
-import { ApiError } from "@/lib/api/client";
+import { useState } from "react";
 import {
-  STRONG_PASSWORD_HINT,
-  STRONG_PASSWORD_PATTERN,
-} from "@/lib/validation/password";
+  ArrowUpRight,
+  Building2,
+  ChevronRight,
+  CircleUserRound,
+  Info,
+  Settings2,
+  ShieldCheck,
+  Syringe,
+  type LucideIcon,
+} from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { ProfileForm } from "@/features/auth/components/ProfileForm";
+import { ChangePasswordForm } from "@/features/auth/components/ChangePasswordForm";
+import { FarmSettingsForm } from "@/features/farm-settings/components/FarmSettingsForm";
+import { VaccineCatalog } from "@/features/farm-settings/components/VaccineCatalog";
+import { useT } from "@/i18n/LanguageProvider";
+import { roleLabels } from "@/features/workspace/access";
+import styles from "./settings.module.css";
+
+type SectionId = "profile" | "security" | "farm" | "vaccines";
+interface SettingsSection {
+  id: SectionId;
+  label: string;
+  subtitle: string;
+  title: string;
+  description: string;
+  hint: string;
+  icon: LucideIcon;
+  ownerOnly?: boolean;
+}
+
+const SECTIONS: SettingsSection[] = [
+  {
+    id: "profile",
+    label: "Mi perfil",
+    subtitle: "Datos personales",
+    title: "Tu información personal",
+    description: "Mantén tus datos personales y de contacto actualizados.",
+    hint: "Tu información de cuenta es independiente de la configuración de la granja.",
+    icon: CircleUserRound,
+  },
+  {
+    id: "security",
+    label: "Seguridad",
+    subtitle: "Contraseña de acceso",
+    title: "Protege tu cuenta",
+    description: "Actualiza tu contraseña de acceso desde un solo lugar.",
+    hint: "Para cambiarla, confirma tu contraseña actual.",
+    icon: ShieldCheck,
+  },
+  {
+    id: "farm",
+    label: "Mi granja",
+    subtitle: "Nombre e idioma",
+    title: "Una granja a tu medida",
+    description:
+      "Personaliza el nombre y el idioma predeterminado de tu granja.",
+    hint: "Esta configuración es compartida por los usuarios de tu granja.",
+    icon: Building2,
+    ownerOnly: true,
+  },
+  {
+    id: "vaccines",
+    label: "Vacunas",
+    subtitle: "Catálogo sanitario",
+    title: "Tu catálogo de vacunas",
+    description: "Organiza el catálogo y define las vacunas obligatorias.",
+    hint: "Las vacunas inactivas conservan su historial de aplicaciones.",
+    icon: Syringe,
+    ownerOnly: true,
+  },
+];
 
 export default function SettingsPage() {
-  const { token } = useAuth();
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const t = useT();
+  const { user } = useAuth();
+  const [activeSection, setActiveSection] = useState<SectionId>("profile");
+  const [visitedSections, setVisitedSections] = useState<SectionId[]>([
+    "profile",
+  ]);
+  const sections = SECTIONS.filter(
+    (section) => !section.ownerOnly || user?.role === "OWNER",
+  );
+  const selected =
+    sections.find((section) => section.id === activeSection)?.id ?? "profile";
+  const initials = `${user?.firstName.charAt(0) ?? ""}${user?.lastName.charAt(0) ?? ""}`;
 
-  async function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setSuccess(false);
-
-    if (newPassword !== confirmPassword) {
-      setError("Las contraseñas nuevas no coinciden");
-      return;
-    }
-    if (!token) return;
-
-    setIsSubmitting(true);
-    try {
-      await changePasswordRequest(token, { currentPassword, newPassword });
-      setSuccess(true);
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "No se pudo actualizar la contraseña",
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
+  function changeSection(value: unknown) {
+    const section = sections.find((item) => item.id === value);
+    if (!section) return;
+    setActiveSection(section.id);
+    setVisitedSections((current) =>
+      current.includes(section.id) ? current : [...current, section.id],
+    );
   }
 
   return (
-    <div className="mx-auto max-w-sm px-6 py-12">
-      <h1 className="text-2xl font-semibold tracking-tight">Configuración</h1>
-
-      <h2 className="mt-8 text-lg font-semibold">Mi perfil</h2>
-      <div className="mt-4">
-        <ProfileForm />
-      </div>
-
-      <h2 className="mt-10 text-lg font-semibold">Cambiar contraseña</h2>
-      <Card className="mt-4">
-        <CardContent>
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="currentPassword">Contraseña actual</Label>
-              <Input
-                id="currentPassword"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-              />
+    <div
+      className={`${styles.page} mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10`}
+    >
+      <header className="mb-7 flex flex-wrap items-center justify-between gap-5 sm:mb-9">
+        <div>
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/15 bg-primary/5 px-3 py-1 text-xs font-medium text-primary">
+            <Settings2 className="size-3.5" aria-hidden />
+            {t("Tu espacio, a tu manera")}
+          </div>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+            {t("Configuración")}
+          </h1>
+          <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
+            {t("Administra tu cuenta y las preferencias de tu granja.")}
+          </p>
+        </div>
+        {user && (
+          <div className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card px-4 py-3 shadow-sm">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary">
+              {initials}
             </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="newPassword">Nueva contraseña</Label>
-              <Input
-                id="newPassword"
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                pattern={STRONG_PASSWORD_PATTERN}
-                title={STRONG_PASSWORD_HINT}
-                required
-                value={newPassword}
-                onChange={(event) => setNewPassword(event.target.value)}
-              />
-              <span className="text-xs text-muted-foreground">
-                {STRONG_PASSWORD_HINT}
-              </span>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="confirmPassword">Confirmar nueva contraseña</Label>
-              <Input
-                id="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                required
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-              />
-            </div>
-
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            {success && (
-              <p className="text-sm text-success-foreground">
-                Contraseña actualizada correctamente.
+            <div className="min-w-0">
+              <p className="max-w-56 truncate text-sm font-semibold">
+                {user.firstName} {user.lastName}
               </p>
-            )}
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {t(roleLabels[user.role] ?? "Colaborador")}
+              </p>
+            </div>
+          </div>
+        )}
+      </header>
 
-            <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
-              {isSubmitting ? "Guardando..." : "Guardar cambios"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+      <Tabs value={selected} onValueChange={changeSection} className="gap-7">
+        <TabsList
+          aria-label={t("Secciones de configuración")}
+          className={`grid w-full gap-1.5 rounded-2xl border bg-card p-2 shadow-sm group-data-horizontal/tabs:h-auto ${sections.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"}`}
+        >
+          {sections.map(({ id, label, subtitle, icon: Icon }) => (
+            <TabsTrigger
+              key={id}
+              value={id}
+              className="group/setting-tab h-auto min-w-0 justify-start gap-3 rounded-xl px-3 py-3 text-left transition-colors duration-200 hover:bg-muted/70 data-active:border-primary/15 data-active:bg-primary/5 data-active:text-primary data-active:shadow-none motion-reduce:transition-none sm:px-4 sm:py-4"
+            >
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-data-active/setting-tab:bg-primary/10 group-data-active/setting-tab:text-primary motion-reduce:transition-none">
+                <Icon className="size-[18px]" aria-hidden />
+              </span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold">
+                  {t(label)}
+                </span>
+                <span className="mt-0.5 hidden truncate text-xs font-normal text-muted-foreground lg:block">
+                  {t(subtitle)}
+                </span>
+              </span>
+              <ChevronRight
+                className="ml-auto hidden size-3.5 shrink-0 opacity-0 transition-opacity group-data-active/setting-tab:opacity-100 motion-reduce:transition-none xl:block"
+                aria-hidden
+              />
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        {sections.map((section) => (
+          <TabsContent
+            key={section.id}
+            value={section.id}
+            keepMounted
+            className={styles.panel}
+          >
+            <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-9">
+              <aside className="space-y-5 px-1 pt-1 lg:pt-3">
+                <div>
+                  <div className="mb-4 hidden size-11 items-center justify-center rounded-xl border border-primary/15 bg-primary/5 text-primary lg:flex">
+                    <section.icon className="size-5" aria-hidden />
+                  </div>
+                  <h2 className="text-xl font-semibold tracking-tight">
+                    {t(section.title)}
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                    {t(section.description)}
+                  </p>
+                </div>
+                <div className="hidden gap-2.5 rounded-xl border border-dashed bg-card/50 p-4 text-xs leading-relaxed text-muted-foreground lg:flex">
+                  <Info
+                    className="mt-0.5 size-4 shrink-0 text-primary/70"
+                    aria-hidden
+                  />
+                  <p>{t(section.hint)}</p>
+                </div>
+                <div className="hidden items-center gap-1.5 text-xs text-muted-foreground/70 lg:flex">
+                  <ArrowUpRight className="size-3.5" aria-hidden />
+                  {t("Los cambios se guardan en cada sección.")}
+                </div>
+              </aside>
+              <div className="min-w-0">
+                {visitedSections.includes(section.id) && (
+                  <>
+                    {section.id === "profile" && <ProfileForm />}
+                    {section.id === "security" && <ChangePasswordForm />}
+                    {section.id === "farm" && <FarmSettingsForm />}
+                    {section.id === "vaccines" && <VaccineCatalog />}
+                  </>
+                )}
+              </div>
+            </div>
+          </TabsContent>
+        ))}
+      </Tabs>
     </div>
   );
 }

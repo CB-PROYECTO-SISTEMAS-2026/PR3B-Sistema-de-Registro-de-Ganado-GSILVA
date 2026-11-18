@@ -1,6 +1,8 @@
+import { T } from "@/i18n/LanguageProvider";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 
 interface AuthCardProps {
   active: "login" | "signup";
@@ -11,6 +13,9 @@ export function AuthCard({ active, children }: AuthCardProps) {
   return (
     <div className="flex flex-1 items-center justify-center bg-background px-6 py-16 text-foreground">
       <div className="w-full min-w-0 max-w-sm rounded-2xl border bg-card p-8 shadow-sm">
+        <div className="mb-5 flex justify-end">
+          <LanguageSwitcher />
+        </div>
         <div className="flex flex-col items-center gap-2 text-center">
           <Image
             src="/logo.svg"
@@ -21,7 +26,7 @@ export function AuthCard({ active, children }: AuthCardProps) {
             className="h-8 w-auto"
           />
           <p className="text-xs text-muted-foreground">
-            Sistema de Gestión Integral de Ganado
+            <T text="Sistema de Gestión Integral de Ganado" />
           </p>
         </div>
 
@@ -34,7 +39,7 @@ export function AuthCard({ active, children }: AuthCardProps) {
                 : "text-primary hover:bg-primary/10"
             }`}
           >
-            Iniciar Sesión
+            <T text="Iniciar Sesión" />
           </Link>
           <Link
             href="/signup"
@@ -44,7 +49,7 @@ export function AuthCard({ active, children }: AuthCardProps) {
                 : "text-primary hover:bg-primary/10"
             }`}
           >
-            Crear cuenta
+            <T text="Crear cuenta" />
           </Link>
         </div>
 

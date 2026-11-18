@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   IsDateString,
   IsEnum,
@@ -18,6 +19,7 @@ import { IsNotFutureDate } from '../../../common/validators/not-future-date';
 export class UpdateAnimalDto {
   @IsOptional()
   @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @MinLength(1)
   tag?: string;
 
@@ -42,7 +44,7 @@ export class UpdateAnimalDto {
   breed?: AnimalBreed;
 
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
   @IsNotFutureDate({ message: 'La fecha de nacimiento no puede ser posterior a hoy' })
   birthDate?: string;
 

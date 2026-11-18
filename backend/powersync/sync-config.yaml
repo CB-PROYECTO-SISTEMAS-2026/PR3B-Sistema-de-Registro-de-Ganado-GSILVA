@@ -10,9 +10,9 @@ streams:
   herd:
     auto_subscribe: true
     queries:
-      - SELECT * FROM "Corral" WHERE "userId" = auth.user_id()
-      - SELECT * FROM "Animal" WHERE "userId" = auth.user_id()
-      - SELECT * FROM "Death" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "Corral" WHERE "userId" = auth.parameter('farm')
+      - SELECT * FROM "Animal" WHERE "userId" = auth.parameter('farm')
+      - SELECT * FROM "Death" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Activity" WHERE "userId" = auth.user_id()
       - SELECT * FROM "Activity" WHERE "responsibleId" = auth.user_id()
       - SELECT * FROM "Transfer" WHERE "userId" = auth.user_id()

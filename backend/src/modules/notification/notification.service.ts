@@ -1,9 +1,23 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { NotificationType } from '../../generated/prisma/enums';
 
 @Injectable()
 export class NotificationService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) { }
+
+  async notify(
+    userId: string,
+    actorId: string,
+    type: NotificationType,
+    title: string,
+    message: string,
+    activityId?: string,
+  ) {
+    return this.prisma.notification.create({
+      data: { userId, actorId, type, title, message, activityId },
+    });
+  }
 
   async createForNovelty(
     actorId: string,
@@ -57,6 +71,7 @@ export class NotificationService {
         userId: notification.userId,
         actorId: notification.actorId,
         noveltyId: notification.noveltyId,
+        activityId: notification.activityId,
         type: notification.type,
         title: notification.title,
         message: notification.message,
@@ -65,17 +80,17 @@ export class NotificationService {
         updatedAt: notification.updatedAt.toISOString(),
         Actor: notification.Actor
           ? {
-              id: notification.Actor.id,
-              firstName: notification.Actor.firstName,
-              lastName: notification.Actor.lastName,
-            }
+            id: notification.Actor.id,
+            firstName: notification.Actor.firstName,
+            lastName: notification.Actor.lastName,
+          }
           : null,
         Novelty: notification.Novelty
           ? {
-              id: notification.Novelty.id,
-              title: notification.Novelty.title,
-              type: notification.Novelty.type,
-            }
+            id: notification.Novelty.id,
+            title: notification.Novelty.title,
+            type: notification.Novelty.type,
+          }
           : null,
       })),
       unreadCount,

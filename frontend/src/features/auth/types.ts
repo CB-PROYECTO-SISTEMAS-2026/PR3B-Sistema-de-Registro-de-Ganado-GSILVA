@@ -5,7 +5,9 @@ export interface AuthUser {
   secondName: string | null;
   lastName: string;
   role: string;
+  farmId?: string;
   appliedVaccines?: string[];
+  permissions?: string[];
 }
 
 export interface AuthResponse {

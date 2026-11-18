@@ -10,6 +10,9 @@ export type ActivityCategory =
 export type ActivityStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 
 export interface Activity {
+  Calving?: { id: string; observation?: string | null } | null;
+  PregnancyCheck?: { id: string; observation?: string | null } | null;
+  PregnancyLoss?: { id: string; observation?: string | null } | null;
   id: string;
   title: string;
   description: string | null;
@@ -92,7 +95,7 @@ export function createActivity(token: string, payload: ActivityPayload) {
 export function updateActivity(
   token: string,
   id: string,
-  payload: Partial<ActivityPayload> & { status?: ActivityStatus },
+  payload: Partial<ActivityPayload> & { status?: ActivityStatus; completionObservation?: string },
 ) {
   return apiFetch<Activity>(`/activities/${id}`, {
     method: "PATCH",

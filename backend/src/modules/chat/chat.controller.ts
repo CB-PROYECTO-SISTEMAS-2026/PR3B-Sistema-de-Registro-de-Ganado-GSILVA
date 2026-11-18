@@ -21,12 +21,12 @@ export class ChatController {
 
   @Get('conversations')
   list(@CurrentUser() user: AuthenticatedUser) {
-    return this.chatService.listConversations(user.id);
+    return this.chatService.listConversations(user.role === 'PARTNER' ? user.farmId : user.id);
   }
 
   @Get('conversations/:id')
   getOne(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
-    return this.chatService.getConversation(user.id, id);
+    return this.chatService.getConversation(user.role === 'PARTNER' ? user.farmId : user.id, id);
   }
 
   @Post()

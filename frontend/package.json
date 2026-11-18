@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start -p 3001",
     "lint": "eslint",
+    "test:i18n": "esbuild test/i18n.test.tsx --bundle --platform=node --packages=external --outfile=node_modules/.cache/i18n.test.cjs && node node_modules/.cache/i18n.test.cjs",
     "postinstall": "powersync-web copy-assets -o public && node -e \"require('fs').cpSync('public/@powersync','public/powersync',{recursive:true})\""
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "exceljs": "^4.4.0",
     "lucide-react": "^1.46.0",
     "next": "16.3.4",
+    "next-intl": "^4.14.9",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "serwist": "^9.5.13",

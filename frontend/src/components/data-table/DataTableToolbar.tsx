@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/i18n/LanguageProvider";
 
 import { Search } from "lucide-react";
 import type { ReactNode } from "react";
@@ -17,6 +18,7 @@ export function DataTableToolbar({
   searchPlaceholder = "Buscar...",
   children,
 }: DataTableToolbarProps) {
+  const translate = useT();
   return (
     <div className="flex flex-wrap items-center gap-3 border-b p-4">
       <div className="relative min-w-[220px] flex-1">
@@ -24,7 +26,7 @@ export function DataTableToolbar({
         <Input
           value={searchValue}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder={searchPlaceholder}
+          placeholder={translate(searchPlaceholder)}
           className="pl-9"
         />
       </div>

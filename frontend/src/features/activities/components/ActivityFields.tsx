@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -6,36 +7,189 @@ import { listStaff, type StaffUser } from "@/features/users/api";
 import type { ActivityPayload } from "../api";
 import { activityToday, deadlineMaximum } from "../dates";
 
-export type ActivityFieldsValue = Omit<ActivityPayload, "category">;
-export const emptyActivityFields: ActivityFieldsValue = { title: "", description: "", priority: "MEDIUM", expirationDate: "", responsibleId: "" };
-export type ActivityFieldsUpdate = Omit<ActivityFieldsValue, "description" | "expirationDate" | "responsibleId"> & { description?: string | null; expirationDate?: string | null; responsibleId?: string | null };
-export function activityFieldsUpdate(value: ActivityFieldsValue): ActivityFieldsUpdate {
-  return { ...value, title: value.title.trim(), description: value.description?.trim() || null, expirationDate: value.expirationDate || null, responsibleId: value.responsibleId || null };
+export type ActivityFieldsValue = Omit<ActivityPayload, "category"> & { registrationMode?: "plan" | "record" };
+export const emptyActivityFields: ActivityFieldsValue = {
+  title: "",
+  description: "",
+  priority: "MEDIUM",
+  expirationDate: "",
+  responsibleId: "",
+  registrationMode: "plan",
+};
+export type ActivityFieldsUpdate = Omit<
+  ActivityFieldsValue,
+  "description" | "expirationDate" | "responsibleId"
+> & {
+  description?: string | null;
+  expirationDate?: string | null;
+  responsibleId?: string | null;
+};
+export function activityFieldsUpdate(
+  value: ActivityFieldsValue,
+): ActivityFieldsUpdate {
+  const { registrationMode, ...fields } = value;
+  void registrationMode;
+  return {
+    ...fields,
+    title: value.title.trim(),
+    description: value.description?.trim() || null,
+    expirationDate: value.expirationDate || null,
+    responsibleId: value.responsibleId || null,
+  };
 }
 export function activityFieldsPayload(value: ActivityFieldsValue) {
-  return { ...value, title: value.title.trim(), description: value.description?.trim() || undefined, expirationDate: value.expirationDate || undefined, responsibleId: value.responsibleId || undefined };
+  const { registrationMode, ...fields } = value;
+  void registrationMode;
+  return {
+    ...fields,
+    title: value.title.trim(),
+    description: value.description?.trim() || undefined,
+    expirationDate: value.expirationDate || undefined,
+    responsibleId: value.responsibleId || undefined,
+  };
 }
 
-export function ActivityFields({ value, onChange, existingExpirationDate }: { value: ActivityFieldsValue; onChange: (value: ActivityFieldsValue) => void; existingExpirationDate?: string }) {
+export function ActivityFields({
+  value,
+  onChange,
+  existingExpirationDate,
+}: {
+  value: ActivityFieldsValue;
+  onChange: (value: ActivityFieldsValue) => void;
+  existingExpirationDate?: string;
+}) {
+  const translate = useT();
   const { token, user } = useAuth();
   const [staff, setStaff] = useState<StaffUser[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
     if (!token || user?.role !== "OWNER") return;
     let cancelled = false;
-    listStaff(token).then((items) => { if (!cancelled) { setStaff(items.filter((item) => item.status === "ACTIVE" && item.id !== user.id)); setError(""); } }).catch(() => { if (!cancelled) setError("No se pudieron cargar los responsables."); });
-    return () => { cancelled = true; };
+    listStaff(token)
+      .then((items) => {
+        if (!cancelled) {
+          setStaff(
+            items.filter(
+              (item) => item.status === "ACTIVE" && item.id !== user.id,
+            ),
+          );
+          setError("");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setError("No se pudieron cargar los responsables.");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [token, user?.role, user?.id]);
-  const inputClass = "mt-1.5 w-full rounded-md border bg-background px-3 py-2 font-normal";
-  return <fieldset className="space-y-4 rounded-lg border p-4">
-    <legend className="px-2 text-sm font-semibold">Datos de la actividad</legend>
-    <label className="block text-sm font-medium">Título *<input required value={value.title} onChange={(e) => onChange({ ...value, title: e.target.value })} className={inputClass} /></label>
-    <label className="block text-sm font-medium">Descripción<textarea value={value.description ?? ""} onChange={(e) => onChange({ ...value, description: e.target.value })} className={inputClass} /></label>
-    <div className="grid gap-4 sm:grid-cols-2">
-      <label className="text-sm font-medium">Prioridad<select value={value.priority} onChange={(e) => onChange({ ...value, priority: e.target.value as ActivityFieldsValue["priority"] })} className={inputClass}><option value="LOW">Baja</option><option value="MEDIUM">Media</option><option value="HIGH">Alta</option></select></label>
-      <label className="text-sm font-medium">Fecha de expiración<input type="date" min={value.expirationDate === existingExpirationDate ? undefined : activityToday()} max={deadlineMaximum()} value={value.expirationDate ?? ""} onChange={(e) => onChange({ ...value, expirationDate: e.target.value })} className={inputClass} /></label>
-      <label className="text-sm font-medium sm:col-span-2">Responsable<select disabled={user?.role !== "OWNER"} value={user?.role === "OWNER" ? value.responsibleId ?? "" : user?.id ?? ""} onChange={(e) => onChange({ ...value, responsibleId: e.target.value })} className={inputClass}><option value="">Sin asignar</option>{user && <option value={user.id}>{user.firstName} {user.lastName}</option>}{staff.map((item) => <option key={item.id} value={item.id}>{item.firstName} {item.lastName}</option>)}</select></label>
-    </div>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-  </fieldset>;
+  const inputClass =
+    "mt-1.5 w-full rounded-md border bg-background px-3 py-2 font-normal";
+  return (
+    <fieldset className="space-y-4 rounded-lg border p-4">
+      <legend className="px-2 text-sm font-semibold">
+        <T text="Datos de la actividad" />
+      </legend>
+      {value.registrationMode && <label className="block text-sm font-medium">¿Qué deseas hacer?
+        <select className={inputClass} value={value.registrationMode} onChange={e => onChange({ ...value, registrationMode: e.target.value as "plan" | "record" })}>
+          <option value="plan">Planificar tarea pendiente</option>
+          <option value="record">Registrar actividad ya realizada</option>
+        </select>
+        <span className="mt-1 block text-xs font-normal text-muted-foreground">Planificar guarda una tarea pendiente, incluso si te la asignas a ti. Registrar una actividad realizada guarda el resultado y la completa.</span>
+      </label>}
+      <label className="block text-sm font-medium">
+        <T text="Título *" />
+        <input
+          required
+          value={value.title}
+          onChange={(e) => onChange({ ...value, title: e.target.value })}
+          className={inputClass}
+        />
+      </label>
+      <label className="block text-sm font-medium">
+        <T text="Descripción" />
+        <textarea
+          value={value.description ?? ""}
+          onChange={(e) => onChange({ ...value, description: e.target.value })}
+          className={inputClass}
+        />
+      </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="text-sm font-medium">
+          <T text="Prioridad" />
+          <select
+            value={value.priority}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                priority: e.target.value as ActivityFieldsValue["priority"],
+              })
+            }
+            className={inputClass}
+          >
+            <option value="LOW">
+              <T text="Baja" />
+            </option>
+            <option value="MEDIUM">
+              <T text="Media" />
+            </option>
+            <option value="HIGH">
+              <T text="Alta" />
+            </option>
+          </select>
+        </label>
+        <label className="text-sm font-medium">
+          <T text="Fecha de expiración" />
+          <input
+            type="date"
+            min={
+              value.expirationDate === existingExpirationDate
+                ? undefined
+                : activityToday()
+            }
+            max={deadlineMaximum()}
+            value={value.expirationDate ?? ""}
+            onChange={(e) =>
+              onChange({ ...value, expirationDate: e.target.value })
+            }
+            className={inputClass}
+          />
+        </label>
+        <label className="text-sm font-medium sm:col-span-2">
+          <T text="Responsable" />
+          <select
+            disabled={user?.role !== "OWNER"}
+            value={
+              user?.role === "OWNER"
+                ? (value.responsibleId ?? "")
+                : (user?.id ?? "")
+            }
+            onChange={(e) =>
+              onChange({ ...value, responsibleId: e.target.value })
+            }
+            className={inputClass}
+          >
+            <option value="">
+              <T text="Sin asignar" />
+            </option>
+            {user && (
+              <option value={user.id}>
+                {user.firstName} {user.lastName}
+              </option>
+            )}
+            {staff.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.firstName} {item.lastName}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {translate(error)}
+        </p>
+      )}
+    </fieldset>
+  );
 }

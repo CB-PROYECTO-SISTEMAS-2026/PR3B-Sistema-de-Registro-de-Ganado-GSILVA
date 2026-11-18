@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { PowerSyncContext, useQuery } from "@powersync/react";
 import {
@@ -15,16 +16,30 @@ import {
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogDescription,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { createTransfer } from "@/features/herd/db";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
-import { BREED_LABEL, CATEGORY_LABEL, GENDER_LABEL } from "@/features/herd/labels";
-import type { AnimalBreed, AnimalCategory, AnimalGender } from "@/features/herd/types";
+import {
+  BREED_LABEL,
+  CATEGORY_LABEL,
+  GENDER_LABEL,
+} from "@/features/herd/labels";
+import type {
+  AnimalBreed,
+  AnimalCategory,
+  AnimalGender,
+} from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
 import type { AnimalRecord } from "@/lib/powersync/schema";
 import { cn } from "cn";
@@ -51,7 +66,13 @@ interface Filters {
   maxAge: string;
 }
 
-const EMPTY_FILTERS: Filters = { origin: "", gender: "", category: "", minAge: "", maxAge: "" };
+const EMPTY_FILTERS: Filters = {
+  origin: "",
+  gender: "",
+  category: "",
+  minAge: "",
+  maxAge: "",
+};
 
 interface MoveAnimalsWizardProps {
   open: boolean;
@@ -66,7 +87,10 @@ function today() {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 }
 
-function corralLabel(corralById: Map<string, Corral>, id: string | null | undefined) {
+function corralLabel(
+  corralById: Map<string, Corral>,
+  id: string | null | undefined,
+) {
   if (!id || id === NO_CORRAL) return "Sin corral";
   return corralById.get(id)?.name ?? "Corral inactivo";
 }
@@ -79,10 +103,18 @@ function ageInMonths(birthDate: string | null | undefined) {
 }
 
 function toTransferDate(date: string) {
-  return date === today() ? new Date().toISOString() : new Date(`${date}T12:00:00`).toISOString();
+  return date === today()
+    ? new Date().toISOString()
+    : new Date(`${date}T12:00:00`).toISOString();
 }
 
-export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: MoveAnimalsWizardProps) {
+export function MoveAnimalsWizard({
+  open,
+  corrals,
+  onOpenChange,
+  onMoved,
+}: MoveAnimalsWizardProps) {
+  const translate = useT();
   const db = useContext(PowerSyncContext);
   const { token, user } = useAuth();
   const animalsQuery = useQuery<AnimalRecord>(
@@ -99,14 +131,24 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const corralById = useMemo(() => new Map(corrals.map((corral) => [corral.id, corral])), [corrals]);
-  const destinationId = destination === NO_CORRAL ? null : destination || undefined;
-  const destinationCorral = destinationId ? corralById.get(destinationId) : undefined;
+  const corralById = useMemo(
+    () => new Map(corrals.map((corral) => [corral.id, corral])),
+    [corrals],
+  );
+  const destinationId =
+    destination === NO_CORRAL ? null : destination || undefined;
+  const destinationCorral = destinationId
+    ? corralById.get(destinationId)
+    : undefined;
   const destinationName =
-    destination === NO_CORRAL ? "Sin corral asignado" : destinationCorral?.name ?? "";
-  const freeSpaces = destinationCorral ? destinationCorral.capacidadDisponible : Infinity;
+    destination === NO_CORRAL
+      ? "Sin corral asignado"
+      : (destinationCorral?.name ?? "");
+  const freeSpaces = destinationCorral
+    ? destinationCorral.capacidadDisponible
+    : Infinity;
 
-  const userId = user?.id;
+  const userId = user ? farmIdOf(user) : undefined;
   const animals = useMemo(
     () => animalsQuery.data.filter((row) => !userId || row.userId === userId),
     [animalsQuery.data, userId],
@@ -116,7 +158,9 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
     () =>
       destinationId === undefined
         ? []
-        : animals.filter((animal) => (animal.currentCorralId ?? null) !== destinationId),
+        : animals.filter(
+            (animal) => (animal.currentCorralId ?? null) !== destinationId,
+          ),
     [animals, destinationId],
   );
 
@@ -133,14 +177,20 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
   const maxAge = filters.maxAge === "" ? null : Number(filters.maxAge);
   const invalidAgeRange = minAge !== null && maxAge !== null && minAge > maxAge;
   const hasFilters =
-    search.trim() !== "" || Object.values(filters).some((value) => value !== "");
+    search.trim() !== "" ||
+    Object.values(filters).some((value) => value !== "");
 
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
     return eligible.filter((animal) => {
-      if (filters.origin && (animal.currentCorralId ?? NO_CORRAL) !== filters.origin) return false;
+      if (
+        filters.origin &&
+        (animal.currentCorralId ?? NO_CORRAL) !== filters.origin
+      )
+        return false;
       if (filters.gender && animal.gender !== filters.gender) return false;
-      if (filters.category && animal.category !== filters.category) return false;
+      if (filters.category && animal.category !== filters.category)
+        return false;
       if (minAge !== null || maxAge !== null) {
         const age = ageInMonths(animal.birthDate);
         if (age === null) return false;
@@ -148,7 +198,11 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
         if (maxAge !== null && age > maxAge) return false;
       }
       if (!term) return true;
-      return [animal.tag, animal.name, animal.breed ? BREED_LABEL[animal.breed as AnimalBreed] : null]
+      return [
+        animal.tag,
+        animal.name,
+        animal.breed ? BREED_LABEL[animal.breed as AnimalBreed] : null,
+      ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term));
     });
@@ -172,7 +226,8 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
     }));
   }, [selectedAnimals, corralById]);
 
-  const allVisibleSelected = visible.length > 0 && visible.every((animal) => selected.has(animal.id));
+  const allVisibleSelected =
+    visible.length > 0 && visible.every((animal) => selected.has(animal.id));
   const isFull = selected.size >= freeSpaces;
   const stepIndex = STEPS.findIndex((item) => item.id === step);
 
@@ -253,9 +308,12 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
   }
 
   async function confirm() {
-    if (!user || destinationId === undefined || selectedAnimals.length === 0) return;
+    if (!user || destinationId === undefined || selectedAnimals.length === 0)
+      return;
     if (selectedAnimals.length > freeSpaces) {
-      setError(`El corral de destino solo tiene ${freeSpaces} espacios libres.`);
+      setError(
+        `El corral de destino solo tiene ${freeSpaces} espacios libres.`,
+      );
       return;
     }
 
@@ -286,36 +344,49 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
           details: selectedAnimals.map((animal) => ({ animalId: animal.id })),
         });
       } else {
-        setError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
+        setError(
+          "Sin conexión y sin base local. Reintenta cuando vuelva la señal.",
+        );
         setIsSubmitting(false);
         return;
       }
       onMoved(selectedAnimals.length, destinationName);
       close();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo realizar el traslado");
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo realizar el traslado",
+      );
       setIsSubmitting(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => (next ? onOpenChange(true) : close())}
+    >
       <DialogPopup className="flex max-h-[90vh] max-w-2xl flex-col gap-0 p-0">
         <div className="flex items-center gap-3 px-6 pt-6">
           <span className="flex size-10 items-center justify-center rounded-lg bg-muted">
             <Move className="size-5" />
           </span>
           <div>
-            <DialogTitle className="text-xl">Mover Animales entre Corrales</DialogTitle>
+            <DialogTitle className="text-xl">
+              <T text="Mover Animales entre Corrales" />
+            </DialogTitle>
             <DialogDescription className="sr-only">
-              Elegí el destino, seleccioná los animales y confirmá el traslado.
+              <T text="Elegí el destino, seleccioná los animales y confirmá el traslado." />
             </DialogDescription>
           </div>
         </div>
 
         <Tabs
           value={step}
-          onValueChange={(value) => canReach(value as Step) && setStep(value as Step)}
+          onValueChange={(value) =>
+            canReach(value as Step) && setStep(value as Step)
+          }
           className="min-h-0 flex-1 gap-0"
         >
           <TabsList
@@ -325,7 +396,10 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
             {STEPS.map((item, index) => {
               const done = index < stepIndex;
               return (
-                <div key={item.id} className="flex flex-1 items-center gap-2 last:flex-none">
+                <div
+                  key={item.id}
+                  className="flex flex-1 items-center gap-2 last:flex-none"
+                >
                   <TabsTrigger
                     value={item.id}
                     disabled={!canReach(item.id)}
@@ -334,16 +408,22 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                     <span
                       className={cn(
                         "flex size-8 items-center justify-center rounded-full border text-xs font-semibold",
-                        index === stepIndex && "border-primary bg-primary text-primary-foreground",
+                        index === stepIndex &&
+                          "border-primary bg-primary text-primary-foreground",
                         done && "border-primary/40 bg-primary/10 text-primary",
                       )}
                     >
                       {done ? <Check className="size-4" /> : index + 1}
                     </span>
-                    {item.label}
+                    {translate(item.label)}
                   </TabsTrigger>
                   {index < STEPS.length - 1 && (
-                    <span className={cn("h-px flex-1 bg-border", done && "bg-primary/40")} />
+                    <span
+                      className={cn(
+                        "h-px flex-1 bg-border",
+                        done && "bg-primary/40",
+                      )}
+                    />
                   )}
                 </div>
               );
@@ -352,11 +432,13 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
 
           <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
             <TabsContent value="destino" className="flex flex-col gap-4">
-              <p className="text-muted-foreground">Seleccioná el corral al que querés mover los animales.</p>
+              <p className="text-muted-foreground">
+                <T text="Seleccioná el corral al que querés mover los animales." />
+              </p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <DestinationCard
                   icon={<MapPinOff className="size-5" />}
-                  title="Sin corral asignado"
+                  title={translate("Sin corral asignado")}
                   subtitle="Quitar asignación"
                   selected={destination === NO_CORRAL}
                   onSelect={() => chooseDestination(NO_CORRAL)}
@@ -381,67 +463,97 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
 
             <TabsContent value="animales" className="flex flex-col gap-4">
               <p className="text-muted-foreground">
-                Seleccioná los animales que querés mover a{" "}
-                <span className="font-medium text-foreground">{destinationName}</span>.
+                <T text="Seleccioná los animales que querés mover a" />{" "}
+                <span className="font-medium text-foreground">
+                  {destinationName}
+                </span>
+                .
                 {destinationCorral && (
-                  <> Quedan {Math.max(freeSpaces - selected.size, 0)} espacios libres.</>
+                  <>
+                    {" "}
+                    <T text="Quedan" />{" "}
+                    {Math.max(freeSpaces - selected.size, 0)}{" "}
+                    <T text="espacios libres." />
+                  </>
                 )}
               </p>
               <div className="grid grid-cols-2 gap-3 rounded-xl border bg-muted/20 p-3 sm:grid-cols-3">
                 <div className="flex flex-col gap-1.5">
-                  <Label className="text-xs">Origen</Label>
+                  <Label className="text-xs">
+                    <T text="Origen" />
+                  </Label>
                   <LabeledSelect
                     value={filters.origin}
-                    onValueChange={(origin) => setFilters((current) => ({ ...current, origin }))}
+                    onValueChange={(origin) =>
+                      setFilters((current) => ({ ...current, origin }))
+                    }
                     options={originOptions}
-                    emptyLabel="Todos"
+                    emptyLabel={translate("Todos")}
                     triggerClassName="w-full"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label className="text-xs">Sexo</Label>
+                  <Label className="text-xs">
+                    <T text="Sexo" />
+                  </Label>
                   <LabeledSelect
                     value={filters.gender}
-                    onValueChange={(gender) => setFilters((current) => ({ ...current, gender }))}
+                    onValueChange={(gender) =>
+                      setFilters((current) => ({ ...current, gender }))
+                    }
                     options={GENDER_LABEL}
-                    emptyLabel="Todos"
+                    emptyLabel={translate("Todos")}
                     triggerClassName="w-full"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label className="text-xs">Categoría</Label>
+                  <Label className="text-xs">
+                    <T text="Categoría" />
+                  </Label>
                   <LabeledSelect
                     value={filters.category}
-                    onValueChange={(category) => setFilters((current) => ({ ...current, category }))}
+                    onValueChange={(category) =>
+                      setFilters((current) => ({ ...current, category }))
+                    }
                     options={CATEGORY_LABEL}
-                    emptyLabel="Todas"
+                    emptyLabel={translate("Todas")}
                     triggerClassName="w-full"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="min-age" className="text-xs">Edad mín. (meses)</Label>
+                  <Label htmlFor="min-age" className="text-xs">
+                    <T text="Edad mín. (meses)" />
+                  </Label>
                   <Input
                     id="min-age"
                     type="number"
                     min="0"
                     value={filters.minAge}
                     onChange={(event) =>
-                      setFilters((current) => ({ ...current, minAge: event.target.value }))
+                      setFilters((current) => ({
+                        ...current,
+                        minAge: event.target.value,
+                      }))
                     }
-                    placeholder="0"
+                    placeholder={translate("0")}
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="max-age" className="text-xs">Edad máx. (meses)</Label>
+                  <Label htmlFor="max-age" className="text-xs">
+                    <T text="Edad máx. (meses)" />
+                  </Label>
                   <Input
                     id="max-age"
                     type="number"
                     min="0"
                     value={filters.maxAge}
                     onChange={(event) =>
-                      setFilters((current) => ({ ...current, maxAge: event.target.value }))
+                      setFilters((current) => ({
+                        ...current,
+                        maxAge: event.target.value,
+                      }))
                     }
-                    placeholder="Sin límite"
+                    placeholder={translate("Sin límite")}
                   />
                 </div>
                 <div className="flex items-end">
@@ -455,12 +567,12 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                       setSearch("");
                     }}
                   >
-                    Limpiar filtros
+                    <T text="Limpiar filtros" />
                   </Button>
                 </div>
                 {invalidAgeRange && (
                   <p className="col-span-full text-xs text-destructive">
-                    La edad mínima no puede ser mayor que la edad máxima.
+                    <T text="La edad mínima no puede ser mayor que la edad máxima." />
                   </p>
                 )}
               </div>
@@ -471,7 +583,7 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                   <Input
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Buscar animales..."
+                    placeholder={translate("Buscar animales...")}
                     className="pl-9"
                   />
                 </div>
@@ -482,20 +594,26 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                   disabled={visible.length === 0}
                 >
                   <ListChecks className="size-4" />
-                  {allVisibleSelected ? "Quitar selección" : "Seleccionar todos"}
+                  {allVisibleSelected
+                    ? translate("Quitar selección")
+                    : translate("Seleccionar todos")}
                 </Button>
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Mostrando {visible.length} de {eligible.length} animales · {selectedAnimals.length}{" "}
-                {selectedAnimals.length === 1 ? "seleccionado" : "seleccionados"}
+                <T text="Mostrando" />
+                {visible.length} <T text="de" /> {eligible.length}{" "}
+                <T text="animales ·" /> {selectedAnimals.length}{" "}
+                {selectedAnimals.length === 1
+                  ? "seleccionado"
+                  : "seleccionados"}
               </p>
 
               {visible.length === 0 ? (
                 <p className="rounded-xl border p-6 text-center text-muted-foreground">
                   {eligible.length === 0
-                    ? "No hay animales para mover a este destino."
-                    : "Ningún animal coincide con los filtros."}
+                    ? translate("No hay animales para mover a este destino.")
+                    : translate("Ningún animal coincide con los filtros.")}
                 </p>
               ) : (
                 <ul className="divide-y rounded-xl border">
@@ -524,14 +642,26 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                             </span>
                             <span className="text-xs text-muted-foreground">
                               {[
-                                animal.breed ? BREED_LABEL[animal.breed as AnimalBreed] : null,
-                                animal.gender ? GENDER_LABEL[animal.gender as AnimalGender] : null,
+                                animal.breed
+                                  ? translate(
+                                      BREED_LABEL[animal.breed as AnimalBreed],
+                                    )
+                                  : null,
+                                animal.gender
+                                  ? translate(
+                                      GENDER_LABEL[
+                                        animal.gender as AnimalGender
+                                      ],
+                                    )
+                                  : null,
                               ]
                                 .filter(Boolean)
                                 .join(" · ")}
                             </span>
                           </span>
-                          <Badge variant="secondary">{corralName(animal.currentCorralId)}</Badge>
+                          <Badge variant="secondary">
+                            {corralName(animal.currentCorralId)}
+                          </Badge>
                         </label>
                       </li>
                     );
@@ -541,23 +671,31 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
               {isFull && destinationCorral && (
                 <p className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
                   <TriangleAlert className="size-4" />
-                  Alcanzaste la capacidad de {destinationCorral.name}.
+                  <T text="Alcanzaste la capacidad de" />
+                  {destinationCorral.name}.
                 </p>
               )}
             </TabsContent>
 
             <TabsContent value="confirmar" className="flex flex-col gap-5">
-              <p className="text-muted-foreground">Revisá los detalles y confirmá el traslado.</p>
+              <p className="text-muted-foreground">
+                <T text="Revisá los detalles y confirmá el traslado." />
+              </p>
 
               <div className="rounded-xl border p-5">
                 <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-4">
                   <div className="flex flex-col gap-2">
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                      Origen
+                      <T text="Origen" />
                     </p>
                     {originGroups.map((group) => (
-                      <p key={group.key} className="flex items-center justify-between gap-2 text-sm">
-                        <span className="truncate font-medium">{group.name}</span>
+                      <p
+                        key={group.key}
+                        className="flex items-center justify-between gap-2 text-sm"
+                      >
+                        <span className="truncate font-medium">
+                          {group.name}
+                        </span>
                         <Badge variant="outline">{group.count}</Badge>
                       </p>
                     ))}
@@ -565,22 +703,28 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                   <ArrowRight className="mt-6 size-5 text-muted-foreground" />
                   <div className="flex flex-col gap-2">
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                      Destino
+                      <T text="Destino" />
                     </p>
                     <p className="text-sm font-medium">{destinationName}</p>
                     {destinationCorral && (
                       <p className="text-xs text-muted-foreground">
                         {destinationCorral.animalesActuales} →{" "}
-                        {destinationCorral.animalesActuales + selectedAnimals.length} de{" "}
-                        {destinationCorral.capacity} animales
+                        {destinationCorral.animalesActuales +
+                          selectedAnimals.length}{" "}
+                        <T text="de" /> {destinationCorral.capacity}
+                        <T text="animales" />
                       </p>
                     )}
                   </div>
                 </div>
                 <div className="mt-5 border-t pt-4 text-center">
-                  <p className="text-3xl font-semibold">{selectedAnimals.length}</p>
+                  <p className="text-3xl font-semibold">
+                    {selectedAnimals.length}
+                  </p>
                   <p className="text-sm text-muted-foreground">
-                    {selectedAnimals.length === 1 ? "animal a mover" : "animales a mover"}
+                    {selectedAnimals.length === 1
+                      ? "animal a mover"
+                      : "animales a mover"}
                   </p>
                 </div>
               </div>
@@ -592,13 +736,18 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                   </Badge>
                 ))}
                 {selectedAnimals.length > MAX_PREVIEW_TAGS && (
-                  <Badge variant="outline">+{selectedAnimals.length - MAX_PREVIEW_TAGS} más</Badge>
+                  <Badge variant="outline">
+                    +{selectedAnimals.length - MAX_PREVIEW_TAGS}{" "}
+                    <T text="más" />
+                  </Badge>
                 )}
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-[180px_1fr]">
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="transfer-date">Fecha</Label>
+                  <Label htmlFor="transfer-date">
+                    <T text="Fecha" />
+                  </Label>
                   <Input
                     id="transfer-date"
                     type="date"
@@ -609,41 +758,60 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="transfer-observation">Observación (opcional)</Label>
+                  <Label htmlFor="transfer-observation">
+                    <T text="Observación (opcional)" />
+                  </Label>
                   <Textarea
                     id="transfer-observation"
                     rows={2}
                     maxLength={500}
                     value={observation}
                     onChange={(event) => setObservation(event.target.value)}
-                    placeholder="Ej.: rotación de pastura"
+                    placeholder={translate("Ej.: rotación de pastura")}
                   />
                 </div>
               </div>
 
               <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
-                Al confirmar se actualizará el corral actual de {selectedAnimals.length}{" "}
-                {selectedAnimals.length === 1 ? "animal" : "animales"} y el traslado quedará
-                registrado en el historial.
+                <T text="Al confirmar se actualizará el corral actual de" />
+                {selectedAnimals.length}{" "}
+                {selectedAnimals.length === 1
+                  ? "animal"
+                  : translate("animales")}
+                <T text="y el traslado quedará registrado en el historial." />
               </p>
             </TabsContent>
 
-            {error && <p className="mt-4 text-sm text-destructive">{error}</p>}
+            {error && (
+              <p className="mt-4 text-sm text-destructive">
+                {translate(error)}
+              </p>
+            )}
           </div>
         </Tabs>
 
         <div className="flex items-center justify-between gap-3 border-t px-6 py-4">
           {stepIndex > 0 ? (
-            <Button type="button" variant="outline" onClick={goBack} disabled={isSubmitting}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={goBack}
+              disabled={isSubmitting}
+            >
               <ChevronLeft className="size-4" />
-              Atrás
+              <T text="Atrás" />
             </Button>
           ) : (
             <span />
           )}
           <div className="flex gap-3">
-            <Button type="button" variant="outline" onClick={close} disabled={isSubmitting}>
-              Cancelar
+            <Button
+              type="button"
+              variant="outline"
+              onClick={close}
+              disabled={isSubmitting}
+            >
+              <T text="Cancelar" />
             </Button>
             {step === "confirmar" ? (
               <Button
@@ -652,7 +820,9 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                 disabled={isSubmitting || selectedAnimals.length === 0 || !date}
               >
                 <Move className="size-4" />
-                {isSubmitting ? "Moviendo..." : `Confirmar traslado (${selectedAnimals.length})`}
+                {isSubmitting
+                  ? "Moviendo..."
+                  : `Confirmar traslado (${selectedAnimals.length})`}
               </Button>
             ) : (
               <Button
@@ -660,8 +830,10 @@ export function MoveAnimalsWizard({ open, corrals, onOpenChange, onMoved }: Move
                 onClick={goNext}
                 disabled={!canReach(STEPS[stepIndex + 1].id)}
               >
-                Siguiente
-                {step === "animales" && selectedAnimals.length > 0 ? ` (${selectedAnimals.length})` : ""}
+                <T text="Siguiente" />
+                {step === translate("animales") && selectedAnimals.length > 0
+                  ? ` (${selectedAnimals.length})`
+                  : ""}
               </Button>
             )}
           </div>
@@ -680,7 +852,14 @@ interface DestinationCardProps {
   onSelect: () => void;
 }
 
-function DestinationCard({ icon, title, subtitle, selected, disabled, onSelect }: DestinationCardProps) {
+function DestinationCard({
+  icon,
+  title,
+  subtitle,
+  selected,
+  disabled,
+  onSelect,
+}: DestinationCardProps) {
   return (
     <button
       type="button"
@@ -692,10 +871,14 @@ function DestinationCard({ icon, title, subtitle, selected, disabled, onSelect }
         selected && "border-primary ring-1 ring-primary",
       )}
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">{icon}</span>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+        {icon}
+      </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{title}</span>
-        <span className="block truncate text-sm text-muted-foreground">{subtitle}</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          {subtitle}
+        </span>
       </span>
       {selected && <Check className="size-4 text-primary" />}
     </button>

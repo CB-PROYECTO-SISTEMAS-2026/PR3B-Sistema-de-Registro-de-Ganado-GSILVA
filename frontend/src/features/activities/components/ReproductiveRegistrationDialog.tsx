@@ -1,18 +1,34 @@
 "use client";
+import { useLocale } from "next-intl";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { activityToday, deadlineMaximum, recordDateError } from "../dates";
 import { isAssigningToOther } from "../assign";
-import { ActivityFields, activityFieldsPayload, emptyActivityFields } from "./ActivityFields";
 import {
-  ActivityStepper,
-  type ActivityWizardStep,
-} from "./ActivityStepper";
+  ActivityFields,
+  activityFieldsPayload,
+  emptyActivityFields,
+} from "./ActivityFields";
+import { ActivityStepper, type ActivityWizardStep } from "./ActivityStepper";
 import { PreviewActivityStep } from "./steps/PreviewActivityStep";
 import { useContext, useEffect, useMemo, useState } from "react";
 import { PowerSyncContext } from "@powersync/react";
-import { ArrowLeft, Baby, Dna, Plus, Stethoscope, TriangleAlert, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Baby,
+  Dna,
+  Plus,
+  Stethoscope,
+  TriangleAlert,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogDescription, DialogPopup, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogDescription,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ApiError } from "@/lib/api/client";
 import { listCorralsRequest } from "@/features/corrals/api";
@@ -62,13 +78,18 @@ export function ReproductiveRegistrationDialog({
   onOpenInsemination,
   pendingActivity = null,
 }: ReproductiveRegistrationDialogProps) {
+  const locale = useLocale();
+  const translate = useT();
   const { token, user } = useAuth();
   const db = useContext(PowerSyncContext);
   const offline = typeof navigator !== "undefined" && !navigator.onLine;
-  const [activityFields, setActivityFields] = useState({ ...emptyActivityFields });
+  const [activityFields, setActivityFields] = useState({
+    ...emptyActivityFields,
+  });
   const [recordType, setRecordType] = useState<RecordType | null>(null);
   const [wizardStep, setWizardStep] = useState<ActivityWizardStep>("common");
-  const assignOnly = !pendingActivity && isAssigningToOther(user?.id, activityFields);
+  const assignOnly =
+    !pendingActivity && isAssigningToOther(user?.id, activityFields);
   const completingId = pendingActivity?.id;
   const [breedings, setBreedings] = useState<BreedingRecord[]>([]);
   const [corrals, setCorrals] = useState<Corral[]>([]);
@@ -77,10 +98,14 @@ export function ReproductiveRegistrationDialog({
   const [date, setDate] = useState(() => activityToday());
   const [observation, setObservation] = useState("");
   const [method, setMethod] = useState<"RECTAL" | "ULTRASOUND">("RECTAL");
-  const [diagnosis, setDiagnosis] = useState<"PREGNANT" | "NOT_PREGNANT">("PREGNANT");
+  const [diagnosis, setDiagnosis] = useState<"PREGNANT" | "NOT_PREGNANT">(
+    "PREGNANT",
+  );
   const [lossType, setLossType] = useState<keyof typeof lossLabels>("ABORTION");
   const [probableCause, setProbableCause] = useState("");
-  const [calves, setCalves] = useState<CalfInput[]>([{ tag: "", gender: "MALE", name: "" }]);
+  const [calves, setCalves] = useState<CalfInput[]>([
+    { tag: "", gender: "MALE", name: "" },
+  ]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -137,11 +162,15 @@ export function ReproductiveRegistrationDialog({
     };
   }, [open, token]);
 
-  const selectedBreeding = breedings.find((breeding) => breeding.id === breedingId);
+  const selectedBreeding = breedings.find(
+    (breeding) => breeding.id === breedingId,
+  );
   const dateMinimum = selectedBreeding?.date.slice(0, 10) ?? "1900-01-01";
   const availableBreedings = useMemo(() => {
     if (recordType === "calving" || recordType === "loss") {
-      return breedings.filter((breeding) => breeding.pregnancyState === "PREGNANT");
+      return breedings.filter(
+        (breeding) => breeding.pregnancyState === "PREGNANT",
+      );
     }
     return breedings.filter(
       (breeding) =>
@@ -209,7 +238,7 @@ export function ReproductiveRegistrationDialog({
         setError("El título es obligatorio.");
         return;
       }
-      if (assignOnly && !activityFields.responsibleId) {
+      if (assignOnly && user?.role === "OWNER" && !activityFields.responsibleId) {
         setError("Selecciona un responsable para asignar la tarea.");
         return;
       }
@@ -249,7 +278,7 @@ export function ReproductiveRegistrationDialog({
       const category = categoryForRecordType(recordType);
       const ownerId = user?.id;
       if ((!token || offline) && db && ownerId) {
-        await savePendingActivityOffline(db, ownerId, category, activityFields);
+        await savePendingActivityOffline(db, ownerId, category, { ...activityFields, responsibleId: user?.role === "OWNER" ? activityFields.responsibleId : user?.id });
       } else if (token) {
         await createActivity(token, {
           ...activityFieldsPayload(activityFields),
@@ -258,6 +287,7 @@ export function ReproductiveRegistrationDialog({
       } else {
         throw new Error("No hay sesión ni base local para guardar offline.");
       }
+      window.dispatchEvent(new Event("arreo:activities-changed"));
       await onSuccess();
       close(false);
     } catch (err) {
@@ -379,6 +409,7 @@ export function ReproductiveRegistrationDialog({
           throw new Error("No hay sesión ni base local para guardar offline.");
         }
       }
+      window.dispatchEvent(new Event("arreo:activities-changed"));
       await onSuccess();
       close(false);
     } catch (err) {
@@ -401,25 +432,42 @@ export function ReproductiveRegistrationDialog({
         ? "Detección de Preñez"
         : "Pérdida de Preñez";
   const Icon =
-    recordType === "calving" ? Baby : recordType === "check" ? Stethoscope : TriangleAlert;
+    recordType === "calving"
+      ? Baby
+      : recordType === "check"
+        ? Stethoscope
+        : TriangleAlert;
 
   const specificSummary = (
     <ul className="list-disc space-y-1 pl-4">
       <li>
-        Servicio:{" "}
+        <T text="Servicio:" />{" "}
         {selectedBreeding
           ? `${selectedBreeding.Mother.tag}${selectedBreeding.Father ? ` · Toro ${selectedBreeding.Father.tag}` : ""}`
           : "—"}
       </li>
-      <li>Fecha: {date}</li>
-      {recordType === "calving" && <li>Terneros: {calves.length}</li>}
-      {recordType === "check" && (
+      <li>
+        <T text="Fecha:" /> {date}
+      </li>
+      {recordType === "calving" && (
         <li>
-          {method === "RECTAL" ? "Tacto rectal" : "Ecografía"} ·{" "}
-          {diagnosis === "PREGNANT" ? "Preñada" : "Vacía"}
+          <T text="Terneros:" /> {calves.length}
         </li>
       )}
-      {recordType === "loss" && <li>Tipo: {lossLabels[lossType]}</li>}
+      {recordType === "check" && (
+        <li>
+          {method === "RECTAL"
+            ? translate("Tacto rectal")
+            : translate("Ecografía")}{" "}
+          ·{" "}
+          {diagnosis === "PREGNANT" ? translate("Preñada") : translate("Vacía")}
+        </li>
+      )}
+      {recordType === "loss" && (
+        <li>
+          <T text="Tipo:" /> {lossLabels[lossType]}
+        </li>
+      )}
     </ul>
   );
 
@@ -431,7 +479,7 @@ export function ReproductiveRegistrationDialog({
             <button
               type="button"
               onClick={goWizardBack}
-              aria-label="Volver"
+              aria-label={translate("Volver")}
               className="mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -451,17 +499,23 @@ export function ReproductiveRegistrationDialog({
             <DialogDescription>
               {!recordType
                 ? pendingActivity
-                  ? "Elegí si completás un tacto o una pérdida de preñez."
-                  : "Selecciona el tipo de registro reproductivo."
+                  ? translate(
+                      "Elegí si completás un tacto o una pérdida de preñez.",
+                    )
+                  : translate("Selecciona el tipo de registro reproductivo.")
                 : wizardStep === "common"
                   ? assignOnly
                     ? "Paso 1: datos de la tarea a asignar."
-                    : "Paso 1: título, prioridad, responsable y fecha de expiración."
+                    : translate(
+                        "Paso 1: título, prioridad, responsable y fecha de expiración.",
+                      )
                   : wizardStep === "specific"
-                    ? "Paso 2: datos específicos del registro."
+                    ? translate("Paso 2: datos específicos del registro.")
                     : assignOnly
-                      ? "Confirmá la asignación. El responsable completará el registro después."
-                      : "Paso 3: revisá y confirmá el registro."}
+                      ? translate(
+                          "Confirmá la asignación. El responsable completará el registro después.",
+                        )
+                      : translate("Paso 3: revisá y confirmá el registro.")}
             </DialogDescription>
             {recordType && (
               <ActivityStepper
@@ -478,12 +532,12 @@ export function ReproductiveRegistrationDialog({
             role="alert"
             className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
           >
-            {error}
+            {translate(error)}
           </p>
         )}
         {isLoading && (
           <p className="mt-4 text-sm text-muted-foreground">
-            Cargando servicios reproductivos...
+            <T text="Cargando servicios reproductivos..." />
           </p>
         )}
 
@@ -493,44 +547,53 @@ export function ReproductiveRegistrationDialog({
               <>
                 <RecordCard
                   icon={Dna}
-                  title="Inseminación Artificial"
-                  description="Registra el servicio y las hembras inseminadas"
+                  title={translate("Inseminación Artificial")}
+                  description={translate(
+                    "Registra el servicio y las hembras inseminadas",
+                  )}
                   disabled={false}
                   onClick={onOpenInsemination}
                 />
                 <RecordCard
                   icon={Baby}
-                  title="Registro de Partos"
-                  description="Registra el parto y los terneros nacidos"
-                  disabled={!breedings.some((b) => b.pregnancyState === "PREGNANT")}
+                  title={translate("Registro de Partos")}
+                  description={translate(
+                    "Registra el parto y los terneros nacidos",
+                  )}
+                  disabled={
+                    !breedings.some((b) => b.pregnancyState === "PREGNANT")
+                  }
                   onClick={() => pickRecordType("calving")}
                 />
               </>
             )}
             <RecordCard
               icon={Stethoscope}
-              title="Detección de Preñez"
-              description="Registra tacto rectal o ecografía"
+              title={translate("Detección de Preñez")}
+              description={translate("Registra tacto rectal o ecografía")}
               disabled={!breedings.length}
               onClick={() => pickRecordType("check")}
             />
             <RecordCard
               icon={TriangleAlert}
-              title="Pérdida de Preñez"
-              description="Registra aborto o pérdida gestacional"
+              title={translate("Pérdida de Preñez")}
+              description={translate("Registra aborto o pérdida gestacional")}
               disabled={!breedings.some((b) => b.pregnancyState === "PREGNANT")}
               onClick={() => pickRecordType("loss")}
             />
             {breedings.length === 0 && !isLoading && (
               <p className="text-sm text-muted-foreground sm:col-span-2">
-                Registra primero una inseminación para habilitar los controles reproductivos.
+                <T text="Registra primero una inseminación para habilitar los controles reproductivos." />
               </p>
             )}
           </div>
         ) : (
           <form onSubmit={blockImplicitSubmit} className="mt-5 space-y-4">
             {wizardStep === "common" && (
-              <ActivityFields value={activityFields} onChange={setActivityFields} />
+              <ActivityFields
+                value={activityFields}
+                onChange={setActivityFields}
+              />
             )}
 
             {wizardStep === "preview" && (
@@ -545,36 +608,47 @@ export function ReproductiveRegistrationDialog({
 
             {wizardStep === "specific" && (
               <>
-                <h3 className="text-sm font-semibold">Datos específicos del registro</h3>
+                <h3 className="text-sm font-semibold">
+                  <T text="Datos específicos del registro" />
+                </h3>
                 <label className="block text-sm font-medium">
-                  Servicio / madre <span className="text-destructive">*</span>
+                  <T text="Servicio / madre" />
+                  <span className="text-destructive">*</span>
                   <select
                     required
                     value={breedingId}
                     onChange={(event) => setBreedingId(event.target.value)}
                     className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
                   >
-                    <option value="">Seleccionar animal y servicio</option>
+                    <option value="">
+                      <T text="Seleccionar animal y servicio" />
+                    </option>
                     {availableBreedings.map((breeding) => (
                       <option key={breeding.id} value={breeding.id}>
                         {breeding.Mother.tag}
-                        {breeding.Mother.name ? ` · ${breeding.Mother.name}` : ""}
-                        {breeding.Father ? ` · Toro ${breeding.Father.tag}` : ""} ·{" "}
-                        {new Date(breeding.date).toLocaleDateString()}
+                        {breeding.Mother.name
+                          ? ` · ${breeding.Mother.name}`
+                          : ""}
+                        {breeding.Father
+                          ? ` · Toro ${breeding.Father.tag}`
+                          : ""}{" "}
+                        · {new Date(breeding.date).toLocaleDateString(locale)}
                       </option>
                     ))}
                   </select>
                 </label>
                 {selectedBreeding && (
                   <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
-                    Madre: {selectedBreeding.Mother.tag}
+                    <T text="Madre:" />
+                    {selectedBreeding.Mother.tag}
                     {selectedBreeding.Father
                       ? ` · Padre: ${selectedBreeding.Father.tag}`
                       : ""}
                   </p>
                 )}
                 <label className="block text-sm font-medium">
-                  Fecha <span className="text-destructive">*</span>
+                  <T text="Fecha" />
+                  <span className="text-destructive">*</span>
                   <input
                     required
                     type="date"
@@ -589,7 +663,9 @@ export function ReproductiveRegistrationDialog({
                 {recordType === "calving" && (
                   <>
                     <div className="flex items-center justify-between">
-                      <h3 className="text-sm font-semibold">Terneros nacidos</h3>
+                      <h3 className="text-sm font-semibold">
+                        <T text="Terneros nacidos" />
+                      </h3>
                       <Button
                         type="button"
                         variant="outline"
@@ -602,7 +678,7 @@ export function ReproductiveRegistrationDialog({
                         }
                       >
                         <Plus className="h-4 w-4" />
-                        Agregar ternero
+                        <T text="Agregar ternero" />
                       </Button>
                     </div>
                     <div className="space-y-3">
@@ -612,7 +688,7 @@ export function ReproductiveRegistrationDialog({
                           className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
                         >
                           <label className="text-xs font-medium">
-                            Identificación *
+                            <T text="Identificación *" />
                             <input
                               required
                               value={calf.tag}
@@ -626,11 +702,11 @@ export function ReproductiveRegistrationDialog({
                                 )
                               }
                               className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
-                              placeholder="Caravana"
+                              placeholder={translate("Caravana")}
                             />
                           </label>
                           <label className="text-xs font-medium">
-                            Nombre
+                            <T text="Nombre" />
                             <input
                               value={calf.name ?? ""}
                               onChange={(event) =>
@@ -643,11 +719,11 @@ export function ReproductiveRegistrationDialog({
                                 )
                               }
                               className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
-                              placeholder="Opcional"
+                              placeholder={translate("Opcional")}
                             />
                           </label>
                           <label className="text-xs font-medium">
-                            Sexo
+                            <T text="Sexo" />
                             <select
                               value={calf.gender}
                               onChange={(event) =>
@@ -665,19 +741,25 @@ export function ReproductiveRegistrationDialog({
                               }
                               className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
                             >
-                              <option value="MALE">Macho</option>
-                              <option value="FEMALE">Hembra</option>
+                              <option value="MALE">
+                                <T text="Macho" />
+                              </option>
+                              <option value="FEMALE">
+                                <T text="Hembra" />
+                              </option>
                             </select>
                           </label>
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
-                            title="Quitar ternero"
+                            title={translate("Quitar ternero")}
                             disabled={calves.length === 1}
                             onClick={() =>
                               setCalves((items) =>
-                                items.filter((_, itemIndex) => itemIndex !== index),
+                                items.filter(
+                                  (_, itemIndex) => itemIndex !== index,
+                                ),
                               )
                             }
                           >
@@ -687,16 +769,19 @@ export function ReproductiveRegistrationDialog({
                       ))}
                     </div>
                     <label className="block text-sm font-medium">
-                      Corral para los terneros (opcional)
+                      <T text="Corral para los terneros (opcional)" />
                       <select
                         value={corralId}
                         onChange={(event) => setCorralId(event.target.value)}
                         className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
                       >
-                        <option value="">Sin asignar por ahora</option>
+                        <option value="">
+                          <T text="Sin asignar por ahora" />
+                        </option>
                         {corrals.map((corral) => (
                           <option key={corral.id} value={corral.id}>
-                            {corral.name} · {corral.capacidadDisponible} libres
+                            {corral.name} · {corral.capacidadDisponible}
+                            <T text="libres" />
                           </option>
                         ))}
                       </select>
@@ -707,7 +792,7 @@ export function ReproductiveRegistrationDialog({
                 {recordType === "check" && (
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="text-sm font-medium">
-                      Método
+                      <T text="Método" />
                       <select
                         value={method}
                         onChange={(event) =>
@@ -715,12 +800,16 @@ export function ReproductiveRegistrationDialog({
                         }
                         className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
                       >
-                        <option value="RECTAL">Tacto rectal</option>
-                        <option value="ULTRASOUND">Ecografía</option>
+                        <option value="RECTAL">
+                          <T text="Tacto rectal" />
+                        </option>
+                        <option value="ULTRASOUND">
+                          <T text="Ecografía" />
+                        </option>
                       </select>
                     </label>
                     <label className="text-sm font-medium">
-                      Diagnóstico
+                      <T text="Diagnóstico" />
                       <select
                         value={diagnosis}
                         onChange={(event) =>
@@ -728,8 +817,12 @@ export function ReproductiveRegistrationDialog({
                         }
                         className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
                       >
-                        <option value="PREGNANT">Preñada</option>
-                        <option value="NOT_PREGNANT">Vacía</option>
+                        <option value="PREGNANT">
+                          <T text="Preñada" />
+                        </option>
+                        <option value="NOT_PREGNANT">
+                          <T text="Vacía" />
+                        </option>
                       </select>
                     </label>
                   </div>
@@ -738,7 +831,7 @@ export function ReproductiveRegistrationDialog({
                 {recordType === "loss" && (
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label className="text-sm font-medium">
-                      Tipo de pérdida
+                      <T text="Tipo de pérdida" />
                       <select
                         value={lossType}
                         onChange={(event) =>
@@ -748,25 +841,27 @@ export function ReproductiveRegistrationDialog({
                       >
                         {Object.entries(lossLabels).map(([value, label]) => (
                           <option key={value} value={value}>
-                            {label}
+                            {translate(label)}
                           </option>
                         ))}
                       </select>
                     </label>
                     <label className="text-sm font-medium">
-                      Causa probable
+                      <T text="Causa probable" />
                       <input
                         value={probableCause}
-                        onChange={(event) => setProbableCause(event.target.value)}
+                        onChange={(event) =>
+                          setProbableCause(event.target.value)
+                        }
                         className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                        placeholder="Opcional"
+                        placeholder={translate("Opcional")}
                       />
                     </label>
                   </div>
                 )}
 
                 <label className="block text-sm font-medium">
-                  Observaciones
+                  <T text="Observaciones" />
                   <textarea
                     value={observation}
                     onChange={(event) => setObservation(event.target.value)}
@@ -777,12 +872,16 @@ export function ReproductiveRegistrationDialog({
             )}
 
             <div className="flex justify-end gap-2 border-t pt-4">
-              <Button type="button" variant="outline" onClick={() => close(false)}>
-                Cancelar
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => close(false)}
+              >
+                <T text="Cancelar" />
               </Button>
               {wizardStep !== "preview" ? (
                 <Button type="button" onClick={goWizardNext}>
-                  Siguiente
+                  <T text="Siguiente" />
                 </Button>
               ) : (
                 <Button
@@ -798,10 +897,10 @@ export function ReproductiveRegistrationDialog({
                   {isSubmitting
                     ? assignOnly
                       ? "Asignando..."
-                      : "Guardando..."
+                      : translate("Guardando...")
                     : assignOnly
-                      ? "Asignar tarea"
-                      : "Confirmar registro"}
+                      ? translate("Asignar tarea")
+                      : translate("Confirmar registro")}
                 </Button>
               )}
             </div>

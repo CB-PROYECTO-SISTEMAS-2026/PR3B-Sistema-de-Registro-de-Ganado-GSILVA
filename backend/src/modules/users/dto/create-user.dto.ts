@@ -1,13 +1,17 @@
-import { IsEmail, IsEnum, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsEmail, IsEnum, IsOptional, IsString, IsUUID, Matches, MinLength } from 'class-validator';
 import { UserRole } from '../../../generated/prisma/enums';
 import { STRONG_PASSWORD_MESSAGE, STRONG_PASSWORD_REGEX } from '../../../common/validators/strong-password';
+import { NAME_REGEX, USER_MESSAGES } from './user-fields';
+
+const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 export class CreateUserDto {
-  @IsString() @MinLength(2) @Matches(/^[\p{L}]+(?:[ '\u2019-][\p{L}]+)*$/u, { message: 'El nombre solo puede contener letras, espacios, guiones y apóstrofes' }) firstName!: string;
-  @IsOptional() @IsString() @Matches(/^[\p{L}]+(?:[ '\u2019-][\p{L}]+)*$/u, { message: 'El segundo nombre solo puede contener letras, espacios, guiones y apóstrofes' }) secondName?: string;
-  @IsString() @MinLength(2) @Matches(/^[\p{L}]+(?:[ '\u2019-][\p{L}]+)*$/u, { message: 'El apellido solo puede contener letras, espacios, guiones y apóstrofes' }) lastName!: string;
-  @IsEmail() email!: string;
-  @IsString() @MinLength(8) @Matches(STRONG_PASSWORD_REGEX, { message: STRONG_PASSWORD_MESSAGE }) password!: string;
-  @IsEnum(UserRole) role!: UserRole;
-  @IsOptional() @IsString() customRoleId?: string;
+  @Transform(trim) @IsString() @MinLength(2, { message: USER_MESSAGES.firstNameLength }) @Matches(NAME_REGEX, { message: USER_MESSAGES.firstNameLetters }) firstName!: string;
+  @IsOptional() @Transform(trim) @IsString() @Matches(NAME_REGEX, { message: USER_MESSAGES.secondNameLetters }) secondName?: string;
+  @Transform(trim) @IsString() @MinLength(2, { message: USER_MESSAGES.lastNameLength }) @Matches(NAME_REGEX, { message: USER_MESSAGES.lastNameLetters }) lastName!: string;
+  @Transform(trim) @IsEmail({}, { message: USER_MESSAGES.email }) email!: string;
+  @IsString() @MinLength(8, { message: USER_MESSAGES.passwordLength }) @Matches(STRONG_PASSWORD_REGEX, { message: STRONG_PASSWORD_MESSAGE }) password!: string;
+  @IsEnum(UserRole, { message: USER_MESSAGES.role }) role!: UserRole;
+  @IsOptional() @IsUUID() customRoleId?: string;
 }

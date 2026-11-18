@@ -25,7 +25,7 @@ import {
   writeStoredSession,
 } from "../session-storage";
 import type { AuthUser, LoginPayload, SignupPayload, UpdateProfilePayload } from "../types";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, registerSessionRecovery } from "@/lib/api/client";
 import { setPowerSyncAccessToken } from "@/lib/powersync/access-token";
 
 const SILENT_REFRESH_INTERVAL_MS = 10 * 60 * 1000;
@@ -55,9 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const userRef = useRef<AuthUser | null>(null);
   const tokenRef = useRef<string | null>(null);
-
-  userRef.current = user;
-  tokenRef.current = token;
+  const refreshPromise = useRef<Promise<boolean> | null>(null);
 
   const persistSession = useCallback((accessToken: string | null, nextUser: AuthUser | null) => {
     if (!nextUser) {
@@ -69,6 +67,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applySession = useCallback(
     (accessToken: string | null, nextUser: AuthUser | null) => {
+      tokenRef.current = accessToken;
+      userRef.current = nextUser;
       setToken(accessToken);
       setUser(nextUser);
       persistSession(accessToken, nextUser);
@@ -84,18 +84,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const restoreSession = useCallback(
-    async (keepOnNetworkError = Boolean(userRef.current)) => {
-      try {
-        const { accessToken, user: restoredUser } = await refreshRequest();
-        applySession(accessToken, restoredUser);
-        return true;
-      } catch (error) {
-        if (isUnauthorized(error) || !keepOnNetworkError) {
-          applySession(null, null);
-          return false;
+    (keepOnNetworkError = Boolean(userRef.current)) => {
+      if (refreshPromise.current) return refreshPromise.current;
+      const pending = (async () => {
+        try {
+          const { accessToken, user: restoredUser } = await refreshRequest();
+          applySession(accessToken, restoredUser);
+          return true;
+        } catch (error) {
+          if (isUnauthorized(error) || !keepOnNetworkError) {
+            applySession(null, null);
+            return false;
+          }
+          return true;
         }
-        return true;
-      }
+      })();
+      refreshPromise.current = pending;
+      const clear = () => { if (refreshPromise.current === pending) refreshPromise.current = null; };
+      void pending.then(clear, clear);
+      return pending;
     },
     [applySession],
   );
@@ -109,11 +116,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }, SILENT_REFRESH_INTERVAL_MS);
   }, [restoreSession, stopSilentRefresh]);
 
+  useEffect(() => registerSessionRecovery(async (failedToken) => {
+    if (!userRef.current) return null;
+    if (tokenRef.current && tokenRef.current !== failedToken) return tokenRef.current;
+    const valid = await restoreSession();
+    if (!valid) stopSilentRefresh();
+    // A network failure may preserve the offline session, but that stale token
+    // must not be used to replay an authenticated operation.
+    return valid && tokenRef.current !== failedToken ? tokenRef.current : null;
+  }), [restoreSession, stopSilentRefresh]);
+
   useEffect(() => {
     const cached = readStoredSession();
     if (cached) {
-      setToken(cached.accessToken);
-      setUser(cached.user);
+      applySession(cached.accessToken, cached.user);
     }
 
     void restoreSession(Boolean(cached))
@@ -131,10 +147,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
     };
     window.addEventListener("online", handleOnline);
+    const handleVisible = () => { if (document.visibilityState === "visible") handleOnline(); };
+    window.addEventListener("focus", handleOnline);
+    document.addEventListener("visibilitychange", handleVisible);
 
     return () => {
       stopSilentRefresh();
       window.removeEventListener("online", handleOnline);
+      window.removeEventListener("focus", handleOnline);
+      document.removeEventListener("visibilitychange", handleVisible);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

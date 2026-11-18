@@ -253,10 +253,20 @@ export async function importAnimalsLocally(
       .filter((corral) => corral.name)
       .map((corral) => [corral.name!.trim().toLowerCase(), corral.id]),
   );
+  const farmAnimals = (await listAnimals(db)).filter((animal) => animal.userId === userId);
   const existingTags = new Set(
-    (await listAnimals(db))
+    farmAnimals
       .map((animal) => normalizeTag(animal.tag ?? ""))
       .filter((tag): tag is string => tag !== null),
+  );
+  const corralRoom = new Map(
+    corrals.map((corral) => [
+      corral.id,
+      (corral.capacity ?? 0) -
+        farmAnimals.filter(
+          (animal) => animal.currentCorralId === corral.id && (animal.status ?? "ACTIVE") === "ACTIVE",
+        ).length,
+    ]),
   );
 
   const rows = Array.from({ length: Math.max(sheet.rowCount - 1, 0) }, (_, index) => {
@@ -338,6 +348,12 @@ export async function importAnimalsLocally(
       errors.push("La fecha de nacimiento no puede ser posterior a hoy");
     }
 
+    if (!errors.length && currentCorralId && (status ?? "ACTIVE") === "ACTIVE") {
+      if ((corralRoom.get(currentCorralId) ?? 0) <= 0) {
+        errors.push(`El corral "${raw.corral}" está lleno`);
+      }
+    }
+
     if (errors.length) {
       report.errorCount++;
       report.errors.push({ row: rowNumber, reason: errors.join("; ") });
@@ -367,6 +383,9 @@ export async function importAnimalsLocally(
       currentCorralId,
     });
     existingTags.add(normalizedTag!);
+    if (currentCorralId && (status ?? "ACTIVE") === "ACTIVE") {
+      corralRoom.set(currentCorralId, (corralRoom.get(currentCorralId) ?? 0) - 1);
+    }
     report.successCount++;
   }
 

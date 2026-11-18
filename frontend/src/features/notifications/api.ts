@@ -17,7 +17,8 @@ export interface NotificationItem {
   userId: string;
   actorId: string | null;
   noveltyId: string | null;
-  type: "NOVEDAD" | "SISTEMA";
+  activityId: string | null;
+  type: "NOVEDAD" | "SISTEMA" | "ACTIVIDAD";
   title: string;
   message: string;
   isRead: boolean;

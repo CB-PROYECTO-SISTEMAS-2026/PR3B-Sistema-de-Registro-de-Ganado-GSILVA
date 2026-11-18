@@ -20,7 +20,7 @@ export interface AnalyticsReport {
 
 const titles: Record<ReportType, string> = {
   reproduction: 'Reproducción', production: 'Producción registrada', evolution: 'Evolución de peso',
-  mortality: 'Mortalidad', vaccines: 'Vacunas', finance: 'Pagos de suscripción', ranking: 'Ranking por peso del rodeo',
+  mortality: 'Mortalidad', vaccines: 'Vacunas', finance: 'Finanzas de la granja', ranking: 'Ranking por peso del rodeo',
 };
 const day = (date: Date) => date.toISOString().slice(0, 10);
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -30,8 +30,9 @@ export class AnalyticsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async generate(userId: string, query: AnalyticsQueryDto): Promise<AnalyticsReport> {
-    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true } });
-    if (actor?.role !== 'OWNER' || actor.status !== 'ACTIVE') throw new ForbiddenException('Solo el administrador puede generar análisis de su granja');
+    const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true, userId: true } });
+    if (!actor || !['OWNER', 'PARTNER'].includes(actor.role) || actor.status !== 'ACTIVE') throw new ForbiddenException('Solo el administrador o socio puede consultar los análisis de su granja');
+    if (actor.role === 'PARTNER') userId = actor.userId ?? userId;
     const period = reportPeriod(query.from, query.to);
     const report: AnalyticsReport = { type: query.type, title: titles[query.type], from: period.from, to: period.to, generatedAt: new Date().toISOString(), metrics: [], columns: [], rows: [], series: [], notes: [] };
     const columns = (items: [string, string][]) => { report.columns = items.map(([key, label]) => ({ key, label })); };
@@ -117,15 +118,19 @@ export class AnalyticsService {
       report.series = [...vaccineCounts].map(([label, value]) => ({ label, value }));
       report.notes.push('Solo aplicaciones completadas dentro del período. Las dosis conservan la unidad registrada por cada vacuna y no se suman entre productos. No se infiere una cobertura sanitaria completa.');
     } else {
-      const payments = await this.prisma.payment.findMany({ where: { userId, registerDate: period.timestamps }, include: { UserSubscription: { select: { Subscription: { select: { name: true } } } } }, orderBy: [{ registerDate: 'desc' }, { id: 'asc' }] });
-      const totals = (status: string) => round(payments.filter((item) => item.status === status).reduce((sum, item) => sum + Number(item.amount), 0));
-      const currencies = [...new Set(payments.map((item) => item.currency))];
-      report.metrics = [{ label: 'Pagos registrados', value: payments.length }, { label: 'Pagos confirmados', value: payments.filter((item) => item.status === 'PAID').length }];
-      if (currencies.length === 1) report.metrics.push({ label: 'Importe confirmado', value: totals('PAID'), unit: currencies[0].toUpperCase() });
-      columns([['date', 'Fecha'], ['plan', 'Suscripción'], ['amount', 'Importe'], ['currency', 'Moneda'], ['status', 'Estado']]);
-      report.rows = payments.map((item) => ({ date: new Intl.DateTimeFormat('en-CA', { timeZone: 'America/La_Paz' }).format(item.registerDate), plan: item.UserSubscription.Subscription.name, amount: Number(item.amount), currency: item.currency.toUpperCase(), status: ({ PAID: 'Pagado', FAILED: 'Fallido', REFUNDED: 'Reembolsado' })[item.status] }));
-      report.series = [{ label: 'Pagados', value: payments.filter((item) => item.status === 'PAID').length }, { label: 'Fallidos', value: payments.filter((item) => item.status === 'FAILED').length }, { label: 'Reembolsados', value: payments.filter((item) => item.status === 'REFUNDED').length }];
-      report.notes.push('Payment registra cobros de suscripciones de la plataforma. No hay tablas de ventas, compras ni costos ganaderos: no es posible calcular ingresos, gastos, utilidad ni balance de la granja.', 'Los importes se muestran en su moneda original. No se suman monedas diferentes ni se aplican conversiones.');
+      const transactions = await this.prisma.transaction.findMany({ where: { ownerId: userId, date: period.dates }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] });
+      const currencies = [...new Set(transactions.map((item) => item.currency.toUpperCase()))].sort();
+      report.metrics = [{ label: 'Movimientos registrados', value: transactions.length }];
+      for (const currency of currencies) {
+        const items = transactions.filter((item) => item.currency.toUpperCase() === currency);
+        const income = round(items.filter((item) => item.type === 'INGRESO').reduce((sum, item) => sum + Number(item.amount), 0));
+        const expense = round(items.filter((item) => item.type === 'GASTO').reduce((sum, item) => sum + Number(item.amount), 0));
+        report.metrics.push({ label: 'Ingresos', value: income, unit: currency }, { label: 'Gastos', value: expense, unit: currency }, { label: 'Balance', value: round(income - expense), unit: currency });
+      }
+      columns([['date', 'Fecha'], ['type', 'Tipo'], ['category', 'Categoría'], ['amount', 'Importe'], ['currency', 'Moneda'], ['description', 'Descripción']]);
+      report.rows = transactions.map((item) => ({ date: day(item.date), type: item.type === 'INGRESO' ? 'Ingreso' : 'Gasto', category: item.category, amount: Number(item.amount), currency: item.currency.toUpperCase(), description: item.description }));
+      report.series = [{ label: 'Ingresos registrados', value: transactions.filter((item) => item.type === 'INGRESO').length }, { label: 'Gastos registrados', value: transactions.filter((item) => item.type === 'GASTO').length }];
+      report.notes.push('Se utilizan exclusivamente los movimientos de Transaction de la granja y del período seleccionado. Los pagos de suscripción de la plataforma no se incluyen.', 'Ingresos, gastos y balance se calculan por moneda. No se suman monedas diferentes ni se aplican conversiones.');
     }
     return report;
   }

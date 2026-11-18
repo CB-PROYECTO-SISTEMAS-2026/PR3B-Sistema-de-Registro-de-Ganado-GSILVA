@@ -86,7 +86,6 @@ export class CorralService {
     async update(userId: string, id: string, dto: UpdateCorralDto) {
         const ownerId = await this.ownerId(userId);
         await this.ensureCorralExists(ownerId, id);
-
         if (dto.capacity !== undefined) {
             const animalesActuales = await this.countAnimalsInCorral(ownerId, id);
             if (dto.capacity < animalesActuales) {

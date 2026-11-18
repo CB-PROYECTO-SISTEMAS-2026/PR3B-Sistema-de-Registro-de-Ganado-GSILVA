@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/i18n/LanguageProvider";
 
 import { Button } from "@/components/ui/button";
 
@@ -22,7 +23,8 @@ export function DataTablePagination({
   return (
     <div className="flex items-center justify-between border-t p-4 text-sm text-muted-foreground">
       <span>
-        Mostrando {shown} de {total} {itemLabel}
+        <T text="Mostrando" /> {shown} <T text="de" /> {total}{" "}
+        <T text={itemLabel} />
       </span>
       <div className="flex gap-2">
         <Button
@@ -32,7 +34,7 @@ export function DataTablePagination({
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
         >
-          Anterior
+          <T text="Anterior" />
         </Button>
         <Button
           type="button"
@@ -41,7 +43,7 @@ export function DataTablePagination({
           disabled={page * pageSize >= total}
           onClick={() => onPageChange(page + 1)}
         >
-          Siguiente
+          <T text="Siguiente" />
         </Button>
       </div>
     </div>

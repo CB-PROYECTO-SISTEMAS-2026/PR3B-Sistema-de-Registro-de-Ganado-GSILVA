@@ -16,6 +16,9 @@ export class AnimalService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(userId: string, dto: CreateAnimalDto) {
+    if (dto.currentCorralId) {
+      await this.assertCorralHasRoom(userId, dto.currentCorralId);
+    }
     try {
       return await this.prisma.animal.create({
         data: {
@@ -109,7 +112,16 @@ export class AnimalService {
   }
 
   async update(userId: string, id: string, dto: UpdateAnimalDto) {
-    await this.findOne(userId, id);
+    const existing = await this.findOne(userId, id);
+    const nextStatus = dto.status ?? existing.status;
+    if (
+      dto.currentCorralId &&
+      nextStatus === AnimalStatus.ACTIVE &&
+      (dto.currentCorralId !== existing.currentCorralId ||
+        existing.status !== AnimalStatus.ACTIVE)
+    ) {
+      await this.assertCorralHasRoom(userId, dto.currentCorralId, id);
+    }
 
     try {
       return await this.prisma.animal.update({
@@ -144,6 +156,32 @@ export class AnimalService {
         throw new BadRequestException('Datos de animal inválidos');
       }
       throw error;
+    }
+  }
+
+  private async assertCorralHasRoom(
+    ownerId: string,
+    corralId: string,
+    animalId?: string,
+  ) {
+    const corral = await this.prisma.corral.findFirst({
+      where: { id: corralId, userId: ownerId, status: 'ACTIVE' },
+      select: { name: true, capacity: true },
+    });
+    if (!corral) {
+      throw new BadRequestException('El corral seleccionado no existe');
+    }
+    const occupied = await this.prisma.animal.count({
+      where: {
+        currentCorralId: corralId,
+        status: AnimalStatus.ACTIVE,
+        ...(animalId ? { id: { not: animalId } } : {}),
+      },
+    });
+    if (occupied >= corral.capacity) {
+      throw new ConflictException(
+        `El corral "${corral.name}" está lleno (${occupied}/${corral.capacity} animales)`,
+      );
     }
   }
 

@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/i18n/LanguageProvider";
 
 import { usePathname, useRouter } from "next/navigation";
 import { Bot } from "lucide-react";
@@ -6,6 +7,7 @@ import { usePlanAccess } from "@/features/billing/hooks/usePlanAccess";
 import { cn } from "cn";
 
 export function ChatFab() {
+  const translate = useT();
   const router = useRouter();
   const pathname = usePathname();
   const { aiMessages } = usePlanAccess();
@@ -25,10 +27,10 @@ export function ChatFab() {
         "hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         "sm:right-6 sm:bottom-6",
       )}
-      aria-label="Abrir asistente IA"
+      aria-label={translate("Abrir asistente IA")}
     >
       <Bot className="size-5" />
-      <span className="tabular-nums">{label}</span>
+      <span className="tabular-nums">{translate(label)}</span>
     </button>
   );
 }

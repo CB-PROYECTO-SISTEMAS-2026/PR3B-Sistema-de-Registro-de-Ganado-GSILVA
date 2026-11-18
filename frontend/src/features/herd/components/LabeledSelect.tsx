@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/i18n/LanguageProvider";
 
 import {
   Select,
@@ -25,7 +26,13 @@ export function LabeledSelect<T extends string>({
   emptyLabel,
   triggerClassName,
 }: LabeledSelectProps<T>) {
-  const items: Record<string, string> = { [EMPTY]: emptyLabel, ...options };
+  const translate = useT();
+  const items: Record<string, string> = Object.fromEntries(
+    Object.entries({ [EMPTY]: emptyLabel, ...options }).map(([key, label]) => [
+      key,
+      translate(label),
+    ]),
+  );
 
   return (
     <Select
@@ -44,7 +51,7 @@ export function LabeledSelect<T extends string>({
       <SelectContent>
         {Object.entries(items).map(([itemValue, label]) => (
           <SelectItem key={itemValue} value={itemValue}>
-            {label}
+            {translate(label)}
           </SelectItem>
         ))}
       </SelectContent>

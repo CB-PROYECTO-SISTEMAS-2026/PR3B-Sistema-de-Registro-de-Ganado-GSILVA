@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { PartnerReadOnlyInterceptor } from './common/interceptors/partner-read-only.interceptor';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { MailModule } from './common/mail/mail.module';
@@ -13,9 +15,11 @@ import { LivestockRecordsModule } from './modules/livestock-records/livestock-re
 import { ReportsModule } from './modules/reports/reports.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { NoveltyModule } from './modules/novelty/novelty.module';
+import { NotificationModule } from './modules/notification/notification.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { AchievementsModule } from './modules/achievements/achievements.module';
-import { NotificationModule } from './modules/notification/notification.module';
+import { FarmSettingsModule } from './modules/farm-settings/farm-settings.module';
+import { FinanceModule } from './modules/finance/finance.module';
 
 @Module({
   imports: [
@@ -31,11 +35,13 @@ import { NotificationModule } from './modules/notification/notification.module';
     ReportsModule,
     BillingModule,
     NoveltyModule,
+    NotificationModule,
     ChatModule,
     AchievementsModule,
-    NotificationModule,
+    FarmSettingsModule,
+    FinanceModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_INTERCEPTOR, useClass: PartnerReadOnlyInterceptor }],
 })
 export class AppModule {}

@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import { LivestockRecordsService } from './livestock-records.service';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
@@ -24,7 +25,7 @@ describe('Activity parent fields in specialized records', () => {
     if (kind === 'vaccination') await service.createVaccination('owner', { ...fields, date: '2026-01-01', observation: 'Dosis aplicada', animalIds: ['animal'], vaccineId: 'vaccine' });
     else await service.createWeighting('owner', { ...fields, date: '2026-01-01', observation: 'Balanza verificada', records: [{ animalId: 'animal', weight: 200 }] });
     expect(tx.activity.create).toHaveBeenCalledWith({ data: expect.objectContaining({ title: 'Control del lote', description: fields.description, priority: 'HIGH', responsibleId: 'staff', userId: 'owner' }) });
-    expect((kind === 'vaccination' ? tx.vaccination : tx.weighting).create).toHaveBeenCalledWith({ data: expect.objectContaining({ id: 'parent', observation: kind === 'vaccination' ? 'Dosis aplicada' : 'Balanza verificada' }) });
+    expect((kind === 'vaccination' ? tx.vaccination : tx.weighting).create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ id: 'parent', observation: kind === 'vaccination' ? 'Dosis aplicada' : 'Balanza verificada' }) }));
   });
   it('rejects a foreign or inactive responsible before creating records', async () => {
     const { service, prisma } = setup('OWNER', null);

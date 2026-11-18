@@ -32,7 +32,7 @@ export class ReportsService {
     return this.prisma.report.findMany({
       where: {
         ownerId,
-        ...(role === 'OWNER' ? {} : { uploadedById: userId }),
+        ...(['OWNER', 'PARTNER'].includes(role) ? {} : { uploadedById: userId }),
       },
       select: {
         id: true,
@@ -86,7 +86,7 @@ export class ReportsService {
       where: {
         id,
         ownerId,
-        ...(role === 'OWNER' ? {} : { uploadedById: userId }),
+        ...(['OWNER', 'PARTNER'].includes(role) ? {} : { uploadedById: userId }),
       },
     });
     if (!report) throw new NotFoundException('Reporte no encontrado');

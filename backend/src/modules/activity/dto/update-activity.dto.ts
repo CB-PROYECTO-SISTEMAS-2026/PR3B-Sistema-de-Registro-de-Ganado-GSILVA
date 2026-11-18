@@ -2,6 +2,7 @@ import { ActivityCategory, ActivityPriority, ActivityStatus } from '../../../gen
 import { IsArray, IsDateString, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class UpdateActivityDto {
+  @IsOptional() @IsString() completionObservation?: string;
   @IsOptional() @IsString() title?: string;
   @IsOptional() @IsString() description?: string;
   @IsOptional() @IsEnum(ActivityPriority) priority?: ActivityPriority;

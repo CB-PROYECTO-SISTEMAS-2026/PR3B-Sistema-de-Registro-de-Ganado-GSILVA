@@ -1,8 +1,15 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { PowerSyncContext } from "@powersync/react";
 import { Skull } from "lucide-react";
-import { useContext, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { registerDeath } from "../db";
 import {
@@ -63,6 +71,7 @@ export function RegisterDeathDialog({
   open,
   onOpenChange,
 }: RegisterDeathDialogProps) {
+  const translate = useT();
   const db = useContext(PowerSyncContext);
   const { user } = useAuth();
   const [date, setDate] = useState(todayIsoDate);
@@ -119,7 +128,7 @@ export function RegisterDeathDialog({
         date,
         registerDate: now,
         lastUpdate: now,
-        userId: user.id,
+        userId: farmIdOf(user),
       });
       onOpenChange(false);
       reset();
@@ -141,39 +150,55 @@ export function RegisterDeathDialog({
       <DialogPopup>
         <DialogTitle className="flex items-center gap-2">
           <Skull className="h-5 w-5 text-destructive" />
-          Marcar como Fallecido
+          <T text="Marcar como Fallecido" />
         </DialogTitle>
         <DialogDescription className="sr-only">
-          Registrar la muerte del animal y cambiar su estado a muerto.
+          <T text="Registrar la muerte del animal y cambiar su estado a muerto." />
         </DialogDescription>
 
         {animal && (
           <div className="mt-4 rounded-lg border border-border bg-muted/40 p-4">
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
-                <p className="text-xs text-muted-foreground">Nombre:</p>
+                <p className="text-xs text-muted-foreground">
+                  <T text="Nombre:" />
+                </p>
                 <p className="font-medium">{animal.name || animal.tag}</p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Identificador:</p>
+                <p className="text-xs text-muted-foreground">
+                  <T text="Identificador:" />
+                </p>
                 <p className="font-medium">{animal.tag}</p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Sexo:</p>
-                <p>{GENDER_LABEL[animal.gender]}</p>
+                <p className="text-xs text-muted-foreground">
+                  <T text="Sexo:" />
+                </p>
+                <p>{translate(GENDER_LABEL[animal.gender])}</p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Raza:</p>
-                <p>{animal.breed ? BREED_LABEL[animal.breed] : "—"}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Fecha de nacimiento:</p>
+                <p className="text-xs text-muted-foreground">
+                  <T text="Raza:" />
+                </p>
                 <p>
-                  {animal.birthDate ? formatCalendarDate(animal.birthDate) : "—"}
+                  {animal.breed ? translate(BREED_LABEL[animal.breed]) : "—"}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-muted-foreground">Edad al morir:</p>
+                <p className="text-xs text-muted-foreground">
+                  <T text="Fecha de nacimiento:" />
+                </p>
+                <p>
+                  {animal.birthDate
+                    ? formatCalendarDate(animal.birthDate)
+                    : "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">
+                  <T text="Edad al morir:" />
+                </p>
                 <p>{ageLabel}</p>
               </div>
             </div>
@@ -182,7 +207,9 @@ export function RegisterDeathDialog({
 
         <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="death-date">Fecha de defunción *</Label>
+            <Label htmlFor="death-date">
+              <T text="Fecha de defunción *" />
+            </Label>
             <Input
               id="death-date"
               type="date"
@@ -195,26 +222,33 @@ export function RegisterDeathDialog({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label>Causa de muerte *</Label>
+            <Label>
+              <T text="Causa de muerte *" />
+            </Label>
             <Select
               items={DEATH_CAUSE_LABEL}
               value={cause || null}
-              onValueChange={(value) => setCause((value ?? "") as DeathCause | "")}
+              onValueChange={(value) =>
+                setCause((value ?? "") as DeathCause | "")
+              }
               itemToStringLabel={(item) =>
-                DEATH_CAUSE_LABEL[item as DeathCause] ?? String(item ?? "")
+                translate(DEATH_CAUSE_LABEL[item as DeathCause]) ??
+                String(item ?? "")
               }
             >
               <SelectTrigger>
-                <SelectValue placeholder="Seleccionar causa">
+                <SelectValue placeholder={translate("Seleccionar causa")}>
                   {(value: DeathCause | null) =>
-                    value ? DEATH_CAUSE_LABEL[value] : "Seleccionar causa"
+                    value
+                      ? translate(DEATH_CAUSE_LABEL[value])
+                      : translate("Seleccionar causa")
                   }
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {Object.entries(DEATH_CAUSE_LABEL).map(([value, label]) => (
                   <SelectItem key={value} value={value}>
-                    {label}
+                    {translate(label)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -222,24 +256,38 @@ export function RegisterDeathDialog({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="death-notes">Notas adicionales</Label>
+            <Label htmlFor="death-notes">
+              <T text="Notas adicionales" />
+            </Label>
             <Textarea
               id="death-notes"
               rows={3}
               value={observations}
               onChange={(event) => setObservations(event.target.value)}
-              placeholder="Observaciones sobre la defunción..."
+              placeholder={translate("Observaciones sobre la defunción...")}
             />
           </div>
 
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && (
+            <p className="text-sm text-destructive">{translate(error)}</p>
+          )}
 
           <div className="flex justify-end gap-3">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancelar
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+            >
+              <T text="Cancelar" />
             </Button>
-            <Button type="submit" variant="destructive" disabled={isSubmitting || !cause}>
-              {isSubmitting ? "Registrando..." : "Marcar como Fallecido"}
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={isSubmitting || !cause}
+            >
+              {isSubmitting
+                ? translate("Registrando...")
+                : translate("Marcar como Fallecido")}
             </Button>
           </div>
         </form>

@@ -7,11 +7,16 @@ import { NotificationService } from './notification.service';
 @UseGuards(JwtAuthGuard)
 @Controller('notifications')
 export class NotificationController {
-  constructor(private readonly notificationService: NotificationService) {}
+  constructor(private readonly notificationService: NotificationService) { }
 
   @Get()
   async list(@CurrentUser() user: AuthenticatedUser) {
     return this.notificationService.listForUser(user.id);
+  }
+
+  @Patch('read-all')
+  async markAllRead(@CurrentUser() user: AuthenticatedUser) {
+    return this.notificationService.markAllAsRead(user.id);
   }
 
   @Patch(':id/read')
@@ -20,10 +25,5 @@ export class NotificationController {
     @Param('id') id: string,
   ) {
     return this.notificationService.markAsRead(user.id, id);
-  }
-
-  @Patch('read-all')
-  async markAllRead(@CurrentUser() user: AuthenticatedUser) {
-    return this.notificationService.markAllAsRead(user.id);
   }
 }

@@ -79,18 +79,18 @@ model Animal {
 }
 
 model Corral {
-  id           String           @id @default(uuid()) @db.Uuid
-  name         String
-  size         Float            @default(0)
-  capacity     Int
-  status       Status           @default(ACTIVE)
-  registerDate DateTime         @default(now())
-  lastUpdate   DateTime         @updatedAt
-  userId       String           @db.Uuid
-  Activity     Activity[]
-  ActivityCorral ActivityCorral[]
-  Animal       Animal[]
-  User         User             @relation(fields: [userId], references: [id])
+  id                  String           @id @default(uuid()) @db.Uuid
+  name                String
+  size                Float            @default(0)
+  capacity            Int
+  status              Status           @default(ACTIVE)
+  registerDate        DateTime         @default(now())
+  lastUpdate          DateTime         @updatedAt
+  userId              String           @db.Uuid
+  Activity            Activity[]
+  ActivityCorral      ActivityCorral[]
+  Animal              Animal[]
+  User                User             @relation(fields: [userId], references: [id])
   TransfersTo         Transfer[]       @relation("TransferCorralTo")
   TransferDetailsFrom TransferDetail[] @relation("TransferDetailCorralFrom")
 }
@@ -138,23 +138,23 @@ model PasswordResetToken {
 }
 
 model User {
-  id                                    String           @id @default(uuid()) @db.Uuid
+  id                                    String             @id @default(uuid()) @db.Uuid
   firstName                             String
   secondName                            String?
   lastName                              String
-  email                                 String           @unique
+  email                                 String             @unique
   password                              String
-  role                                  UserRole         @default(WORKER)
-  status                                Status           @default(ACTIVE)
-  registerDate                          DateTime         @default(now())
-  updateDate                            DateTime         @updatedAt
-  userId                                String?          @db.Uuid
-  Activity_Activity_responsibleIdToUser Activity[]       @relation("Activity_responsibleIdToUser")
-  Activity_Activity_userIdToUser        Activity[]       @relation("Activity_userIdToUser")
+  role                                  UserRole           @default(WORKER)
+  status                                Status             @default(ACTIVE)
+  registerDate                          DateTime           @default(now())
+  updateDate                            DateTime           @updatedAt
+  userId                                String?            @db.Uuid
+  Activity_Activity_responsibleIdToUser Activity[]         @relation("Activity_responsibleIdToUser")
+  Activity_Activity_userIdToUser        Activity[]         @relation("Activity_userIdToUser")
   Animal                                Animal[]
   Corral                                Corral[]
-  User                                  User?            @relation("UserToUser", fields: [userId], references: [id])
-  other_User                            User[]           @relation("UserToUser")
+  User                                  User?              @relation("UserToUser", fields: [userId], references: [id])
+  other_User                            User[]             @relation("UserToUser")
   Vaccines                              Vaccine[]
   Vaccinations                          Vaccination[]
   Weightings                            Weighting[]
@@ -162,24 +162,38 @@ model User {
   Calvings                              Calving[]
   PregnancyChecks                       PregnancyCheck[]
   PregnancyLosses                       PregnancyLoss[]
-  ReportsUploaded                       Report[]         @relation("ReportUploader")
-  ReportsOwned                          Report[]         @relation("ReportOwner")
-  appliedVaccines                       VaccineType[]    @default([])
-  customRoleId                          String?          @db.Uuid
-  CustomRole                            CustomRole?      @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
-  customRolesOwned                      CustomRole[]     @relation("CustomRoleOwner")
+  ReportsUploaded                       Report[]           @relation("ReportUploader")
+  ReportsOwned                          Report[]           @relation("ReportOwner")
+  appliedVaccines                       VaccineType[]      @default([])
+  customRoleId                          String?            @db.Uuid
+  CustomRole                            CustomRole?        @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+  customRolesOwned                      CustomRole[]       @relation("CustomRoleOwner")
   Death                                 Death[]
   Transfer                              Transfer[]
-  NoveltyAuthor                         Novelty[]        @relation("NoveltyAuthor")
-  NoveltyOwner                          Novelty[]        @relation("NoveltyOwner")
-  NotificationsReceived                 Notification[]   @relation("NotificationUser")
-  NotificationsSent                     Notification[]   @relation("NotificationActor")
+  NoveltyAuthor                         Novelty[]          @relation("NoveltyAuthor")
+  NoveltyOwner                          Novelty[]          @relation("NoveltyOwner")
+  NotificationsReceived                 Notification[]     @relation("NotificationUser")
+  NotificationsSent                     Notification[]     @relation("NotificationActor")
   UserSubscriptions                     UserSubscription[] @relation("UserSubscriptionOwner")
   CurrentSubscription                   UserSubscription?  @relation("UserCurrentSubscription")
   Payments                              Payment[]
   ChatConversationsOwned                ChatConversation[] @relation("ChatConversationOwner")
   ChatConversationsAuthored             ChatConversation[] @relation("ChatConversationAuthor")
   ChatMessagesOwned                     ChatMessage[]      @relation("ChatMessageOwner")
+  FarmSettings                          FarmSettings?
+  TransactionsOwned                     Transaction[]      @relation("TransactionOwner")
+  TransactionsRegistered                Transaction[]      @relation("TransactionRegisteredBy")
+  FinanceCategories                     FinanceCategory[]  @relation("FinanceCategoryOwner")
+}
+
+model FarmSettings {
+  id            String   @id @default(uuid()) @db.Uuid
+  ownerId       String   @unique @db.Uuid
+  farmName      String   @default("")
+  defaultLocale String   @default("es-419")
+  version       Int      @default(1)
+  updatedAt     DateTime @updatedAt
+  Owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
 }
 
 model CustomRole {
@@ -378,23 +392,70 @@ model Report {
   @@index([uploadedById, registerDate])
 }
 
+model Novelty {
+  id            String         @id @default(uuid()) @db.Uuid
+  title         String
+  description   String?
+  type          NoveltyType
+  location      String?
+  registerDate  DateTime       @default(now())
+  updateDate    DateTime       @updatedAt
+  userId        String         @db.Uuid
+  ownerId       String         @db.Uuid
+  User          User           @relation("NoveltyAuthor", fields: [userId], references: [id], onDelete: Restrict)
+  Owner         User           @relation("NoveltyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  Notifications Notification[]
+
+  @@index([ownerId, registerDate])
+  @@index([userId, registerDate])
+}
+
 model Notification {
-  id           String           @id @default(uuid()) @db.Uuid
-  userId       String           @db.Uuid
-  actorId      String?          @db.Uuid
-  noveltyId    String?          @db.Uuid
-  type         NotificationType
-  title        String
-  message      String
-  isRead       Boolean          @default(false)
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  User         User             @relation("NotificationUser", fields: [userId], references: [id], onDelete: Cascade)
-  Actor        User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
-  Novelty      Novelty?         @relation(fields: [noveltyId], references: [id], onDelete: SetNull)
+  id         String           @id @default(uuid()) @db.Uuid
+  userId     String           @db.Uuid
+  actorId    String?          @db.Uuid
+  noveltyId  String?          @db.Uuid
+  activityId String?          @db.Uuid
+  type       NotificationType
+  title      String
+  message    String
+  isRead     Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  User       User             @relation("NotificationUser", fields: [userId], references: [id], onDelete: Cascade)
+  Actor      User?            @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+  Novelty    Novelty?         @relation(fields: [noveltyId], references: [id], onDelete: SetNull)
 
   @@index([userId, isRead, createdAt])
   @@index([userId, createdAt])
+}
+
+model Transaction {
+  id             String      @id @default(uuid()) @db.Uuid
+  ownerId        String      @db.Uuid
+  registeredById String      @db.Uuid
+  type           FinanceType
+  category       String
+  amount         Decimal     @db.Decimal(14, 2)
+  currency       String      @db.VarChar(3)
+  date           DateTime
+  description    String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  Owner          User        @relation("TransactionOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  RegisteredBy   User        @relation("TransactionRegisteredBy", fields: [registeredById], references: [id], onDelete: Restrict)
+
+  @@index([ownerId, date])
+}
+
+model FinanceCategory {
+  id      String      @id @default(uuid()) @db.Uuid
+  ownerId String      @db.Uuid
+  type    FinanceType
+  name    String
+  Owner   User        @relation("FinanceCategoryOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+
+  @@unique([ownerId, type, name])
 }
 
 model RolePermission {
@@ -598,24 +659,6 @@ enum AnimalGender {
   FEMALE
 }
 
-model Novelty {
-  id            String         @id @default(uuid()) @db.Uuid
-  title         String
-  description   String?
-  type          NoveltyType
-  location      String?
-  registerDate  DateTime       @default(now())
-  updateDate    DateTime       @updatedAt
-  userId        String         @db.Uuid
-  ownerId       String         @db.Uuid
-  User          User           @relation("NoveltyAuthor", fields: [userId], references: [id], onDelete: Restrict)
-  Owner         User           @relation("NoveltyOwner", fields: [ownerId], references: [id], onDelete: Restrict)
-  Notifications Notification[]
-
-  @@index([ownerId, registerDate])
-  @@index([userId, registerDate])
-}
-
 model Death {
   id           String   @id @default(uuid()) @db.Uuid
   animalId     String   @unique @db.Uuid
@@ -699,4 +742,10 @@ enum ChatMessageRole {
 enum NotificationType {
   NOVEDAD
   SISTEMA
+  ACTIVIDAD
+}
+
+enum FinanceType {
+  INGRESO
+  GASTO
 }

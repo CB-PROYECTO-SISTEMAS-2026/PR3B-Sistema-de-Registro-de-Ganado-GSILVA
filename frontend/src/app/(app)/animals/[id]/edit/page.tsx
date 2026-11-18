@@ -1,4 +1,5 @@
 "use client";
+import { T } from "@/i18n/LanguageProvider";
 
 import { useParams, useRouter } from "next/navigation";
 import { useEffect } from "react";
@@ -13,5 +14,9 @@ export default function AnimalEditRedirectPage() {
     }
   }, [params.id, router]);
 
-  return <div className="px-6 py-8 text-sm text-muted-foreground">Redirigiendo...</div>;
+  return (
+    <div className="px-6 py-8 text-sm text-muted-foreground">
+      <T text="Redirigiendo..." />
+    </div>
+  );
 }

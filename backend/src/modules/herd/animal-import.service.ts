@@ -162,6 +162,7 @@ export class AnimalImportService {
     const duplicateRows = this.findDuplicateTagRows(rows);
     const existingTags = await this.findExistingTags(userId, normalizedTags);
     const quota = await this.planAccess.remaining(userId, 'animals');
+    const corralRoom = await this.getCorralRoom(userId);
 
     for (const { rowNumber, raw } of rows) {
       const normalizedTag = this.normalizeTag(raw.tag);
@@ -213,6 +214,13 @@ export class AnimalImportService {
         continue;
       }
 
+      const takesCorralSpace =
+        dto.currentCorralId && (dto.status ?? 'ACTIVE') === 'ACTIVE';
+      if (takesCorralSpace && (corralRoom.get(dto.currentCorralId!) ?? 0) <= 0) {
+        this.pushError(report, rowNumber, `El corral "${raw.corral}" está lleno`);
+        continue;
+      }
+
       try {
         await this.prisma.animal.create({
           data: {
@@ -222,6 +230,12 @@ export class AnimalImportService {
           },
         });
         report.successCount++;
+        if (takesCorralSpace) {
+          corralRoom.set(
+            dto.currentCorralId!,
+            (corralRoom.get(dto.currentCorralId!) ?? 0) - 1,
+          );
+        }
       } catch (error) {
         if (this.isUniqueTagConflict(error)) {
           this.pushError(
@@ -402,6 +416,20 @@ export class AnimalImportService {
       orderBy: { name: 'asc' },
     });
     return corrals.map((corral) => corral.name);
+  }
+
+  private async getCorralRoom(ownerId: string): Promise<Map<string, number>> {
+    const corrals = await this.prisma.corral.findMany({
+      where: { userId: ownerId, status: 'ACTIVE' },
+      select: {
+        id: true,
+        capacity: true,
+        _count: { select: { Animal: { where: { status: 'ACTIVE' } } } },
+      },
+    });
+    return new Map(
+      corrals.map((corral) => [corral.id, corral.capacity - corral._count.Animal]),
+    );
   }
 
   private async resolveCorralMap(

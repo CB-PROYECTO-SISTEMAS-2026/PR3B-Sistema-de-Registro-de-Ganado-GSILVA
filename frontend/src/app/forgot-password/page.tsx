@@ -1,4 +1,5 @@
 "use client";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -10,6 +11,7 @@ import { forgotPasswordRequest } from "@/features/auth/api";
 import { ApiError } from "@/lib/api/client";
 
 export default function ForgotPasswordPage() {
+  const translate = useT();
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -35,23 +37,24 @@ export default function ForgotPasswordPage() {
     <div className="flex flex-1 items-center justify-center bg-background px-6 py-16 text-foreground">
       <div className="w-full max-w-sm">
         <h1 className="text-2xl font-semibold tracking-tight">
-          Recuperar contraseña
+          <T text="Recuperar contraseña" />
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Te enviaremos un enlace para crear una nueva contraseña.
+          <T text="Te enviaremos un enlace para crear una nueva contraseña." />
         </p>
 
         {sent ? (
           <Card className="mt-8">
             <CardContent className="text-sm text-success-foreground">
-              Si el correo existe en el sistema, revisa tu bandeja de entrada
-              para continuar.
+              <T text="Si el correo existe en el sistema, revisa tu bandeja de entrada para continuar." />
             </CardContent>
           </Card>
         ) : (
           <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="email">Correo</Label>
+              <Label htmlFor="email">
+                <T text="Correo" />
+              </Label>
               <Input
                 id="email"
                 type="email"
@@ -62,17 +65,26 @@ export default function ForgotPasswordPage() {
               />
             </div>
 
-            {error && <p className="text-sm text-destructive">{error}</p>}
+            {error && (
+              <p className="text-sm text-destructive">{translate(error)}</p>
+            )}
 
-            <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
-              {isSubmitting ? "Enviando..." : "Enviar enlace"}
+            <Button
+              type="submit"
+              disabled={isSubmitting}
+              className="mt-2 w-full"
+            >
+              {isSubmitting ? "Enviando..." : translate("Enviar enlace")}
             </Button>
           </form>
         )}
 
         <p className="mt-6 text-center text-sm text-muted-foreground">
-          <Link href="/login" className="font-medium text-primary hover:underline">
-            Volver a iniciar sesión
+          <Link
+            href="/login"
+            className="font-medium text-primary hover:underline"
+          >
+            <T text="Volver a iniciar sesión" />
           </Link>
         </p>
       </div>

@@ -1,4 +1,6 @@
 "use client";
+import { useLocale } from "next-intl";
+import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, FileText, LoaderCircle, Trash2, Upload } from "lucide-react";
@@ -22,6 +24,8 @@ function formatFileSize(bytes: number) {
 }
 
 export function StaffReportsWorkspace() {
+  const locale = useLocale();
+  const translate = useT();
   const { token, user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [reports, setReports] = useState<ReportFile[]>([]);
@@ -41,7 +45,11 @@ export function StaffReportsWorkspace() {
       setReports(await listReportsRequest(token));
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudieron cargar los reportes.");
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudieron cargar los reportes.",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -56,7 +64,11 @@ export function StaffReportsWorkspace() {
     setNotice(null);
     if (nextFile) {
       setTitle((current) => current || nextFile.name.replace(/\.[^.]+$/, ""));
-      setError(nextFile.size > MAX_REPORT_SIZE ? "El archivo supera el límite de 25 MB." : null);
+      setError(
+        nextFile.size > MAX_REPORT_SIZE
+          ? "El archivo supera el límite de 25 MB."
+          : null,
+      );
     }
   }
 
@@ -82,7 +94,9 @@ export function StaffReportsWorkspace() {
       setNotice("Reporte subido correctamente.");
       await loadReports();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo subir el reporte.");
+      setError(
+        err instanceof ApiError ? err.message : "No se pudo subir el reporte.",
+      );
     } finally {
       setIsUploading(false);
     }
@@ -95,21 +109,30 @@ export function StaffReportsWorkspace() {
     try {
       await downloadReportRequest(token, report);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo descargar el reporte.");
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo descargar el reporte.",
+      );
     } finally {
       setActiveReportId(null);
     }
   }
 
   async function handleDelete(report: ReportFile) {
-    if (!token || !window.confirm(`¿Eliminar el reporte “${report.title}”?`)) return;
+    if (!token || !window.confirm(`¿Eliminar el reporte “${report.title}”?`))
+      return;
     setActiveReportId(report.id);
     setError(null);
     try {
       await deleteReportRequest(token, report.id);
       setReports((current) => current.filter((item) => item.id !== report.id));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo eliminar el reporte.");
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo eliminar el reporte.",
+      );
     } finally {
       setActiveReportId(null);
     }
@@ -118,28 +141,197 @@ export function StaffReportsWorkspace() {
   return (
     <div className="mx-auto max-w-6xl space-y-7 p-6 md:p-8">
       <header>
-        <p className="text-sm font-medium text-primary">Reportes de campo</p>
-        <h1 className="mt-1 text-3xl font-semibold">Reportes</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Comparte documentos y consulta los que ya registraste.</p>
+        <p className="text-sm font-medium text-primary">
+          <T text="Reportes de campo" />
+        </p>
+        <h1 className="mt-1 text-3xl font-semibold">
+          <T text="Reportes" />
+        </h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          <T text="Comparte documentos y consulta los que ya registraste." />
+        </p>
       </header>
-      {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-      {notice && <p role="status" className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-primary">{notice}</p>}
+      {error && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {translate(error)}
+        </p>
+      )}
+      {notice && (
+        <p
+          role="status"
+          className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-primary"
+        >
+          {notice}
+        </p>
+      )}
       <div className="grid items-start gap-5 lg:grid-cols-[0.9fr_1.1fr]">
-        <form onSubmit={handleUpload} className="space-y-4 rounded-lg border bg-card p-5">
-          <div className="flex items-center gap-3"><span className="rounded-md bg-primary/10 p-2 text-primary"><Upload className="h-5 w-5" /></span><div><h2 className="font-semibold">Subir un reporte</h2><p className="text-sm text-muted-foreground">PDF, Excel, CSV, Word o imagen · hasta 25 MB</p></div></div>
+        <form
+          onSubmit={handleUpload}
+          className="space-y-4 rounded-lg border bg-card p-5"
+        >
+          <div className="flex items-center gap-3">
+            <span className="rounded-md bg-primary/10 p-2 text-primary">
+              <Upload className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-semibold">
+                <T text="Subir un reporte" />
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                <T text="PDF, Excel, CSV, Word o imagen · hasta 25 MB" />
+              </p>
+            </div>
+          </div>
           <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-3 rounded-md border border-dashed bg-muted/20 p-4 text-center hover:bg-muted/40">
             <FileText className="h-7 w-7 text-muted-foreground" />
-            <span className="text-sm font-medium">{file?.name ?? "Selecciona un archivo"}</span>
-            <span className="text-xs text-muted-foreground">{file ? formatFileSize(file.size) : "Busca el documento en tu dispositivo"}</span>
-            <input ref={fileInputRef} type="file" accept={ACCEPTED_REPORTS} className="sr-only" onChange={(event) => selectFile(event.target.files?.[0])} />
+            <span className="text-sm font-medium">
+              {file?.name ?? translate("Selecciona un archivo")}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {file
+                ? formatFileSize(file.size)
+                : translate("Busca el documento en tu dispositivo")}
+            </span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept={ACCEPTED_REPORTS}
+              className="sr-only"
+              onChange={(event) => selectFile(event.target.files?.[0])}
+            />
           </label>
-          <label className="block text-sm font-medium">Nombre del reporte<input required maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal" placeholder="Ej. Registro sanitario de octubre" /></label>
-          <label className="block text-sm font-medium">Descripción <span className="font-normal text-muted-foreground">(opcional)</span><textarea maxLength={1000} value={description} onChange={(event) => setDescription(event.target.value)} className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal" placeholder="Añade contexto para la administración..." /></label>
-          <Button type="submit" disabled={isUploading || !file || file.size > MAX_REPORT_SIZE} className="w-full">{isUploading ? <><LoaderCircle className="h-4 w-4 animate-spin" />Subiendo...</> : <><Upload className="h-4 w-4" />Subir reporte</>}</Button>
+          <label className="block text-sm font-medium">
+            <T text="Nombre del reporte" />
+            <input
+              required
+              maxLength={120}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+              placeholder={translate("Ej. Registro sanitario de octubre")}
+            />
+          </label>
+          <label className="block text-sm font-medium">
+            <T text="Descripción" />{" "}
+            <span className="font-normal text-muted-foreground">
+              <T text="(opcional)" />
+            </span>
+            <textarea
+              maxLength={1000}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal"
+              placeholder={translate(
+                "Añade contexto para la administración...",
+              )}
+            />
+          </label>
+          <Button
+            type="submit"
+            disabled={isUploading || !file || file.size > MAX_REPORT_SIZE}
+            className="w-full"
+          >
+            {isUploading ? (
+              <>
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+                <T text="Subiendo..." />
+              </>
+            ) : (
+              <>
+                <Upload className="h-4 w-4" />
+                <T text="Subir reporte" />
+              </>
+            )}
+          </Button>
         </form>
         <section className="overflow-hidden rounded-lg border bg-card">
-          <div className="flex items-center justify-between border-b p-5"><div><h2 className="font-semibold">{user?.role === "OWNER" ? "Documentos de la granja" : "Mis reportes"}</h2><p className="text-sm text-muted-foreground">{reports.length} archivo(s) guardados</p></div><FileText className="h-5 w-5 text-primary" /></div>
-          {isLoading ? <p className="p-8 text-center text-sm text-muted-foreground">Cargando reportes...</p> : reports.length === 0 ? <div className="flex min-h-52 flex-col items-center justify-center px-5 text-center"><FileText className="mb-3 h-8 w-8 text-muted-foreground/60" /><p className="text-sm font-medium">Aún no hay reportes</p><p className="mt-1 max-w-xs text-sm text-muted-foreground">Los archivos que subas aparecerán aquí.</p></div> : <div className="divide-y">{reports.map((report) => <article key={report.id} className="flex flex-wrap items-center justify-between gap-4 p-4"><div className="flex min-w-0 items-center gap-3"><span className="rounded-md bg-muted p-2 text-muted-foreground"><FileText className="h-4 w-4" /></span><div className="min-w-0"><h3 className="truncate text-sm font-medium">{report.title}</h3><p className="truncate text-xs text-muted-foreground">{user?.role === "OWNER" ? `${report.UploadedBy.firstName} ${report.UploadedBy.lastName} · ` : ""}{report.fileName} · {formatFileSize(report.fileSize)} · {new Date(report.registerDate).toLocaleDateString()}</p>{report.description && <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{report.description}</p>}</div></div><div className="flex shrink-0 gap-1"><Button type="button" variant="ghost" size="icon" title="Descargar reporte" disabled={activeReportId === report.id} onClick={() => void handleDownload(report)}><Download className="h-4 w-4" /></Button><Button type="button" variant="ghost" size="icon" title="Eliminar reporte" disabled={activeReportId === report.id} onClick={() => void handleDelete(report)}><Trash2 className="h-4 w-4 text-destructive" /></Button></div></article>)}</div>}
+          <div className="flex items-center justify-between border-b p-5">
+            <div>
+              <h2 className="font-semibold">
+                {user?.role === "OWNER"
+                  ? translate("Documentos de la granja")
+                  : translate("Mis reportes")}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {reports.length} <T text="archivo(s) guardados" />
+              </p>
+            </div>
+            <FileText className="h-5 w-5 text-primary" />
+          </div>
+          {isLoading ? (
+            <p className="p-8 text-center text-sm text-muted-foreground">
+              <T text="Cargando reportes..." />
+            </p>
+          ) : reports.length === 0 ? (
+            <div className="flex min-h-52 flex-col items-center justify-center px-5 text-center">
+              <FileText className="mb-3 h-8 w-8 text-muted-foreground/60" />
+              <p className="text-sm font-medium">
+                <T text="Aún no hay reportes" />
+              </p>
+              <p className="mt-1 max-w-xs text-sm text-muted-foreground">
+                <T text="Los archivos que subas aparecerán aquí." />
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y">
+              {reports.map((report) => (
+                <article
+                  key={report.id}
+                  className="flex flex-wrap items-center justify-between gap-4 p-4"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="rounded-md bg-muted p-2 text-muted-foreground">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-medium">
+                        {report.title}
+                      </h3>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {user?.role === "OWNER"
+                          ? `${report.UploadedBy.firstName} ${report.UploadedBy.lastName} · `
+                          : ""}
+                        {report.fileName} · {formatFileSize(report.fileSize)} ·{" "}
+                        {new Date(report.registerDate).toLocaleDateString(
+                          locale,
+                        )}
+                      </p>
+                      {report.description && (
+                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                          {report.description}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      title={translate("Descargar reporte")}
+                      disabled={activeReportId === report.id}
+                      onClick={() => void handleDownload(report)}
+                    >
+                      <Download className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      title={translate("Eliminar reporte")}
+                      disabled={activeReportId === report.id}
+                      onClick={() => void handleDelete(report)}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>

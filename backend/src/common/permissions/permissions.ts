@@ -5,6 +5,9 @@ export const PERMISSIONS = {
   NOVEDADES_READ: 'novedades:read',
   NOVEDADES_WRITE: 'novedades:write',
   NOVEDADES_DELETE: 'novedades:delete',
+  FINANZAS_READ: 'finanzas:read',
+  FINANZAS_WRITE: 'finanzas:write',
+  FINANZAS_DELETE: 'finanzas:delete',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -25,14 +28,19 @@ const TEMPORARY_ROLE_TO_PERMISSIONS: Record<string, Permission[]> = {
     PERMISSIONS.NOVEDADES_READ,
     PERMISSIONS.NOVEDADES_WRITE,
   ],
-  PARTNER: [PERMISSIONS.CORRALES_READ, PERMISSIONS.NOVEDADES_READ],
+  PARTNER: [
+    PERMISSIONS.CORRALES_READ,
+    PERMISSIONS.NOVEDADES_READ,
+    PERMISSIONS.FINANZAS_READ,
+  ],
 };
 
 export function getUserPermissions(
   role?: string | null,
   explicitPermissions?: string[] | null,
 ): string[] {
-  if (Array.isArray(explicitPermissions) && explicitPermissions.length > 0) {
+  if (String(role ?? '').toUpperCase() === 'OWNER') return Object.values(PERMISSIONS);
+  if (String(role ?? '').toUpperCase() !== 'PARTNER' && Array.isArray(explicitPermissions)) {
     return [...new Set(explicitPermissions)];
   }
 
