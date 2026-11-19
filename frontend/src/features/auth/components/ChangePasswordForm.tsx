@@ -56,7 +56,7 @@ export function ChangePasswordForm() {
 
   return (
     <Card className="py-0 shadow-sm">
-      <CardContent className="p-5 sm:p-6">
+      <CardContent className="p-3 sm:p-5 md:p-6">
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="currentPassword">

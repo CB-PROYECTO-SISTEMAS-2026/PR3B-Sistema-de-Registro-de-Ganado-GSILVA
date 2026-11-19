@@ -103,26 +103,26 @@ export default function SettingsPage() {
     <div
       className={`${styles.page} mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10`}
     >
-      <header className="mb-7 flex flex-wrap items-center justify-between gap-5 sm:mb-9">
-        <div>
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/15 bg-primary/5 px-3 py-1 text-xs font-medium text-primary">
+      <header className="mb-5 flex flex-col gap-4 sm:mb-7 sm:gap-5 md:mb-9 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0">
+          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-primary/15 bg-primary/5 px-2.5 py-1 text-[11px] font-medium text-primary sm:mb-3 sm:px-3 sm:text-xs">
             <Settings2 className="size-3.5" aria-hidden />
             {t("Tu espacio, a tu manera")}
           </div>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className="text-xl font-semibold tracking-tight sm:text-3xl md:text-4xl">
             {t("Configuración")}
           </h1>
-          <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-1.5 max-w-lg text-xs leading-relaxed text-muted-foreground sm:mt-2 sm:text-sm">
             {t("Administra tu cuenta y las preferencias de tu granja.")}
           </p>
         </div>
         {user && (
-          <div className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card px-4 py-3 shadow-sm">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary">
+          <div className="flex w-full min-w-0 items-center gap-3 rounded-2xl border bg-card px-3 py-2.5 shadow-sm sm:w-auto sm:px-4 sm:py-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-semibold text-primary sm:size-11 sm:text-sm">
               {initials}
             </div>
             <div className="min-w-0">
-              <p className="max-w-56 truncate text-sm font-semibold">
+              <p className="truncate text-sm font-semibold">
                 {user.firstName} {user.lastName}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -133,22 +133,22 @@ export default function SettingsPage() {
         )}
       </header>
 
-      <Tabs value={selected} onValueChange={changeSection} className="gap-7">
+      <Tabs value={selected} onValueChange={changeSection} className="gap-5 sm:gap-7">
         <TabsList
           aria-label={t("Secciones de configuración")}
-          className={`grid w-full gap-1.5 rounded-2xl border bg-card p-2 shadow-sm group-data-horizontal/tabs:h-auto ${sections.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"}`}
+          className={`grid w-full gap-1 rounded-2xl border bg-card p-1.5 shadow-sm group-data-horizontal/tabs:h-auto sm:gap-1.5 sm:p-2 ${sections.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2"}`}
         >
           {sections.map(({ id, label, subtitle, icon: Icon }) => (
             <TabsTrigger
               key={id}
               value={id}
-              className="group/setting-tab h-auto min-w-0 justify-start gap-3 rounded-xl px-3 py-3 text-left transition-colors duration-200 hover:bg-muted/70 data-active:border-primary/15 data-active:bg-primary/5 data-active:text-primary data-active:shadow-none motion-reduce:transition-none sm:px-4 sm:py-4"
+              className="group/setting-tab h-auto min-w-0 justify-start gap-2 rounded-xl px-2.5 py-2.5 text-left transition-colors duration-200 hover:bg-muted/70 data-active:border-primary/15 data-active:bg-primary/5 data-active:text-primary data-active:shadow-none motion-reduce:transition-none sm:gap-3 sm:px-4 sm:py-4"
             >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-data-active/setting-tab:bg-primary/10 group-data-active/setting-tab:text-primary motion-reduce:transition-none">
-                <Icon className="size-[18px]" aria-hidden />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground transition-colors group-data-active/setting-tab:bg-primary/10 group-data-active/setting-tab:text-primary motion-reduce:transition-none sm:size-9">
+                <Icon className="size-4 sm:size-[18px]" aria-hidden />
               </span>
               <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold">
+                <span className="block truncate text-xs font-semibold sm:text-sm">
                   {t(label)}
                 </span>
                 <span className="mt-0.5 hidden truncate text-xs font-normal text-muted-foreground lg:block">
@@ -170,22 +170,22 @@ export default function SettingsPage() {
             keepMounted
             className={styles.panel}
           >
-            <div className="grid items-start gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-9">
-              <aside className="space-y-5 px-1 pt-1 lg:pt-3">
+            <div className="grid items-start gap-4 sm:gap-6 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-9">
+              <aside className="space-y-3 px-0.5 pt-0.5 sm:space-y-5 sm:px-1 sm:pt-1 lg:pt-3">
                 <div>
                   <div className="mb-4 hidden size-11 items-center justify-center rounded-xl border border-primary/15 bg-primary/5 text-primary lg:flex">
                     <section.icon className="size-5" aria-hidden />
                   </div>
-                  <h2 className="text-xl font-semibold tracking-tight">
+                  <h2 className="text-base font-semibold tracking-tight sm:text-xl">
                     {t(section.title)}
                   </h2>
-                  <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+                  <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground sm:mt-2 sm:text-sm">
                     {t(section.description)}
                   </p>
                 </div>
-                <div className="hidden gap-2.5 rounded-xl border border-dashed bg-card/50 p-4 text-xs leading-relaxed text-muted-foreground lg:flex">
+                <div className="flex gap-2 rounded-xl border border-dashed bg-card/50 p-3 text-[11px] leading-relaxed text-muted-foreground sm:p-4 sm:text-xs lg:gap-2.5">
                   <Info
-                    className="mt-0.5 size-4 shrink-0 text-primary/70"
+                    className="mt-0.5 size-3.5 shrink-0 text-primary/70 sm:size-4"
                     aria-hidden
                   />
                   <p>{t(section.hint)}</p>

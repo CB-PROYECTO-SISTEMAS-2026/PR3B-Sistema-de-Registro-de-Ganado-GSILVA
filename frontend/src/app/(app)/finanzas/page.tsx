@@ -194,7 +194,7 @@ export default function FinancePage() {
 
     if (authLoading) {
         return (
-            <div className="mx-auto max-w-7xl px-6 py-10 text-sm text-muted-foreground">
+            <div className="mx-auto max-w-7xl px-4 py-8 text-sm text-muted-foreground sm:px-6 sm:py-10">
                 <T text="Cargando finanzas..." />
             </div>
         );
@@ -202,7 +202,7 @@ export default function FinancePage() {
 
     if (!canRead) {
         return (
-            <div className="mx-auto max-w-7xl px-6 py-10">
+            <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10">
                 <p role="alert" className="text-sm text-destructive">
                     <T text="No tienes permiso para consultar las finanzas de la granja." />
                 </p>
@@ -211,20 +211,28 @@ export default function FinancePage() {
     }
 
     return (
-        <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-            <header className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">
+        <main className="mx-auto max-w-7xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+            <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+                <div className="min-w-0">
+                    <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
                         <T text="Finanzas" />
                     </h1>
-                    <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                    <p className="mt-1 max-w-2xl text-xs text-muted-foreground sm:text-sm">
                         <T text="Consulta y registra los ingresos y gastos de tu granja." />
                     </p>
                 </div>
                 {canWrite && (
-                    <Button type="button" onClick={openCreate}>
+                    <Button
+                        type="button"
+                        size="sm"
+                        className="h-8 w-full text-xs sm:text-sm md:w-auto"
+                        onClick={openCreate}
+                    >
                         <Plus className="size-4" aria-hidden="true" />
-                        <T text="Registrar movimiento" />
+                        <span className="md:hidden">{translate("Registrar")}</span>
+                        <span className="hidden md:inline">
+                            {translate("Registrar movimiento")}
+                        </span>
                     </Button>
                 )}
             </header>
@@ -243,10 +251,12 @@ export default function FinancePage() {
             <FinanceSummaryCards summary={summary} locale={locale} />
 
             <Card className="gap-0 py-0">
-                <CardHeader className="border-b py-4">
-                    <CardTitle><T text="Ingresos y gastos por mes" /></CardTitle>
+                <CardHeader className="border-b py-3 sm:py-4">
+                    <CardTitle className="text-base sm:text-lg">
+                        <T text="Ingresos y gastos por mes" />
+                    </CardTitle>
                 </CardHeader>
-                <CardContent className="py-5">
+                <CardContent className="overflow-x-auto py-4 sm:py-5">
                     <FinanceMonthlyChart summary={summary} locale={locale} />
                 </CardContent>
             </Card>
@@ -273,10 +283,12 @@ export default function FinancePage() {
             />
 
             <Card className="gap-0 py-0">
-                <CardHeader className="flex flex-row items-center justify-between border-b py-4">
-                    <CardTitle><T text="Movimientos" /></CardTitle>
+                <CardHeader className="flex flex-col gap-1 border-b py-3 sm:flex-row sm:items-center sm:justify-between sm:py-4">
+                    <CardTitle className="text-base sm:text-lg">
+                        <T text="Movimientos" />
+                    </CardTitle>
                     {!categoryLoading && categories.length > 0 && (
-                        <span className="text-xs text-muted-foreground">
+                        <span className="text-[11px] text-muted-foreground sm:text-xs">
                             {transactions.length} <T text="registros" />
                         </span>
                     )}

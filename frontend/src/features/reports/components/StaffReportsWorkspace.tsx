@@ -3,8 +3,21 @@ import { useLocale } from "next-intl";
 import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, FileText, LoaderCircle, Trash2, Upload } from "lucide-react";
+import {
+  Download,
+  EllipsisVertical,
+  FileText,
+  LoaderCircle,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -23,7 +36,11 @@ function formatFileSize(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function StaffReportsWorkspace() {
+export function StaffReportsWorkspace({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const locale = useLocale();
   const translate = useT();
   const { token, user } = useAuth();
@@ -139,18 +156,26 @@ export function StaffReportsWorkspace() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-7 p-6 md:p-8">
-      <header>
-        <p className="text-sm font-medium text-primary">
-          <T text="Reportes de campo" />
-        </p>
-        <h1 className="mt-1 text-3xl font-semibold">
-          <T text="Reportes" />
-        </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          <T text="Comparte documentos y consulta los que ya registraste." />
-        </p>
-      </header>
+    <div
+      className={
+        embedded
+          ? "space-y-4 p-3 sm:space-y-5 sm:p-4"
+          : "mx-auto max-w-6xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8"
+      }
+    >
+      {!embedded && (
+        <header className="min-w-0">
+          <p className="text-xs font-medium text-primary sm:text-sm">
+            <T text="Reportes de campo" />
+          </p>
+          <h1 className="mt-1 text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
+            <T text="Reportes" />
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground sm:mt-2 sm:text-sm">
+            <T text="Comparte documentos y consulta los que ya registraste." />
+          </p>
+        </header>
+      )}
       {error && (
         <p
           role="alert"
@@ -167,27 +192,27 @@ export function StaffReportsWorkspace() {
           {notice}
         </p>
       )}
-      <div className="grid items-start gap-5 lg:grid-cols-[0.9fr_1.1fr]">
+      <div className="grid items-start gap-4 lg:grid-cols-[0.9fr_1.1fr] lg:gap-5">
         <form
           onSubmit={handleUpload}
-          className="space-y-4 rounded-lg border bg-card p-5"
+          className="space-y-4 rounded-lg border bg-card p-3 sm:p-5"
         >
           <div className="flex items-center gap-3">
             <span className="rounded-md bg-primary/10 p-2 text-primary">
-              <Upload className="h-5 w-5" />
+              <Upload className="h-4 w-4 sm:h-5 sm:w-5" />
             </span>
-            <div>
-              <h2 className="font-semibold">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold sm:text-base">
                 <T text="Subir un reporte" />
               </h2>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground sm:text-sm">
                 <T text="PDF, Excel, CSV, Word o imagen · hasta 25 MB" />
               </p>
             </div>
           </div>
-          <label className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-3 rounded-md border border-dashed bg-muted/20 p-4 text-center hover:bg-muted/40">
-            <FileText className="h-7 w-7 text-muted-foreground" />
-            <span className="text-sm font-medium">
+          <label className="flex min-h-32 cursor-pointer flex-col items-center justify-center gap-3 rounded-md border border-dashed bg-muted/20 p-4 text-center hover:bg-muted/40 sm:min-h-36">
+            <FileText className="h-6 w-6 text-muted-foreground sm:h-7 sm:w-7" />
+            <span className="break-all text-sm font-medium">
               {file?.name ?? translate("Selecciona un archivo")}
             </span>
             <span className="text-xs text-muted-foreground">
@@ -248,25 +273,25 @@ export function StaffReportsWorkspace() {
           </Button>
         </form>
         <section className="overflow-hidden rounded-lg border bg-card">
-          <div className="flex items-center justify-between border-b p-5">
-            <div>
-              <h2 className="font-semibold">
+          <div className="flex items-center justify-between gap-3 border-b p-3 sm:p-5">
+            <div className="min-w-0">
+              <h2 className="text-sm font-semibold sm:text-base">
                 {user?.role === "OWNER"
                   ? translate("Documentos de la granja")
                   : translate("Mis reportes")}
               </h2>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-xs text-muted-foreground sm:text-sm">
                 {reports.length} <T text="archivo(s) guardados" />
               </p>
             </div>
-            <FileText className="h-5 w-5 text-primary" />
+            <FileText className="h-5 w-5 shrink-0 text-primary" />
           </div>
           {isLoading ? (
-            <p className="p-8 text-center text-sm text-muted-foreground">
+            <p className="p-6 text-center text-sm text-muted-foreground sm:p-8">
               <T text="Cargando reportes..." />
             </p>
           ) : reports.length === 0 ? (
-            <div className="flex min-h-52 flex-col items-center justify-center px-5 text-center">
+            <div className="flex min-h-44 flex-col items-center justify-center px-5 text-center sm:min-h-52">
               <FileText className="mb-3 h-8 w-8 text-muted-foreground/60" />
               <p className="text-sm font-medium">
                 <T text="Aún no hay reportes" />
@@ -280,17 +305,17 @@ export function StaffReportsWorkspace() {
               {reports.map((report) => (
                 <article
                   key={report.id}
-                  className="flex flex-wrap items-center justify-between gap-4 p-4"
+                  className="flex items-start justify-between gap-3 p-3 sm:p-4"
                 >
-                  <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
                     <span className="rounded-md bg-muted p-2 text-muted-foreground">
                       <FileText className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <h3 className="truncate text-sm font-medium">
+                      <h3 className="break-words text-sm font-medium">
                         {report.title}
                       </h3>
-                      <p className="truncate text-xs text-muted-foreground">
+                      <p className="mt-0.5 break-words text-[11px] text-muted-foreground sm:text-xs">
                         {user?.role === "OWNER"
                           ? `${report.UploadedBy.firstName} ${report.UploadedBy.lastName} · `
                           : ""}
@@ -306,28 +331,33 @@ export function StaffReportsWorkspace() {
                       )}
                     </div>
                   </div>
-                  <div className="flex shrink-0 gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      title={translate("Descargar reporte")}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      aria-label={`${translate("Acciones")} · ${report.title}`}
+                      title={translate("Acciones")}
                       disabled={activeReportId === report.id}
-                      onClick={() => void handleDownload(report)}
+                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
                     >
-                      <Download className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      title={translate("Eliminar reporte")}
-                      disabled={activeReportId === report.id}
-                      onClick={() => void handleDelete(report)}
-                    >
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    </Button>
-                  </div>
+                      <EllipsisVertical className="size-4" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="min-w-36">
+                      <DropdownMenuItem
+                        disabled={activeReportId === report.id}
+                        onClick={() => void handleDownload(report)}
+                      >
+                        <Download />
+                        <T text="Descargar" />
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        variant="destructive"
+                        disabled={activeReportId === report.id}
+                        onClick={() => void handleDelete(report)}
+                      >
+                        <Trash2 />
+                        <T text="Eliminar" />
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </article>
               ))}
             </div>

@@ -64,9 +64,9 @@ export function FarmSettingsForm() {
   }
 
   return (
-    <section className="rounded-xl border bg-card p-5">
-      <h3 className="text-lg font-semibold">{t("Datos de la granja")}</h3>
-      <p className="mt-1 text-sm text-muted-foreground">
+    <section className="rounded-xl border bg-card p-3 sm:p-5">
+      <h3 className="text-base font-semibold sm:text-lg">{t("Datos de la granja")}</h3>
+      <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
         {t(
           "El idioma predeterminado se aplica a los usuarios de esta granja al ingresar.",
         )}
@@ -118,7 +118,11 @@ export function FarmSettingsForm() {
                 {t("Configuración guardada.")}
               </p>
             )}
-            <Button disabled={saving} type="submit">
+            <Button
+              disabled={saving}
+              type="submit"
+              className="w-full sm:w-auto"
+            >
               {t(saving ? "Guardando..." : "Guardar configuración")}
             </Button>
           </form>
@@ -128,7 +132,8 @@ export function FarmSettingsForm() {
         <Button
           type="button"
           variant="ghost"
-          className="mt-3"
+          size="sm"
+          className="mt-3 w-full sm:w-auto"
           disabled={saving}
           onClick={() => void load()}
         >

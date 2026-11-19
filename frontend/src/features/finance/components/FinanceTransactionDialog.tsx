@@ -387,16 +387,21 @@ export function FinanceTransactionDialog({
                         <p role="alert" className="text-sm text-destructive">{errors.submit}</p>
                     )}
 
-                    <DialogFooter>
+                    <DialogFooter className="flex-col gap-2 sm:flex-row">
                         <Button
                             type="button"
                             variant="outline"
+                            className="w-full sm:w-auto"
                             disabled={saving || categorySaving}
                             onClick={() => handleOpenChange(false)}
                         >
                             <T text="Cancelar" />
                         </Button>
-                        <Button type="submit" disabled={saving || categorySaving}>
+                        <Button
+                            type="submit"
+                            className="w-full sm:w-auto"
+                            disabled={saving || categorySaving}
+                        >
                             {saving ? translate("Guardando...") : translate("Guardar")}
                         </Button>
                     </DialogFooter>

@@ -69,8 +69,8 @@ export function ProfileForm() {
 
   return (
     <Card className="py-0 shadow-sm">
-      <CardContent className="p-5 sm:p-6">
-        <form onSubmit={handleSubmit} className="grid gap-5 sm:grid-cols-2">
+      <CardContent className="p-3 sm:p-5 md:p-6">
+        <form onSubmit={handleSubmit} className="grid gap-4 sm:grid-cols-2 sm:gap-5">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="firstName">
               <T text="Nombre" />

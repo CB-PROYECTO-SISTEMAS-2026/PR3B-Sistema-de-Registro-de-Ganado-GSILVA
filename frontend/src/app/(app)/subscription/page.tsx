@@ -190,26 +190,26 @@ export default function SubscriptionPage() {
 
   if (user?.role !== "OWNER")
     return (
-      <div className="mx-auto max-w-3xl p-6 md:p-8">
-        <h1 className="text-2xl font-semibold">
+      <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+        <h1 className="text-lg font-semibold sm:text-xl md:text-2xl">
           <T text="Suscripción" />
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-2 text-xs text-muted-foreground sm:text-sm">
           <T text="Esta vista está disponible para administración." />
         </p>
       </div>
     );
 
   return (
-    <div className="mx-auto max-w-7xl space-y-7 p-6 md:p-8">
+    <div className="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:space-y-7 sm:px-6 sm:py-8">
       <header className={enter}>
-        <p className="text-sm font-medium text-primary">
+        <p className="text-xs font-medium text-primary sm:text-sm">
           <T text="Cuenta de la granja" />
         </p>
-        <h1 className="mt-1 text-3xl font-semibold">
+        <h1 className="mt-1 text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
           <T text="Suscripción" />
         </h1>
-        <p className="mt-2 text-sm text-muted-foreground">
+        <p className="mt-1 text-xs text-muted-foreground sm:mt-2 sm:text-sm">
           <T text="Consulta tu plan y las opciones disponibles." />
         </p>
       </header>
@@ -262,17 +262,17 @@ export default function SubscriptionPage() {
                 className={`flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between ${enter}`}
                 style={delay(200)}
               >
-                <div>
-                  <h2 className="font-semibold">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-semibold sm:text-base">
                     <T text="Planes disponibles" />
                   </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
                     <T text="Compara opciones para las necesidades de tu granja." />
                   </p>
                 </div>
                 <PeriodToggle period={period} onChange={setPeriod} />
               </div>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-4">
                 {plans.map((plan, index) => (
                   <PlanCard
                     key={plan.id}
@@ -340,17 +340,17 @@ function CheckoutBanner({
           : "Pago recibido. Estamos activando tu plan…";
   return (
     <div
-      className={`flex items-center justify-between gap-3 rounded-lg border p-4 text-sm animate-in fade-in slide-in-from-top-2 duration-500 motion-reduce:animate-none ${success ? "border-primary/40 bg-primary/5" : "border-muted-foreground/30 bg-muted/40"}`}
+      className={`flex items-start justify-between gap-3 rounded-lg border p-3 text-xs sm:items-center sm:p-4 sm:text-sm animate-in fade-in slide-in-from-top-2 duration-500 motion-reduce:animate-none ${success ? "border-primary/40 bg-primary/5" : "border-muted-foreground/30 bg-muted/40"}`}
     >
-      <span className="flex items-center gap-2">
+      <span className="flex min-w-0 items-start gap-2 sm:items-center">
         {!success ? (
-          <XCircle className="h-5 w-5 text-muted-foreground" />
+          <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground sm:mt-0 sm:h-5 sm:w-5" />
         ) : activated || result === "portal" ? (
-          <CheckCircle2 className="h-5 w-5 text-primary animate-in zoom-in-50 duration-500 motion-reduce:animate-none" />
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary sm:mt-0 sm:h-5 sm:w-5 animate-in zoom-in-50 duration-500 motion-reduce:animate-none" />
         ) : (
-          <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-primary sm:mt-0 sm:h-5 sm:w-5" />
         )}
-        {message}
+        <span className="min-w-0 break-words">{message}</span>
       </span>
       <button
         type="button"
@@ -413,9 +413,9 @@ function CurrentPlan({
   ];
 
   return (
-    <section className="grid gap-5 lg:grid-cols-[1fr_1.35fr]">
+    <section className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[1fr_1.35fr]">
       <div
-        className={`flex flex-col justify-between gap-6 rounded-lg border bg-card p-6 ${enter}`}
+        className={`flex flex-col justify-between gap-4 rounded-lg border bg-card p-3 sm:gap-6 sm:p-6 ${enter}`}
         style={delay(80)}
       >
         <div>
@@ -424,24 +424,26 @@ function CurrentPlan({
               className="rounded-md bg-primary/10 p-2 text-primary animate-in zoom-in-50 duration-500 motion-reduce:animate-none"
               style={delay(250)}
             >
-              <CreditCard className="h-5 w-5" />
+              <CreditCard className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <div>
-              <p className="text-sm text-muted-foreground">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground sm:text-sm">
                 <T text="Plan actual" />
               </p>
-              <h2 className="text-xl font-semibold">{plan.name}</h2>
+              <h2 className="text-base font-semibold sm:text-xl">{plan.name}</h2>
             </div>
           </div>
-          <p className="mt-5 text-sm text-muted-foreground">{description}</p>
+          <p className="mt-3 text-xs text-muted-foreground sm:mt-5 sm:text-sm">
+            {description}
+          </p>
           {subscription?.status === "PAST_DUE" && (
-            <div className="mt-4 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive animate-in fade-in duration-500 motion-reduce:animate-none">
+            <div className="mt-4 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-xs text-destructive sm:text-sm animate-in fade-in duration-500 motion-reduce:animate-none">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <T text="No pudimos cobrar la última factura. Actualiza tu método de pago para no perder el plan." />
             </div>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <Usage
             icon={Warehouse}
             label={translate("Animales")}
@@ -453,9 +455,9 @@ function CurrentPlan({
             item={usage.users}
           />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <ShieldCheck className="h-4 w-4" />
+        <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          <span className="flex items-center gap-2 text-[11px] text-muted-foreground sm:text-xs">
+            <ShieldCheck className="h-4 w-4 shrink-0" />
             {subscription
               ? translate("Facturación gestionada por Stripe")
               : translate("Sin datos de facturación configurados")}
@@ -465,7 +467,7 @@ function CurrentPlan({
               type="button"
               onClick={onManage}
               disabled={isDisabled}
-              className="flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium transition-all hover:bg-muted active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
+              className="flex h-9 w-full items-center justify-center gap-2 rounded-md border px-3 text-xs font-medium transition-all hover:bg-muted active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:text-sm motion-reduce:transition-none"
             >
               {isManaging ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -480,21 +482,21 @@ function CurrentPlan({
         </div>
       </div>
       <div
-        className={`rounded-lg border bg-card p-6 ${enter}`}
+        className={`rounded-lg border bg-card p-3 sm:p-6 ${enter}`}
         style={delay(160)}
       >
         <div className="flex items-center gap-3">
-          <CircleHelp className="h-5 w-5 text-primary" />
-          <div>
-            <h2 className="font-semibold">
+          <CircleHelp className="h-4 w-4 shrink-0 text-primary sm:h-5 sm:w-5" />
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold sm:text-base">
               <T text="Uso del plan" />
             </h2>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground sm:text-sm">
               <T text="Límites y detalles de tu suscripción" />
             </p>
           </div>
         </div>
-        <div className="mt-6 space-y-5">
+        <div className="mt-4 space-y-4 sm:mt-6 sm:space-y-5">
           {usageRows.map((row, index) => (
             <UsageBar key={row.label} {...row} index={index} />
           ))}
@@ -525,9 +527,9 @@ function UsageBar({
 
   return (
     <div className={enter} style={delay(250 + index * 90)}>
-      <div className="mb-2 flex justify-between text-sm">
+      <div className="mb-2 flex flex-col gap-1 text-xs sm:flex-row sm:justify-between sm:gap-2 sm:text-sm">
         <span className="flex items-center gap-2">
-          <Icon className="h-4 w-4 text-muted-foreground" />
+          <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
           {translate(label)}
         </span>
         <span
@@ -562,7 +564,7 @@ function PeriodToggle({
     { value: "year", label: "Anual" },
   ];
   return (
-    <div className="relative inline-grid grid-cols-2 self-start rounded-md border bg-muted/50 p-1">
+    <div className="relative inline-grid w-full grid-cols-2 self-stretch rounded-md border bg-muted/50 p-1 sm:w-auto sm:self-start">
       <span
         aria-hidden
         className={`absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-sm bg-background shadow-sm transition-transform duration-300 ease-out motion-reduce:transition-none ${period === "year" ? "translate-x-full" : "translate-x-0"}`}
@@ -573,11 +575,11 @@ function PeriodToggle({
           type="button"
           aria-pressed={period === option.value}
           onClick={() => onChange(option.value)}
-          className={`relative z-10 flex h-8 items-center justify-center whitespace-nowrap rounded-sm px-3 text-sm font-medium transition-colors ${period === option.value ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+          className={`relative z-10 flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-sm px-2 text-xs font-medium transition-colors sm:gap-0 sm:px-3 sm:text-sm ${period === option.value ? "text-foreground" : "text-muted-foreground hover:text-foreground"}`}
         >
           {translate(option.label)}
           {option.value === "year" && (
-            <span className="ml-2 rounded-sm bg-primary/10 px-1.5 py-0.5 text-xs text-primary">
+            <span className="ml-1 hidden rounded-sm bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary sm:ml-2 sm:inline sm:text-xs">
               <T text="2 meses gratis" />
             </span>
           )}
@@ -630,13 +632,13 @@ function PlanCard({
 
   return (
     <article
-      className={`group flex flex-col rounded-lg border bg-card p-5 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${isCurrent ? "border-primary/50 ring-1 ring-primary/20" : ""} ${enter}`}
+      className={`group flex flex-col rounded-lg border bg-card p-3 transition-all duration-300 hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg sm:p-5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${isCurrent ? "border-primary/50 ring-1 ring-primary/20" : ""} ${enter}`}
       style={delay(280 + index * 100)}
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">{plan.name}</h3>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="text-sm font-semibold sm:text-base">{plan.name}</h3>
         {isCurrent && (
-          <span className="relative flex items-center gap-1.5 rounded-sm bg-primary/10 px-2 py-1 text-xs text-primary">
+          <span className="relative flex shrink-0 items-center gap-1.5 rounded-sm bg-primary/10 px-2 py-1 text-[11px] text-primary sm:text-xs">
             <span className="relative flex h-2 w-2">
               <span className="absolute inline-flex h-full w-full rounded-full bg-primary opacity-60 motion-safe:animate-ping" />
               <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
@@ -645,19 +647,19 @@ function PlanCard({
           </span>
         )}
       </div>
-      <p className="mt-3 min-h-10 text-sm text-muted-foreground">
+      <p className="mt-2 min-h-0 text-xs text-muted-foreground sm:mt-3 sm:min-h-10 sm:text-sm">
         {plan.description}
       </p>
       <p
         key={`${plan.id}-${period}`}
-        className="mt-5 text-3xl font-semibold tabular-nums animate-in fade-in slide-in-from-top-2 duration-300 motion-reduce:animate-none"
+        className="mt-4 text-2xl font-semibold tabular-nums sm:mt-5 sm:text-3xl animate-in fade-in slide-in-from-top-2 duration-300 motion-reduce:animate-none"
       >
         ${numberFormat.format(price)}
-        <span className="ml-1 text-sm font-normal text-muted-foreground">
+        <span className="ml-1 text-xs font-normal text-muted-foreground sm:text-sm">
           {periodLabel}
         </span>
       </p>
-      <p className="mt-1 h-4 text-xs text-muted-foreground">
+      <p className="mt-1 min-h-4 text-[11px] text-muted-foreground sm:text-xs">
         {!plan.isFree && period === "year" && (
           <span
             key={period}
@@ -668,11 +670,11 @@ function PlanCard({
           </span>
         )}
       </p>
-      <ul className="my-5 flex-1 space-y-3 border-t pt-5">
+      <ul className="my-4 flex-1 space-y-2.5 border-t pt-4 sm:my-5 sm:space-y-3 sm:pt-5">
         {planFeatures(plan).map((feature, featureIndex) => (
           <li
             key={feature.label}
-            className={`flex items-start gap-2 text-sm animate-in fade-in slide-in-from-left-2 duration-300 motion-reduce:animate-none ${feature.included ? "" : "text-muted-foreground"}`}
+            className={`flex items-start gap-2 text-xs sm:text-sm animate-in fade-in slide-in-from-left-2 duration-300 motion-reduce:animate-none ${feature.included ? "" : "text-muted-foreground"}`}
             style={delay(450 + index * 100 + featureIndex * 35)}
           >
             {feature.included ? (
@@ -680,7 +682,7 @@ function PlanCard({
             ) : (
               <X className="mt-0.5 h-4 w-4 shrink-0" />
             )}
-            {feature.label}
+            <span className="min-w-0 break-words">{feature.label}</span>
           </li>
         ))}
       </ul>
@@ -688,10 +690,12 @@ function PlanCard({
         type="button"
         disabled={!canSelect || isDisabled}
         onClick={onSelect}
-        className={`flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-all duration-200 enabled:hover:brightness-110 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${isPrimary ? "bg-primary text-primary-foreground" : "border enabled:hover:bg-muted"}`}
+        className={`flex h-10 w-full items-center justify-center gap-2 rounded-md px-3 text-xs font-medium transition-all duration-200 enabled:hover:brightness-110 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 sm:px-4 sm:text-sm motion-reduce:transition-none ${isPrimary ? "bg-primary text-primary-foreground" : "border enabled:hover:bg-muted"}`}
       >
         {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-        {isPending ? "Abriendo Stripe…" : buttonLabel}
+        <span className="truncate">
+          {isPending ? "Abriendo Stripe…" : buttonLabel}
+        </span>
       </button>
     </article>
   );
