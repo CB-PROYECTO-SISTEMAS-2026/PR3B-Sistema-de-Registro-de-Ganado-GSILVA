@@ -64,6 +64,33 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => media.removeEventListener("change", onChange);
   }, []);
 
+  // Respaldo para <input type="date|time|..."> nativos (p. ej. Firefox): abrir picker al clic.
+  useEffect(() => {
+    const pickerTypes = new Set([
+      "date",
+      "datetime-local",
+      "time",
+      "month",
+      "week",
+    ]);
+
+    function onClick(event: MouseEvent) {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement)) return;
+      if (!pickerTypes.has(target.type)) return;
+      if (target.disabled || target.readOnly) return;
+      if (typeof target.showPicker !== "function") return;
+      try {
+        target.showPicker();
+      } catch {
+        // Ignorar errores del navegador
+      }
+    }
+
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, []);
+
   const setTheme = useCallback((next: Theme) => {
     const isDark = resolveIsDark(next);
     document.documentElement.classList.toggle("dark", isDark);

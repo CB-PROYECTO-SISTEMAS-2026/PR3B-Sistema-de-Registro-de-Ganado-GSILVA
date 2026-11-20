@@ -105,7 +105,7 @@ export function BulkImportDialog({
         onOpenChange(next);
       }}
     >
-      <DialogPopup>
+      <DialogPopup className="max-h-[85vh] overflow-y-auto border-border bg-card">
         <DialogTitle>
           <T text="Carga masiva de animales" />
         </DialogTitle>

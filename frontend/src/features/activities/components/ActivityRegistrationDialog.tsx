@@ -704,8 +704,8 @@ export function ActivityRegistrationDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={resetAndClose}>
-        <DialogPopup className="max-h-[90vh] max-w-3xl overflow-y-auto p-0">
-          <div className="sticky top-0 z-10 flex items-start gap-3 border-b bg-background px-6 py-5 pr-14">
+        <DialogPopup className="max-h-[85vh] overflow-y-auto border-border bg-card p-0">
+          <div className="sticky top-0 z-10 flex items-start gap-3 border-b bg-card px-6 py-5 pr-14">
             {stage !== "categories" && (
               <button
                 type="button"
@@ -763,7 +763,7 @@ export function ActivityRegistrationDialog({
 
           <div className="space-y-5 p-6">
             {stage === "categories" && (
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3">
                 {[
                   {
                     title: "Vacunación",

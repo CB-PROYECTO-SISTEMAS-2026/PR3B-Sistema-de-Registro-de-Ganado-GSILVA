@@ -202,8 +202,8 @@ export function FinanceTransactionDialog({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-card sm:max-w-xl">
-                <DialogHeader>
+            <DialogContent className="max-h-[85vh] overflow-y-auto border-border bg-card">
+                <DialogHeader className="pr-8">
                     <DialogTitle>
                         {transaction ? <T text="Editar movimiento" /> : <T text="Registrar movimiento" />}
                     </DialogTitle>

@@ -96,8 +96,8 @@ export function NoveltyDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto border-border bg-card p-4 sm:p-6 md:p-7">
-        <DialogHeader className="space-y-1">
+      <DialogContent className="max-h-[85vh] overflow-y-auto border-border bg-card">
+        <DialogHeader className="space-y-1 pr-8">
           <DialogTitle className="text-base sm:text-lg">
             {novelty ? translate("Editar novedad") : translate("Crear novedad")}
           </DialogTitle>
@@ -129,7 +129,7 @@ export function NoveltyDialog({
             >
               <SelectTrigger
                 id="type"
-                className="border-border bg-background text-foreground"
+                className="w-full border-border bg-background text-foreground"
               >
                 <SelectValue />
               </SelectTrigger>
