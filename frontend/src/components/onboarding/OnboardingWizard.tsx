@@ -37,6 +37,7 @@ import {
   parseCorralCapacity,
   parseCorralSize,
 } from "@/features/corrals/capacity";
+import { CORRAL_NAME_REGEX } from "@/lib/validation/formats";
 
 const VACCINE_BACKEND_KEYS: Record<string, string> = {
   brucelosis: "BRUCELOSIS",
@@ -268,6 +269,12 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
     const trimmedName = nombre.trim();
     if (!trimmedName) {
       setNameError("El nombre del corral es obligatorio.");
+      return;
+    }
+    if (!CORRAL_NAME_REGEX.test(trimmedName)) {
+      setNameError(
+        "El nombre del corral solo puede contener letras, números, espacios y guiones.",
+      );
       return;
     }
     const parsedSize = parseCorralSize(hectareas);
@@ -1030,7 +1037,9 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   value={nombre}
                   aria-invalid={Boolean(nameError)}
                   onChange={(event) => {
-                    setNombre(event.target.value);
+                    setNombre(
+                      event.target.value.replace(/[^\p{L}\p{N}\s-]/gu, ""),
+                    );
                     setNameError(null);
                   }}
                   placeholder={translate("Corral 1")}

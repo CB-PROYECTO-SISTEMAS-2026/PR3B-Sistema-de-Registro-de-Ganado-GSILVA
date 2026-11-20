@@ -26,7 +26,13 @@ const {
   safeCorralCapacity,
 } = require('../src/features/corrals/capacity.ts');
 const { hasPendingCorralUpload } = require('../src/features/corrals/sync.ts');
-const { isValidCalendarDate, NAME_REGEX } = require('../src/lib/validation/formats.ts');
+const {
+  isValidCalendarDate,
+  NAME_REGEX,
+  CORRAL_NAME_REGEX,
+  SAFE_TEXT_REGEX,
+  sanitizeSafeText,
+} = require('../src/lib/validation/formats.ts');
 
 test('corral upload status reflects the PowerSync queue for that corral only', async () => {
   const database = {
@@ -98,4 +104,14 @@ test('signup names use the staff Unicode-letter rule and calendar dates are stri
   assert.equal(isValidCalendarDate('2025-02-30'), false);
   assert.equal(isValidCalendarDate('2025-02-28'), true);
   assert.equal(isValidCalendarDate('2024-02-29'), true);
+});
+
+test('corral and novelty text fields reject special characters', () => {
+  assert.equal(CORRAL_NAME_REGEX.test('Corral Norte 1'), true);
+  assert.equal(CORRAL_NAME_REGEX.test('Corral-Norte'), true);
+  assert.equal(CORRAL_NAME_REGEX.test('Corral @ Norte'), false);
+  assert.equal(SAFE_TEXT_REGEX.test('Intrusión en la entrada - puerta 3'), true);
+  assert.equal(SAFE_TEXT_REGEX.test('Novedad #1'), false);
+  assert.equal(SAFE_TEXT_REGEX.test('Revisión <urgente>'), false);
+  assert.equal(sanitizeSafeText('Ingreso #1 @ tarde'), 'Ingreso 1  tarde');
 });
