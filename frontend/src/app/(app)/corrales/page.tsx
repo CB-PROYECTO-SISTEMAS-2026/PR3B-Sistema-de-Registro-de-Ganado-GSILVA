@@ -31,6 +31,7 @@ import {
   insertCorral,
   updateCorral,
 } from "@/features/herd/db";
+import { CORRAL_NAME_REGEX } from "@/lib/validation/formats";
 
 export default function CorralesPage() {
   const translate = useT();
@@ -63,6 +64,12 @@ export default function CorralesPage() {
     const trimmedName = name.trim();
     if (!trimmedName) {
       setNameError("El nombre del corral es obligatorio.");
+      return;
+    }
+    if (!CORRAL_NAME_REGEX.test(trimmedName)) {
+      setNameError(
+        "El nombre del corral solo puede contener letras, números, espacios y guiones.",
+      );
       return;
     }
 
@@ -397,7 +404,9 @@ export default function CorralesPage() {
                   value={name}
                   aria-invalid={Boolean(nameError)}
                   onChange={(event) => {
-                    setName(event.target.value);
+                    setName(
+                      event.target.value.replace(/[^\p{L}\p{N}\s-]/gu, ""),
+                    );
                     setNameError(null);
                   }}
                   placeholder={translate("Corral 1")}

@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, Min, MinLength } from 'class-validator';
+import { IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, Min, MinLength } from 'class-validator';
 
 export class CreateCorralDto {
     @IsOptional()
@@ -9,6 +9,9 @@ export class CreateCorralDto {
     @IsString()
     @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
     @MinLength(1, { message: 'El nombre del corral es obligatorio' })
+    @Matches(/^[\p{L}\p{N} -]+$/u, {
+        message: 'El nombre del corral solo puede contener letras, números, espacios y guiones',
+    })
     name!: string;
 
     @Type(() => Number)

@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength } from 'class-validator';
+import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Matches, Max, Min, MinLength } from 'class-validator';
 import { Status } from '../../../generated/prisma/enums';
 
 export class UpdateCorralDto {
@@ -7,6 +7,9 @@ export class UpdateCorralDto {
     @IsString()
     @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
     @MinLength(1, { message: 'El nombre del corral es obligatorio' })
+    @Matches(/^[\p{L}\p{N} -]+$/u, {
+        message: 'El nombre del corral solo puede contener letras, números, espacios y guiones',
+    })
     name?: string;
 
     @IsOptional()

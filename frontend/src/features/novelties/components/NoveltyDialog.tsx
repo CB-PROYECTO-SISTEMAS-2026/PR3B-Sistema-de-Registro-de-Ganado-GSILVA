@@ -26,6 +26,7 @@ import {
   NoveltyType,
   UpdateNoveltyRequest,
 } from "../api";
+import { SAFE_TEXT_REGEX, sanitizeSafeText } from "@/lib/validation/formats";
 
 interface NoveltyDialogProps {
   open: boolean;
@@ -58,6 +59,7 @@ export function NoveltyDialog({
   const [type, setType] = useState<NoveltyType>(novelty?.type || "PATRULLAJE");
   const [location, setLocation] = useState(novelty?.location || "");
   const [submitting, setSubmitting] = useState(false);
+  const [textError, setTextError] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -65,6 +67,7 @@ export function NoveltyDialog({
       setDescription(novelty?.description || "");
       setType(novelty?.type || "PATRULLAJE");
       setLocation(novelty?.location || "");
+      setTextError(null);
     }
   }, [open, novelty]);
 
@@ -76,6 +79,17 @@ export function NoveltyDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (
+      !SAFE_TEXT_REGEX.test(title) ||
+      (description && !SAFE_TEXT_REGEX.test(description)) ||
+      (location && !SAFE_TEXT_REGEX.test(location))
+    ) {
+      setTextError(
+        "No uses caracteres especiales. Solo se permiten letras, números y puntuación básica.",
+      );
+      return;
+    }
+    setTextError(null);
     setSubmitting(true);
     try {
       await onSubmit({
@@ -110,7 +124,10 @@ export function NoveltyDialog({
             <Input
               id="title"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(sanitizeSafeText(e.target.value));
+                setTextError(null);
+              }}
               placeholder={translate("Ej: Intrusos detectados en la entrada")}
               required
               maxLength={200}
@@ -150,7 +167,10 @@ export function NoveltyDialog({
             <Input
               id="location"
               value={location}
-              onChange={(e) => setLocation(e.target.value)}
+              onChange={(e) => {
+                setLocation(sanitizeSafeText(e.target.value));
+                setTextError(null);
+              }}
               placeholder={translate("Ej: Corral norte, Entrada principal")}
               maxLength={200}
               disabled={submitting || isLoading}
@@ -168,7 +188,10 @@ export function NoveltyDialog({
             <Textarea
               id="description"
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(e) => {
+                setDescription(sanitizeSafeText(e.target.value));
+                setTextError(null);
+              }}
               placeholder={translate("Detalles adicionales sobre la novedad")}
               maxLength={1000}
               rows={4}
@@ -176,6 +199,10 @@ export function NoveltyDialog({
               className="border-border bg-background text-foreground"
             />
           </div>
+
+          {textError && (
+            <p className="text-sm text-destructive">{textError}</p>
+          )}
 
           <DialogFooter>
             <Button
