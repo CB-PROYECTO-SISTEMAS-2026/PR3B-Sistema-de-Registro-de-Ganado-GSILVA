@@ -35,4 +35,8 @@ Thumbs.db
 
 # Testing
 coverage/
+
+# Automation credentials
+automation/src/test/resources/config.properties
+automation/target/
 EOF

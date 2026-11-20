@@ -202,8 +202,8 @@ export function FinanceTransactionDialog({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto border-border bg-card sm:max-w-xl">
-                <DialogHeader>
+            <DialogContent className="max-h-[85vh] overflow-y-auto border-border bg-card">
+                <DialogHeader className="pr-8">
                     <DialogTitle>
                         {transaction ? <T text="Editar movimiento" /> : <T text="Registrar movimiento" />}
                     </DialogTitle>
@@ -387,16 +387,21 @@ export function FinanceTransactionDialog({
                         <p role="alert" className="text-sm text-destructive">{errors.submit}</p>
                     )}
 
-                    <DialogFooter>
+                    <DialogFooter className="flex-col gap-2 sm:flex-row">
                         <Button
                             type="button"
                             variant="outline"
+                            className="w-full sm:w-auto"
                             disabled={saving || categorySaving}
                             onClick={() => handleOpenChange(false)}
                         >
                             <T text="Cancelar" />
                         </Button>
-                        <Button type="submit" disabled={saving || categorySaving}>
+                        <Button
+                            type="submit"
+                            className="w-full sm:w-auto"
+                            disabled={saving || categorySaving}
+                        >
                             {saving ? translate("Guardando...") : translate("Guardar")}
                         </Button>
                     </DialogFooter>

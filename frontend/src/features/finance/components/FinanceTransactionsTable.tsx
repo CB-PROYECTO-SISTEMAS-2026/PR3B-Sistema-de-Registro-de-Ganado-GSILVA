@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { EllipsisVertical, Pencil, Trash2 } from "lucide-react";
 import { T, useT } from "@/i18n/LanguageProvider";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +11,12 @@ import {
     DialogPopup,
     DialogTitle,
 } from "@/components/ui/dialog";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { FinanceTransaction } from "../api";
 import { formatFinanceDate, formatMoney } from "../format";
 
@@ -56,9 +62,31 @@ export function FinanceTransactionsTable({
         }
     }
 
+    function registeredByLabel(transaction: FinanceTransaction) {
+        return transaction.registeredById === currentUserId
+            ? translate("Tú")
+            : transaction.registeredById.slice(0, 8);
+    }
+
+    if (isLoading) {
+        return (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+                <T text="Cargando movimientos..." />
+            </p>
+        );
+    }
+
+    if (transactions.length === 0) {
+        return (
+            <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+                <T text="No hay movimientos en este período." />
+            </p>
+        );
+    }
+
     return (
         <>
-            <div className="overflow-x-auto">
+            <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[760px] text-sm">
                     <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                         <tr>
@@ -74,100 +102,123 @@ export function FinanceTransactionsTable({
                         </tr>
                     </thead>
                     <tbody>
-                        {isLoading ? (
-                            <tr>
-                                <td
-                                    colSpan={canWrite || canDelete ? 7 : 6}
-                                    className="px-4 py-10 text-center text-muted-foreground"
-                                >
-                                    <T text="Cargando movimientos..." />
-                                </td>
-                            </tr>
-                        ) : transactions.length === 0 ? (
-                            <tr>
-                                <td
-                                    colSpan={canWrite || canDelete ? 7 : 6}
-                                    className="px-4 py-10 text-center text-muted-foreground"
-                                >
-                                    <T text="No hay movimientos en este período." />
-                                </td>
-                            </tr>
-                        ) : (
-                            transactions.map((transaction) => {
-                                const isIncome = transaction.type === "INGRESO";
-                                return (
-                                    <tr key={transaction.id} className="border-b border-border last:border-0">
-                                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
-                                            {formatFinanceDate(transaction.date, locale)}
-                                        </td>
+                        {transactions.map((transaction) => {
+                            const isIncome = transaction.type === "INGRESO";
+                            return (
+                                <tr key={transaction.id} className="border-b border-border last:border-0">
+                                    <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                                        {formatFinanceDate(transaction.date, locale)}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                        <span
+                                            className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${isIncome ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"}`}
+                                        >
+                                            {isIncome ? <T text="Ingreso" /> : <T text="Gasto" />}
+                                        </span>
+                                    </td>
+                                    <td className="max-w-48 truncate px-4 py-3 font-medium capitalize">
+                                        {transaction.category}
+                                    </td>
+                                    <td
+                                        className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${isIncome ? "text-primary" : "text-destructive"}`}
+                                    >
+                                        {isIncome ? "+" : "−"}
+                                        {formatMoney(Number(transaction.amount), transaction.currency, locale)}
+                                    </td>
+                                    <td className="max-w-56 truncate px-4 py-3 text-muted-foreground">
+                                        {transaction.description?.trim() || "—"}
+                                    </td>
+                                    <td
+                                        className="max-w-32 truncate px-4 py-3 text-muted-foreground"
+                                        title={transaction.registeredById}
+                                    >
+                                        {registeredByLabel(transaction)}
+                                    </td>
+                                    {(canWrite || canDelete) && (
                                         <td className="px-4 py-3">
-                                            <span
-                                                className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${isIncome ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"}`}
-                                            >
-                                                {isIncome ? <T text="Ingreso" /> : <T text="Gasto" />}
-                                            </span>
+                                            <div className="flex justify-end">
+                                                <TransactionActionsMenu
+                                                    canWrite={canWrite}
+                                                    canDelete={canDelete}
+                                                    onEdit={() => onEdit(transaction)}
+                                                    onDelete={() => {
+                                                        setDeleteError(null);
+                                                        setPendingDelete(transaction);
+                                                    }}
+                                                />
+                                            </div>
                                         </td>
-                                        <td className="max-w-48 truncate px-4 py-3 font-medium capitalize">
-                                            {transaction.category}
-                                        </td>
-                                        <td
-                                            className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${isIncome ? "text-primary" : "text-destructive"}`}
-                                        >
-                                            {isIncome ? "+" : "−"}
-                                            {formatMoney(Number(transaction.amount), transaction.currency, locale)}
-                                        </td>
-                                        <td className="max-w-56 truncate px-4 py-3 text-muted-foreground">
-                                            {transaction.description?.trim() || "—"}
-                                        </td>
-                                        <td
-                                            className="max-w-32 truncate px-4 py-3 text-muted-foreground"
-                                            title={transaction.registeredById}
-                                        >
-                                            {transaction.registeredById === currentUserId
-                                                ? translate("Tú")
-                                                : transaction.registeredById.slice(0, 8)}
-                                        </td>
-                                        {(canWrite || canDelete) && (
-                                            <td className="px-4 py-3">
-                                                <div className="flex justify-end gap-1">
-                                                    {canWrite && (
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="icon-sm"
-                                                            title={translate("Editar movimiento")}
-                                                            aria-label={translate("Editar movimiento")}
-                                                            onClick={() => onEdit(transaction)}
-                                                        >
-                                                            <Pencil aria-hidden="true" />
-                                                        </Button>
-                                                    )}
-                                                    {canDelete && (
-                                                        <Button
-                                                            type="button"
-                                                            variant="ghost"
-                                                            size="icon-sm"
-                                                            title={translate("Eliminar movimiento")}
-                                                            aria-label={translate("Eliminar movimiento")}
-                                                            className="text-destructive hover:text-destructive"
-                                                            onClick={() => {
-                                                                setDeleteError(null);
-                                                                setPendingDelete(transaction);
-                                                            }}
-                                                        >
-                                                            <Trash2 aria-hidden="true" />
-                                                        </Button>
-                                                    )}
-                                                </div>
-                                            </td>
-                                        )}
-                                    </tr>
-                                );
-                            })
-                        )}
+                                    )}
+                                </tr>
+                            );
+                        })}
                     </tbody>
                 </table>
             </div>
+
+            <ul className="divide-y md:hidden">
+                {transactions.map((transaction) => {
+                    const isIncome = transaction.type === "INGRESO";
+                    return (
+                        <li key={transaction.id} className="space-y-3 p-3">
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                    <p className="text-[11px] text-muted-foreground">
+                                        {formatFinanceDate(transaction.date, locale)}
+                                    </p>
+                                    <p className="mt-0.5 truncate text-sm font-medium capitalize">
+                                        {transaction.category}
+                                    </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-2">
+                                    <span
+                                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${isIncome ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive"}`}
+                                    >
+                                        {isIncome ? <T text="Ingreso" /> : <T text="Gasto" />}
+                                    </span>
+                                    {(canWrite || canDelete) && (
+                                        <TransactionActionsMenu
+                                            canWrite={canWrite}
+                                            canDelete={canDelete}
+                                            onEdit={() => onEdit(transaction)}
+                                            onDelete={() => {
+                                                setDeleteError(null);
+                                                setPendingDelete(transaction);
+                                            }}
+                                        />
+                                    )}
+                                </div>
+                            </div>
+
+                            <p
+                                className={`text-base font-semibold tabular-nums ${isIncome ? "text-primary" : "text-destructive"}`}
+                            >
+                                {isIncome ? "+" : "−"}
+                                {formatMoney(Number(transaction.amount), transaction.currency, locale)}
+                            </p>
+
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                                <div>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        <T text="Descripción" />
+                                    </p>
+                                    <p className="break-words text-muted-foreground">
+                                        {transaction.description?.trim() || "—"}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-[11px] text-muted-foreground">
+                                        <T text="Registró" />
+                                    </p>
+                                    <p className="text-muted-foreground">
+                                        {registeredByLabel(transaction)}
+                                    </p>
+                                </div>
+                            </div>
+                        </li>
+                    );
+                })}
+            </ul>
 
             <Dialog
                 open={pendingDelete !== null}
@@ -183,10 +234,11 @@ export function FinanceTransactionsTable({
                     {deleteError && (
                         <p role="alert" className="mt-3 text-sm text-destructive">{deleteError}</p>
                     )}
-                    <DialogFooter>
+                    <DialogFooter className="flex-col gap-2 sm:flex-row">
                         <Button
                             type="button"
                             variant="outline"
+                            className="w-full sm:w-auto"
                             disabled={deleting}
                             onClick={() => setPendingDelete(null)}
                         >
@@ -195,6 +247,7 @@ export function FinanceTransactionsTable({
                         <Button
                             type="button"
                             variant="destructive"
+                            className="w-full sm:w-auto"
                             disabled={deleting}
                             onClick={() => void confirmDelete()}
                         >
@@ -204,5 +257,47 @@ export function FinanceTransactionsTable({
                 </DialogPopup>
             </Dialog>
         </>
+    );
+}
+
+function TransactionActionsMenu({
+    canWrite,
+    canDelete,
+    onEdit,
+    onDelete,
+}: {
+    canWrite: boolean;
+    canDelete: boolean;
+    onEdit: () => void;
+    onDelete: () => void;
+}) {
+    const translate = useT();
+
+    if (!canWrite && !canDelete) return null;
+
+    return (
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                aria-label={translate("Acciones")}
+                title={translate("Acciones")}
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+                <EllipsisVertical className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-36">
+                {canWrite && (
+                    <DropdownMenuItem onClick={onEdit}>
+                        <Pencil />
+                        <T text="Editar" />
+                    </DropdownMenuItem>
+                )}
+                {canDelete && (
+                    <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                        <Trash2 />
+                        <T text="Eliminar" />
+                    </DropdownMenuItem>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }

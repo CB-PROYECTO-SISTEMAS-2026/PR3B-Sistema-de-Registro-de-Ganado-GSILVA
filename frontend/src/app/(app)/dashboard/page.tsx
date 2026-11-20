@@ -40,12 +40,12 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div>
-        <p className="text-sm text-muted-foreground">
+    <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground sm:text-sm">
           <T text="Resumen administrativo" />
         </p>
-        <h1 className="text-3xl font-semibold">
+        <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
           <T text="Bienvenido," /> {user?.firstName}
         </h1>
       </div>
@@ -54,7 +54,7 @@ export default function DashboardPage() {
           {translate(error)}
         </p>
       )}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <Metric
           icon={Beef}
           label={translate("Animales activos")}
@@ -71,20 +71,20 @@ export default function DashboardPage() {
           value={metrics ? `${metrics.pregnancyRate}%` : "-"}
         />
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-[11px] text-muted-foreground sm:text-xs">
         El porcentaje de preñez corresponde a diagnósticos positivos entre
         chequeos completados y realizados hasta hoy; no representa la proporción
         actual de hembras gestantes.
       </p>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border bg-card p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <Activity className="h-5 w-5 text-primary" />
-            <h2 className="font-semibold">
+      <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
+        <section className="rounded-xl border bg-card p-3 sm:p-5">
+          <div className="mb-3 flex items-center gap-2 sm:mb-4">
+            <Activity className="h-4 w-4 shrink-0 text-primary sm:h-5 sm:w-5" />
+            <h2 className="text-sm font-semibold sm:text-base">
               <T text="Mis tareas" />
             </h2>
           </div>
-          <div className="mb-3 flex flex-wrap gap-2">
+          <div className="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible">
             {(
               [
                 ["mine", "Mis tareas"],
@@ -97,7 +97,7 @@ export default function DashboardPage() {
                 key={value}
                 aria-pressed={taskView === value}
                 onClick={() => setTaskView(value)}
-                className={`rounded-md border px-3 py-1 text-sm ${taskView === value ? "bg-primary text-primary-foreground" : ""}`}
+                className={`shrink-0 rounded-md border px-2.5 py-1 text-xs sm:px-3 sm:text-sm ${taskView === value ? "bg-primary text-primary-foreground" : ""}`}
               >
                 {translate(label)}
               </button>
@@ -108,10 +108,12 @@ export default function DashboardPage() {
               {visibleTasks.map((item) => (
                 <div
                   key={item.id}
-                  className="flex justify-between gap-3 border-b pb-3 text-sm"
+                  className="flex flex-col gap-1 border-b pb-3 text-xs sm:flex-row sm:items-start sm:justify-between sm:gap-3 sm:text-sm"
                 >
-                  <span>{item.title}</span>
-                  <span className="text-muted-foreground">
+                  <span className="min-w-0 break-words font-medium sm:font-normal">
+                    {item.title}
+                  </span>
+                  <span className="shrink-0 text-muted-foreground">
                     {item.expirationDate
                       ? new Date(item.expirationDate).toLocaleDateString(locale)
                       : translate("Sin fecha")}
@@ -120,21 +122,21 @@ export default function DashboardPage() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground sm:text-sm">
               No hay actividades en esta vista.
             </p>
           )}
           <Link
             href="/activities"
-            className="mt-3 inline-block text-sm text-primary"
+            className="mt-3 inline-block text-xs text-primary sm:text-sm"
           >
             Ver todas las actividades
           </Link>
         </section>
-        <section className="rounded-xl border bg-card p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <Warehouse className="h-5 w-5 text-primary" />
-            <h2 className="font-semibold">
+        <section className="rounded-xl border bg-card p-3 sm:p-5">
+          <div className="mb-3 flex items-center gap-2 sm:mb-4">
+            <Warehouse className="h-4 w-4 shrink-0 text-primary sm:h-5 sm:w-5" />
+            <h2 className="text-sm font-semibold sm:text-base">
               <T text="Resumen de corrales" />
             </h2>
           </div>
@@ -143,10 +145,12 @@ export default function DashboardPage() {
               {summary.corrals.slice(0, 6).map((corral) => (
                 <div
                   key={corral.id}
-                  className="flex justify-between border-b pb-3 text-sm"
+                  className="flex items-start justify-between gap-3 border-b pb-3 text-xs sm:text-sm"
                 >
-                  <span>{corral.name}</span>
-                  <span className="text-muted-foreground">
+                  <span className="min-w-0 truncate font-medium sm:font-normal">
+                    {corral.name}
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap text-muted-foreground">
                     {corral._count.Animal}/{corral.capacity}{" "}
                     <T text="animales" />
                   </span>
@@ -154,22 +158,25 @@ export default function DashboardPage() {
               ))}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-xs text-muted-foreground sm:text-sm">
               <T text="No hay corrales registrados." />
             </p>
           )}
         </section>
       </div>
-      <section className="rounded-xl border bg-card p-5">
-        <h2 className="mb-4 font-semibold">
+      <section className="rounded-xl border bg-card p-3 sm:p-5">
+        <h2 className="mb-3 text-sm font-semibold sm:mb-4 sm:text-base">
           <T text="Actividades recientes" />
         </h2>
         {summary?.tasks.all.length ? (
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             {summary.tasks.all.map((item) => (
-              <div key={item.id} className="rounded-lg bg-muted/40 p-3 text-sm">
-                <p className="font-medium">{item.title}</p>
-                <p className="mt-1 text-xs text-muted-foreground">
+              <div
+                key={item.id}
+                className="rounded-lg bg-muted/40 p-3 text-xs sm:text-sm"
+              >
+                <p className="break-words font-medium">{item.title}</p>
+                <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
                   {item.status === "COMPLETED"
                     ? translate("Completada")
                     : item.status === "CANCELLED"
@@ -184,7 +191,7 @@ export default function DashboardPage() {
             ))}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-xs text-muted-foreground sm:text-sm">
             <T text="Aún no hay actividades recientes." />
           </p>
         )}
@@ -204,10 +211,12 @@ function Metric({
 }) {
   const translate = useT();
   return (
-    <div className="rounded-xl border bg-card p-5">
-      <Icon className="mb-4 h-5 w-5 text-primary" />
-      <p className="text-sm text-muted-foreground">{translate(label)}</p>
-      <p className="mt-1 text-3xl font-semibold">{value}</p>
+    <div className="rounded-xl border bg-card p-3 sm:p-5">
+      <Icon className="mb-3 h-4 w-4 text-primary sm:mb-4 sm:h-5 sm:w-5" />
+      <p className="truncate text-xs text-muted-foreground sm:text-sm">
+        {translate(label)}
+      </p>
+      <p className="mt-1 text-2xl font-semibold sm:text-3xl">{value}</p>
     </div>
   );
 }

@@ -21,7 +21,7 @@ export function DataTablePagination({
   itemLabel = "resultados",
 }: DataTablePaginationProps) {
   return (
-    <div className="flex items-center justify-between border-t p-4 text-sm text-muted-foreground">
+    <div className="flex flex-col gap-3 border-t p-4 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
       <span>
         <T text="Mostrando" /> {shown} <T text="de" /> {total}{" "}
         <T text={itemLabel} />
@@ -31,6 +31,7 @@ export function DataTablePagination({
           type="button"
           variant="outline"
           size="sm"
+          className="flex-1 sm:flex-none"
           disabled={page <= 1}
           onClick={() => onPageChange(page - 1)}
         >
@@ -40,6 +41,7 @@ export function DataTablePagination({
           type="button"
           variant="outline"
           size="sm"
+          className="flex-1 sm:flex-none"
           disabled={page * pageSize >= total}
           onClick={() => onPageChange(page + 1)}
         >

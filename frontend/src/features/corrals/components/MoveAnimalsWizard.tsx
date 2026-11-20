@@ -367,12 +367,12 @@ export function MoveAnimalsWizard({
       open={open}
       onOpenChange={(next) => (next ? onOpenChange(true) : close())}
     >
-      <DialogPopup className="flex max-h-[90vh] max-w-2xl flex-col gap-0 p-0">
-        <div className="flex items-center gap-3 px-6 pt-6">
-          <span className="flex size-10 items-center justify-center rounded-lg bg-muted">
+      <DialogPopup className="flex max-h-[85vh] flex-col gap-0 overflow-hidden border-border bg-card p-0">
+        <div className="flex items-center gap-3 px-6 pt-6 pr-14">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
             <Move className="size-5" />
           </span>
-          <div>
+          <div className="min-w-0">
             <DialogTitle className="text-xl">
               <T text="Mover Animales entre Corrales" />
             </DialogTitle>
@@ -435,7 +435,7 @@ export function MoveAnimalsWizard({
               <p className="text-muted-foreground">
                 <T text="Seleccioná el corral al que querés mover los animales." />
               </p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3">
                 <DestinationCard
                   icon={<MapPinOff className="size-5" />}
                   title={translate("Sin corral asignado")}

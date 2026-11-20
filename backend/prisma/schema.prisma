@@ -172,6 +172,8 @@ model User {
   Transfer                              Transfer[]
   NoveltyAuthor                         Novelty[]          @relation("NoveltyAuthor")
   NoveltyOwner                          Novelty[]          @relation("NoveltyOwner")
+  NotificationsReceived                 Notification[]     @relation("NotificationUser")
+  NotificationsSent                     Notification[]     @relation("NotificationActor")
   UserSubscriptions                     UserSubscription[] @relation("UserSubscriptionOwner")
   CurrentSubscription                   UserSubscription?  @relation("UserCurrentSubscription")
   Payments                              Payment[]
@@ -179,8 +181,6 @@ model User {
   ChatConversationsAuthored             ChatConversation[] @relation("ChatConversationAuthor")
   ChatMessagesOwned                     ChatMessage[]      @relation("ChatMessageOwner")
   FarmSettings                          FarmSettings?
-  NotificationsReceived                 Notification[]     @relation("NotificationUser")
-  NotificationsSent                     Notification[]     @relation("NotificationActor")
   TransactionsOwned                     Transaction[]      @relation("TransactionOwner")
   TransactionsRegistered                Transaction[]      @relation("TransactionRegisteredBy")
   FinanceCategories                     FinanceCategory[]  @relation("FinanceCategoryOwner")

@@ -187,157 +187,149 @@ function EditAnimalForm({ id }: { id: string }) {
       <Card className="mt-8">
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="tag">
-                  <T text="Identificación" />
-                </Label>
-                <Input
-                  id="tag"
-                  required
-                  value={tag}
-                  aria-invalid={Boolean(tagError)}
-                  onChange={(event) => {
-                    setTag(event.target.value);
-                    setTagError(null);
-                  }}
-                />
-                {tagError && (
-                  <p className="text-xs text-destructive">{tagError}</p>
-                )}
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="name">
-                  <T text="Nombre" />
-                </Label>
-                <Input
-                  id="name"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="tag">
+                <T text="Identificación" />
+              </Label>
+              <Input
+                id="tag"
+                required
+                value={tag}
+                aria-invalid={Boolean(tagError)}
+                onChange={(event) => {
+                  setTag(event.target.value);
+                  setTagError(null);
+                }}
+              />
+              {tagError && (
+                <p className="text-xs text-destructive">{tagError}</p>
+              )}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="name">
+                <T text="Nombre" />
+              </Label>
+              <Input
+                id="name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label>
-                  <T text="Sexo" />
-                </Label>
+            <div className="flex flex-col gap-1.5">
+              <Label>
+                <T text="Sexo" />
+              </Label>
+              <Select
+                items={GENDER_LABEL}
+                value={gender}
+                onValueChange={(value) => setGender(value as AnimalGender)}
+                itemToStringLabel={(item) =>
+                  translate(GENDER_LABEL[item as AnimalGender])
+                }
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue>
+                    {(value: AnimalGender | null) =>
+                      value
+                        ? translate(GENDER_LABEL[value])
+                        : translate("Seleccionar")
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(GENDER_LABEL).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {translate(label)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>
+                <T text="Categoría" />
+              </Label>
+              <LabeledSelect<AnimalCategory>
+                value={category}
+                onValueChange={setCategory}
+                options={CATEGORY_LABEL}
+                emptyLabel={translate("Sin especificar")}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label>
+                <T text="Raza" />
+              </Label>
+              <LabeledSelect<AnimalBreed>
+                value={breed}
+                onValueChange={setBreed}
+                options={BREED_LABEL}
+                emptyLabel={translate("Sin especificar")}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>
+                <T text="Color" />
+              </Label>
+              <LabeledSelect<AnimalColor>
+                value={color}
+                onValueChange={setColor}
+                options={COLOR_LABEL}
+                emptyLabel={translate("Sin especificar")}
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="birthDate">
+                <T text="Fecha de Nacimiento" />
+              </Label>
+              <Input
+                id="birthDate"
+                type="date"
+                max={todayIsoDate()}
+                value={birthDate}
+                onChange={(event) => setBirthDate(event.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>
+                <T text="Estado" />
+              </Label>
+              {animal?.status === "DEAD" ? (
+                <Input value={STATUS_LABEL.DEAD} disabled />
+              ) : (
                 <Select
-                  items={GENDER_LABEL}
-                  value={gender}
-                  onValueChange={(value) => setGender(value as AnimalGender)}
+                  items={EDITABLE_STATUS_LABEL}
+                  value={status === "DEAD" ? "ACTIVE" : status}
+                  onValueChange={(value) => setStatus(value as AnimalStatus)}
                   itemToStringLabel={(item) =>
-                    translate(GENDER_LABEL[item as AnimalGender])
+                    EDITABLE_STATUS_LABEL[
+                      item as Exclude<AnimalStatus, "DEAD">
+                    ] ?? String(item ?? "")
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="w-full">
                     <SelectValue>
-                      {(value: AnimalGender | null) =>
+                      {(value: Exclude<AnimalStatus, "DEAD"> | null) =>
                         value
-                          ? translate(GENDER_LABEL[value])
+                          ? EDITABLE_STATUS_LABEL[value]
                           : translate("Seleccionar")
                       }
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.entries(GENDER_LABEL).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {translate(label)}
-                      </SelectItem>
-                    ))}
+                    {Object.entries(EDITABLE_STATUS_LABEL).map(
+                      ([value, label]) => (
+                        <SelectItem key={value} value={value}>
+                          {translate(label)}
+                        </SelectItem>
+                      ),
+                    )}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>
-                  <T text="Categoría" />
-                </Label>
-                <LabeledSelect<AnimalCategory>
-                  value={category}
-                  onValueChange={setCategory}
-                  options={CATEGORY_LABEL}
-                  emptyLabel={translate("Sin especificar")}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label>
-                  <T text="Raza" />
-                </Label>
-                <LabeledSelect<AnimalBreed>
-                  value={breed}
-                  onValueChange={setBreed}
-                  options={BREED_LABEL}
-                  emptyLabel={translate("Sin especificar")}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>
-                  <T text="Color" />
-                </Label>
-                <LabeledSelect<AnimalColor>
-                  value={color}
-                  onValueChange={setColor}
-                  options={COLOR_LABEL}
-                  emptyLabel={translate("Sin especificar")}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="birthDate">
-                  <T text="Fecha de Nacimiento" />
-                </Label>
-                <Input
-                  id="birthDate"
-                  type="date"
-                  max={todayIsoDate()}
-                  value={birthDate}
-                  onChange={(event) => setBirthDate(event.target.value)}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label>
-                  <T text="Estado" />
-                </Label>
-                {animal?.status === "DEAD" ? (
-                  <Input value={STATUS_LABEL.DEAD} disabled />
-                ) : (
-                  <Select
-                    items={EDITABLE_STATUS_LABEL}
-                    value={status === "DEAD" ? "ACTIVE" : status}
-                    onValueChange={(value) => setStatus(value as AnimalStatus)}
-                    itemToStringLabel={(item) =>
-                      EDITABLE_STATUS_LABEL[
-                        item as Exclude<AnimalStatus, "DEAD">
-                      ] ?? String(item ?? "")
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue>
-                        {(value: Exclude<AnimalStatus, "DEAD"> | null) =>
-                          value
-                            ? EDITABLE_STATUS_LABEL[value]
-                            : translate("Seleccionar")
-                        }
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {Object.entries(EDITABLE_STATUS_LABEL).map(
-                        ([value, label]) => (
-                          <SelectItem key={value} value={value}>
-                            {translate(label)}
-                          </SelectItem>
-                        ),
-                      )}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-1.5">

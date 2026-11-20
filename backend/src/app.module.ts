@@ -44,4 +44,4 @@ import { FinanceModule } from './modules/finance/finance.module';
   controllers: [AppController],
   providers: [AppService, { provide: APP_INTERCEPTOR, useClass: PartnerReadOnlyInterceptor }],
 })
-export class AppModule { }
+export class AppModule {}

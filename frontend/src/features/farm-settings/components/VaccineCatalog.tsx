@@ -1,11 +1,17 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Pencil, Plus, Syringe } from "lucide-react";
+import { EllipsisVertical, Pencil, Plus, Syringe } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { useT } from "@/i18n/LanguageProvider";
 import { ApiError } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -83,21 +89,31 @@ export function VaccineCatalog() {
     }
   }
 
+  function startEdit(vaccine: CatalogVaccine) {
+    const { id, ...fields } = vaccine;
+    setEditingId(id);
+    setForm(fields);
+    setError(null);
+    setSuccess(false);
+  }
+
   return (
-    <section className="rounded-xl border bg-card p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 className="flex items-center gap-2 text-lg font-semibold">
-            <Syringe className="size-5" />
+    <section className="rounded-xl border bg-card p-3 sm:p-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-base font-semibold sm:text-lg">
+            <Syringe className="size-4 shrink-0 sm:size-5" />
             {t("Catálogo de vacunas")}
           </h3>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             {t(
               "Define las vacunas obligatorias de tu granja. Desactivar una vacuna conserva su historial.",
             )}
           </p>
         </div>
         <Button
+          size="sm"
+          className="h-8 w-full text-xs sm:w-auto sm:text-sm"
           disabled={saving || loading}
           onClick={() => {
             setEditingId(undefined);
@@ -106,7 +122,7 @@ export function VaccineCatalog() {
             setSuccess(false);
           }}
         >
-          <Plus className="mr-2 size-4" />
+          <Plus className="size-4" />
           {t("Agregar vacuna")}
         </Button>
       </div>
@@ -123,9 +139,9 @@ export function VaccineCatalog() {
       {form && (
         <form
           onSubmit={submit}
-          className="mt-5 grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+          className="mt-4 grid gap-3 rounded-lg border p-3 sm:mt-5 sm:grid-cols-2 sm:gap-4 sm:p-4"
         >
-          <h4 className="font-medium sm:col-span-2">
+          <h4 className="text-sm font-medium sm:col-span-2 sm:text-base">
             {t(editingId ? "Editar vacuna" : "Agregar vacuna")}
           </h4>
           {(
@@ -185,16 +201,21 @@ export function VaccineCatalog() {
             />
             {t("Vacuna activa")}
           </label>
-          <div className="flex justify-end gap-2 sm:col-span-2">
+          <div className="grid grid-cols-1 gap-2 sm:col-span-2 sm:flex sm:justify-end">
             <Button
               type="button"
               variant="outline"
+              className="w-full sm:w-auto"
               disabled={saving}
               onClick={() => setForm(null)}
             >
               {t("Cancelar")}
             </Button>
-            <Button type="submit" disabled={saving || !form.name.trim()}>
+            <Button
+              type="submit"
+              className="w-full sm:w-auto"
+              disabled={saving || !form.name.trim()}
+            >
               {t(saving ? "Guardando..." : "Guardar vacuna")}
             </Button>
           </div>
@@ -203,20 +224,22 @@ export function VaccineCatalog() {
       {loading ? (
         <p className="mt-5 text-sm">{t("Cargando...")}</p>
       ) : (
-        <div className="mt-5 divide-y">
+        <div className="mt-4 divide-y sm:mt-5">
           {vaccines.map((vaccine) => (
             <div
               key={vaccine.id}
-              className="flex flex-wrap items-center justify-between gap-3 py-4"
+              className="flex items-start justify-between gap-3 py-3 sm:py-4"
             >
-              <div>
-                <p className="font-medium">{vaccine.name}</p>
-                <p className="text-sm text-muted-foreground">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium sm:text-base">
+                  {vaccine.name}
+                </p>
+                <p className="mt-0.5 break-words text-xs text-muted-foreground sm:text-sm">
                   {[vaccine.dose, vaccine.administrationRoute]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(" · ") || "—"}
                 </p>
-                <div className="mt-2 flex gap-2 text-xs">
+                <div className="mt-2 flex flex-wrap gap-2 text-[11px] sm:text-xs">
                   <span className="rounded-full bg-muted px-2 py-1">
                     {t(vaccine.obligatory ? "Obligatoria" : "Opcional")}
                   </span>
@@ -225,22 +248,25 @@ export function VaccineCatalog() {
                   </span>
                 </div>
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={saving}
-                aria-label={`${t("Editar vacuna")}: ${vaccine.name}`}
-                onClick={() => {
-                  const { id, ...fields } = vaccine;
-                  setEditingId(id);
-                  setForm(fields);
-                  setError(null);
-                  setSuccess(false);
-                }}
-              >
-                <Pencil className="mr-2 size-4" />
-                {t("Editar")}
-              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={`${t("Acciones")} · ${vaccine.name}`}
+                  title={t("Acciones")}
+                  disabled={saving}
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                >
+                  <EllipsisVertical className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-36">
+                  <DropdownMenuItem
+                    disabled={saving}
+                    onClick={() => startEdit(vaccine)}
+                  >
+                    <Pencil />
+                    {t("Editar")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           ))}
           {vaccines.length === 0 && (
@@ -253,7 +279,11 @@ export function VaccineCatalog() {
         </div>
       )}
       {!loading && error && (
-        <Button className="mt-3" variant="outline" onClick={() => void load()}>
+        <Button
+          className="mt-3 w-full sm:w-auto"
+          variant="outline"
+          onClick={() => void load()}
+        >
           {t("Reintentar")}
         </Button>
       )}

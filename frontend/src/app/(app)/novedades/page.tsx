@@ -102,7 +102,13 @@ export default function NovedadesPage() {
 
   useEffect(() => {
     if (!highlightedNoveltyId) return;
-    const row = document.getElementById(`novelty-${highlightedNoveltyId}`);
+    const rows = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        `[data-novelty-id="${highlightedNoveltyId}"]`,
+      ),
+    );
+    const row =
+      rows.find((el) => el.offsetParent !== null) ?? rows[0] ?? null;
     row?.focus({ preventScroll: true });
     row?.scrollIntoView({ behavior: "smooth", block: "center" });
     const timeout = window.setTimeout(() => setHighlightedNoveltyId(null), 3000);
@@ -176,28 +182,30 @@ export default function NovedadesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-muted-foreground">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground sm:text-sm">
             <T text="Seguridad y mantenimiento" />
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight">
+          <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
             <T text="Novedades de la Granja" />
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
             <T text="Registra y consulta el historial de patrullajes e incidentes" />
           </p>
         </div>
         {canCreate && (
           <Button
+            size="sm"
+            className="h-8 w-full text-xs sm:text-sm md:w-auto"
             onClick={() => {
               setEditingNovelty(undefined);
               setDialogOpen(true);
             }}
           >
-            <Plus className="w-4 h-4 mr-2" />
+            <Plus className="h-4 w-4" />
             <T text="Nueva Novedad" />
           </Button>
         )}

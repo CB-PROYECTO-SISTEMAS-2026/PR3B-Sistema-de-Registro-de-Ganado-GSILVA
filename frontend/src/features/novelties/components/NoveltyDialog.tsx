@@ -110,13 +110,13 @@ export function NoveltyDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-lg border-border bg-card p-6 md:p-7">
-        <DialogHeader className="space-y-1">
-          <DialogTitle>
+      <DialogContent className="max-h-[85vh] overflow-y-auto border-border bg-card">
+        <DialogHeader className="space-y-1 pr-8">
+          <DialogTitle className="text-base sm:text-lg">
             {novelty ? translate("Editar novedad") : translate("Crear novedad")}
           </DialogTitle>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-5 pt-2">
+        <form onSubmit={handleSubmit} className="space-y-4 pt-2 sm:space-y-5">
           <div className="space-y-2">
             <Label htmlFor="title" className="text-sm text-muted-foreground">
               <T text="Título" />
@@ -146,7 +146,7 @@ export function NoveltyDialog({
             >
               <SelectTrigger
                 id="type"
-                className="border-border bg-background text-foreground"
+                className="w-full border-border bg-background text-foreground"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -204,16 +204,21 @@ export function NoveltyDialog({
             <p className="text-sm text-destructive">{textError}</p>
           )}
 
-          <DialogFooter>
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
             <Button
               type="button"
               variant="outline"
+              className="w-full sm:w-auto"
               onClick={() => handleOpenChange(false)}
               disabled={submitting || isLoading}
             >
               <T text="Cancelar" />
             </Button>
-            <Button type="submit" disabled={submitting || isLoading}>
+            <Button
+              type="submit"
+              className="w-full sm:w-auto"
+              disabled={submitting || isLoading}
+            >
               {submitting || isLoading
                 ? translate("Guardando...")
                 : translate("Guardar")}

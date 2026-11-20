@@ -1,0 +1,4 @@
+# Copiá este archivo como config.properties y completá tus credenciales.
+baseUrl=http://localhost:3001
+email=edu.pantoja1210@gmail.com
+password=#Edu1210

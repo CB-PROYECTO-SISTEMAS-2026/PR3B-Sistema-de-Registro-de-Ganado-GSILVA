@@ -37,7 +37,7 @@ export function FinanceFilters({
     return (
         <section
             aria-label="Filtros de movimientos"
-            className="grid gap-4 rounded-lg border border-border bg-card p-4 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto] xl:items-end"
+            className="grid grid-cols-1 gap-3 rounded-lg border border-border bg-card p-3 sm:grid-cols-2 sm:gap-4 sm:p-4 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto] xl:items-end"
         >
             <div className="space-y-1.5">
                 <Label htmlFor="finance-from"><T text="Desde" /></Label>
@@ -88,7 +88,13 @@ export function FinanceFilters({
                     ))}
                 </select>
             </div>
-            <Button type="button" variant="outline" onClick={onClear} className="gap-2">
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onClear}
+                className="h-9 w-full gap-2 xl:w-auto"
+            >
                 <RotateCcw className="size-4" aria-hidden="true" />
                 <T text="Limpiar" />
             </Button>

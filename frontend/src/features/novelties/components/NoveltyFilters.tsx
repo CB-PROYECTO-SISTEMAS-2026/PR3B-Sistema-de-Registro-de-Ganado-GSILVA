@@ -42,12 +42,12 @@ export function NoveltyFilters({
 }: NoveltyFiltersProps) {
   const translate = useT();
   return (
-    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
-      <h3 className="text-sm font-semibold text-foreground">
+    <div className="space-y-4 rounded-xl border border-border bg-card p-3 sm:space-y-5 sm:p-5">
+      <h3 className="text-xs font-semibold text-foreground sm:text-sm">
         <T text="Filtros" />
       </h3>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <div className="space-y-2">
           <Label
             htmlFor="filter-type"
@@ -63,7 +63,7 @@ export function NoveltyFilters({
           >
             <SelectTrigger
               id="filter-type"
-              className="border-border bg-background text-sm text-foreground"
+              className="w-full border-border bg-background text-sm text-foreground"
             >
               <SelectValue placeholder={translate("Todos")} />
             </SelectTrigger>
@@ -92,7 +92,7 @@ export function NoveltyFilters({
             type="date"
             value={from || ""}
             onChange={(e) => onFromChange?.(e.target.value || undefined)}
-            className="border-border bg-background text-sm text-foreground"
+            className="w-full border-border bg-background text-sm text-foreground"
           />
         </div>
 
@@ -105,18 +105,19 @@ export function NoveltyFilters({
             type="date"
             value={to || ""}
             onChange={(e) => onToChange?.(e.target.value || undefined)}
-            className="border-border bg-background text-sm text-foreground"
+            className="w-full border-border bg-background text-sm text-foreground"
           />
         </div>
 
         <div className="space-y-2">
-          <Label className="invisible text-xs">
+          <Label className="hidden text-xs sm:invisible sm:block">
             <T text="Acciones" />
           </Label>
           <Button
             variant="outline"
+            size="sm"
             onClick={onReset}
-            className="w-full border-border"
+            className="h-9 w-full border-border"
           >
             <T text="Limpiar" />
           </Button>

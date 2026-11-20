@@ -111,34 +111,40 @@ function AdminReports() {
   const pageCount = Math.max(1, Math.ceil((report?.rows.length ?? 0) / 20));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-8">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-sm text-primary">
+    <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+      <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+        <div className="min-w-0">
+          <p className="text-xs text-primary sm:text-sm">
             <T text="Análisis de tu granja" />
           </p>
-          <h1 className="text-3xl font-semibold">
+          <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
             <T text="Reportes y análisis" />
           </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
+          <p className="mt-1 text-xs text-muted-foreground sm:mt-2 sm:text-sm">
             <T text="Indicadores calculados con tus registros, dentro del período seleccionado." />
           </p>
         </div>
         <Button
+          size="sm"
+          className="h-8 w-full text-xs sm:text-sm md:w-auto"
           disabled={!report || loading || exporting}
           onClick={() => void download()}
         >
-          <Download />
-          {exporting ? "Exportando..." : "Exportar Excel"}
+          <Download className="h-4 w-4" />
+          {exporting
+            ? translate("Exportando...")
+            : translate("Exportar Excel")}
         </Button>
       </header>
       <div
-        className="flex flex-wrap gap-2"
+        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible"
         aria-label={translate("Tipo de reporte")}
       >
         {Object.entries(reportTypes).map(([type, label]) => (
           <Button
             key={type}
+            size="sm"
+            className="h-8 shrink-0 text-xs sm:text-sm"
             variant={query.type === type ? "default" : "outline"}
             aria-pressed={query.type === type}
             onClick={() => setQuery({ ...query, type: type as ReportType })}
@@ -149,9 +155,9 @@ function AdminReports() {
       </div>
       <form
         onSubmit={apply}
-        className="flex flex-wrap items-end gap-4 rounded-lg border bg-card p-4"
+        className="grid grid-cols-1 gap-3 rounded-lg border bg-card p-3 sm:grid-cols-2 sm:gap-4 sm:p-4 lg:flex lg:flex-wrap lg:items-end"
       >
-        <label className="text-sm font-medium">
+        <label className="min-w-0 text-xs font-medium sm:text-sm lg:w-auto">
           <T text="Desde" />
           <input
             required
@@ -160,10 +166,10 @@ function AdminReports() {
             max={to || activityToday()}
             value={from}
             onChange={(event) => setFrom(event.target.value)}
-            className="mt-1 block rounded-md border bg-background px-3 py-2"
+            className="mt-1 block h-9 w-full rounded-md border bg-background px-3 text-sm"
           />
         </label>
-        <label className="text-sm font-medium">
+        <label className="min-w-0 text-xs font-medium sm:text-sm lg:w-auto">
           <T text="Hasta" />
           <input
             required
@@ -172,10 +178,15 @@ function AdminReports() {
             max={activityToday()}
             value={to}
             onChange={(event) => setTo(event.target.value)}
-            className="mt-1 block rounded-md border bg-background px-3 py-2"
+            className="mt-1 block h-9 w-full rounded-md border bg-background px-3 text-sm"
           />
         </label>
-        <Button type="submit" disabled={loading}>
+        <Button
+          type="submit"
+          size="sm"
+          className="h-9 w-full lg:w-auto"
+          disabled={loading}
+        >
           <T text="Generar reporte" />
         </Button>
       </form>
@@ -194,48 +205,50 @@ function AdminReports() {
       )}
       {!loading && report && (
         <>
-          <div>
-            <h2 className="text-xl font-semibold">{report.title}</h2>
-            <p className="text-sm text-muted-foreground">
+          <div className="min-w-0">
+            <h2 className="break-words text-base font-semibold sm:text-xl">
+              {report.title}
+            </h2>
+            <p className="text-xs text-muted-foreground sm:text-sm">
               {report.from} <T text="al" /> {report.to} <T text="· Generado" />{" "}
               {new Date(report.generatedAt).toLocaleString(locale, {
                 timeZone: "America/La_Paz",
               })}
             </p>
           </div>
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
             {report.metrics.map((metric) => (
               <article
                 key={`${metric.label}-${metric.unit ?? ""}`}
-                className="rounded-lg border bg-card p-5"
+                className="rounded-lg border bg-card p-3 sm:p-5"
               >
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground sm:text-sm">
                   {translate(metric.label)}
                 </p>
-                <p className="mt-2 text-2xl font-semibold">
+                <p className="mt-1 text-xl font-semibold sm:mt-2 sm:text-2xl">
                   {metric.value.toLocaleString(locale, {
                     maximumFractionDigits: 2,
                   })}{" "}
-                  <span className="text-base">{metric.unit}</span>
+                  <span className="text-sm sm:text-base">{metric.unit}</span>
                 </p>
               </article>
             ))}
           </section>
-          <section className="space-y-2 rounded-lg border bg-muted/30 p-4">
-            <h3 className="text-sm font-semibold">
+          <section className="space-y-2 rounded-lg border bg-muted/30 p-3 sm:p-4">
+            <h3 className="text-xs font-semibold sm:text-sm">
               <T text="Alcance de este reporte" />
             </h3>
             {report.notes.map((note) => (
-              <p key={note} className="text-sm text-muted-foreground">
+              <p key={note} className="text-xs text-muted-foreground sm:text-sm">
                 {note}
               </p>
             ))}
           </section>
           {report.series.length > 0 &&
             report.series.some((item) => item.value > 0) && (
-              <section className="rounded-lg border bg-card p-5">
-                <h3 className="mb-4 flex items-center gap-2 font-semibold">
-                  <BarChart3 className="h-4 w-4 text-primary" />
+              <section className="rounded-lg border bg-card p-3 sm:p-5">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold sm:mb-4 sm:text-base">
+                  <BarChart3 className="h-4 w-4 shrink-0 text-primary" />
                   {report.type === "evolution"
                     ? translate("Peso promedio por mes (kg)")
                     : report.type === "ranking"
@@ -246,42 +259,46 @@ function AdminReports() {
                   {report.series.map((item, index) => (
                     <div
                       key={`${item.label}-${index}`}
-                      className="grid grid-cols-[minmax(6rem,1fr)_2fr_auto] items-center gap-3 text-sm"
+                      className="grid grid-cols-1 gap-1 text-xs sm:grid-cols-[minmax(6rem,1fr)_2fr_auto] sm:items-center sm:gap-3 sm:text-sm"
                     >
                       <span className="break-words">
                         {translate(item.label)}
                       </span>
-                      <div className="h-3 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className="h-full rounded-full bg-primary"
-                          style={{ width: `${(item.value / max) * 100}%` }}
-                        />
+                      <div className="flex items-center gap-2 sm:contents">
+                        <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted sm:h-3 sm:flex-none">
+                          <div
+                            className="h-full rounded-full bg-primary"
+                            style={{ width: `${(item.value / max) * 100}%` }}
+                          />
+                        </div>
+                        <span className="shrink-0 tabular-nums">
+                          {item.value.toLocaleString(locale)}
+                        </span>
                       </div>
-                      <span>{item.value.toLocaleString(locale)}</span>
                     </div>
                   ))}
                 </div>
               </section>
             )}
           <section className="overflow-hidden rounded-lg border bg-card">
-            <h3 className="border-b p-4 font-semibold">
+            <h3 className="border-b p-3 text-sm font-semibold sm:p-4 sm:text-base">
               <T text="Detalle ·" /> {report.rows.length} <T text="registros" />
             </h3>
             {report.rows.length === 0 ? (
-              <p className="p-10 text-center text-sm text-muted-foreground">
+              <p className="p-6 text-center text-sm text-muted-foreground sm:p-10">
                 <T text="No hay registros para este reporte en el período seleccionado." />
               </p>
             ) : (
               <>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
+                  <table className="w-full min-w-[560px] text-left text-sm">
                     <thead className="bg-muted/40">
                       <tr>
                         {report.columns.map((column) => (
                           <th
                             key={column.key}
                             scope="col"
-                            className="whitespace-nowrap px-4 py-3 font-medium"
+                            className="whitespace-nowrap px-3 py-2.5 text-xs font-medium sm:px-4 sm:py-3 sm:text-sm"
                           >
                             {column.label}
                           </th>
@@ -294,7 +311,10 @@ function AdminReports() {
                         .map((row, index) => (
                           <tr key={index} className="border-t">
                             {report.columns.map((column) => (
-                              <td key={column.key} className="px-4 py-3">
+                              <td
+                                key={column.key}
+                                className="px-3 py-2.5 text-xs sm:px-4 sm:py-3 sm:text-sm"
+                              >
                                 {row[column.key] === null ||
                                 row[column.key] === undefined ? (
                                   <span className="text-muted-foreground">
@@ -312,19 +332,23 @@ function AdminReports() {
                     </tbody>
                   </table>
                 </div>
-                <div className="flex items-center justify-end gap-3 border-t p-3">
+                <div className="flex flex-col gap-2 border-t p-3 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
                   <Button
                     variant="outline"
+                    size="sm"
+                    className="w-full sm:w-auto"
                     disabled={page <= 1}
                     onClick={() => setPage(page - 1)}
                   >
                     <T text="Anterior" />
                   </Button>
-                  <span className="text-sm">
+                  <span className="text-center text-sm">
                     {page} / {pageCount}
                   </span>
                   <Button
                     variant="outline"
+                    size="sm"
+                    className="w-full sm:w-auto"
                     disabled={page >= pageCount}
                     onClick={() => setPage(page + 1)}
                   >
@@ -334,17 +358,21 @@ function AdminReports() {
               </>
             )}
           </section>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-[11px] text-muted-foreground sm:text-xs">
             <T text="La exportación incluye todos los registros del resultado, los indicadores y las notas de alcance." />
           </p>
         </>
       )}
       <details className="rounded-lg border bg-card">
-        <summary className="cursor-pointer p-4 font-semibold">
+        <summary className="cursor-pointer p-3 text-sm font-semibold sm:p-4 sm:text-base">
           <FileText className="mr-2 inline h-4 w-4" />
           <T text="Documentos de campo de la granja" />
         </summary>
-        {user?.role === 'PARTNER' ? <PartnerDocuments /> : <StaffReportsWorkspace />}
+        {user?.role === "PARTNER" ? (
+          <PartnerDocuments />
+        ) : (
+          <StaffReportsWorkspace embedded />
+        )}
       </details>
     </div>
   );

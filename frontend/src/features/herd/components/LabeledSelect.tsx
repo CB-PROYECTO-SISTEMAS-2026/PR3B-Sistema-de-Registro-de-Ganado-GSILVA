@@ -1,5 +1,6 @@
 "use client";
 import { useT } from "@/i18n/LanguageProvider";
+import { cn } from "cn";
 
 import {
   Select,
@@ -43,7 +44,7 @@ export function LabeledSelect<T extends string>({
       }
       itemToStringLabel={(item) => items[String(item)] ?? String(item ?? "")}
     >
-      <SelectTrigger className={triggerClassName}>
+      <SelectTrigger className={cn("w-full", triggerClassName)}>
         <SelectValue>
           {(selected: string | null) => items[selected ?? EMPTY] ?? emptyLabel}
         </SelectValue>

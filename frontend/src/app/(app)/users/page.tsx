@@ -2,8 +2,14 @@
 import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { EllipsisVertical, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { ApiError } from "@/lib/api/client";
@@ -276,26 +282,35 @@ export default function UsersPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm text-muted-foreground">
+    <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground sm:text-sm">
             <T text="Personal de tu granja" />
           </p>
-          <h1 className="text-3xl font-semibold">
+          <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
             <T text="Usuarios" />
           </h1>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => setShowRoleForm(!showRoleForm)}
-        >
-          Roles personalizados
-        </Button>
-        <Button onClick={openCreate} disabled={isSubmitting}>
-          <Plus className="mr-2 h-4 w-4" />
-          <T text="Nuevo funcionario" />
-        </Button>
+        <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 md:flex md:w-auto">
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-8 w-full text-xs sm:text-sm md:w-auto"
+            onClick={() => setShowRoleForm(!showRoleForm)}
+          >
+            <T text="Roles personalizados" />
+          </Button>
+          <Button
+            size="sm"
+            className="h-8 w-full text-xs sm:text-sm md:w-auto"
+            onClick={openCreate}
+            disabled={isSubmitting}
+          >
+            <Plus className="h-4 w-4" />
+            <T text="Nuevo funcionario" />
+          </Button>
+        </div>
       </div>
 
       {error && (
@@ -307,11 +322,13 @@ export default function UsersPage() {
       {showRoleForm && (
         <form
           onSubmit={saveRole}
-          className="space-y-4 rounded-xl border bg-card p-5"
+          className="space-y-4 rounded-xl border bg-card p-3 sm:p-5"
         >
-          <h2 className="font-semibold">Crear rol personalizado</h2>
-          <label className="block">
-            Nombre del rol
+          <h2 className="text-sm font-semibold sm:text-base">
+            <T text="Crear rol personalizado" />
+          </h2>
+          <label className="block text-sm">
+            <T text="Nombre del rol" />
             <Input
               required
               minLength={2}
@@ -319,18 +336,18 @@ export default function UsersPage() {
               onChange={(e) => setRoleName(e.target.value)}
             />
           </label>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-xs text-muted-foreground sm:text-sm">
             Los permisos seleccionados reemplazan los permisos del rol base en
             estos módulos. Las tareas y los documentos propios siguen
             disponibles. Socio siempre es de solo lectura.
           </p>
-          <div className="grid gap-2 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3">
             {["corrales", "novedades", "finanzas"].map((module) => (
               <fieldset
                 key={module}
                 className="space-y-2 rounded-lg border p-3"
               >
-                <legend>{module}</legend>
+                <legend className="px-1 text-sm capitalize">{module}</legend>
                 {[
                   ["read", "Consultar"],
                   ["write", "Crear y editar"],
@@ -368,22 +385,25 @@ export default function UsersPage() {
               </fieldset>
             ))}
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setShowRoleForm(false)}
-          >
-            Cancelar
-          </Button>{" "}
-          <Button type="submit" disabled={savingRole}>
-            {savingRole ? "Guardando..." : "Crear rol"}
-          </Button>
+          <div className="grid grid-cols-1 gap-2 sm:flex sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={() => setShowRoleForm(false)}
+            >
+              <T text="Cancelar" />
+            </Button>
+            <Button type="submit" className="w-full sm:w-auto" disabled={savingRole}>
+              {savingRole ? translate("Guardando...") : translate("Crear rol")}
+            </Button>
+          </div>
         </form>
       )}
       {showForm && (
         <form
           onSubmit={submit}
-          className="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-2"
+          className="grid gap-4 rounded-xl border bg-card p-3 sm:p-5 md:grid-cols-2"
         >
           <div>
             <label className="text-sm font-medium" htmlFor="firstName">
@@ -514,16 +534,17 @@ export default function UsersPage() {
               ))}
             </select>
           </div>
-          <div className="flex items-end justify-end gap-2">
+          <div className="grid grid-cols-1 gap-2 md:col-span-2 md:flex md:items-end md:justify-end">
             <Button
               type="button"
               variant="outline"
+              className="w-full md:w-auto"
               onClick={closeForm}
               disabled={isSubmitting}
             >
               <T text="Cancelar" />
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" className="w-full md:w-auto" disabled={isSubmitting}>
               {isSubmitting
                 ? editingUser
                   ? translate("Guardando...")
@@ -537,9 +558,9 @@ export default function UsersPage() {
       )}
 
       <div className="overflow-hidden rounded-xl border bg-card">
-        <div className="flex items-center gap-2 border-b p-4">
-          <Users className="h-5 w-5 text-muted-foreground" />
-          <h2 className="font-semibold">
+        <div className="flex items-center gap-2 border-b p-3 sm:p-4">
+          <Users className="h-4 w-4 shrink-0 text-muted-foreground sm:h-5 sm:w-5" />
+          <h2 className="text-sm font-semibold sm:text-base">
             <T text="Funcionarios registrados" />
           </h2>
         </div>
@@ -547,37 +568,44 @@ export default function UsersPage() {
           {users.map((user) => (
             <div
               key={user.id}
-              className="flex flex-wrap items-center justify-between gap-3 p-4"
+              className="flex items-start justify-between gap-3 p-3 sm:p-4"
             >
-              <div>
-                <p className="font-medium">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium sm:text-base">
                   {user.firstName} {user.lastName}
                 </p>
-                <p className="text-sm text-muted-foreground">
+                <p className="mt-0.5 break-words text-xs text-muted-foreground sm:text-sm">
                   {user.email} ·{" "}
                   {user.CustomRole?.name ?? translate(roleLabels[user.role])}
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => openEdit(user)}
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label={`${translate("Acciones")} · ${user.firstName} ${user.lastName}`}
+                  title={translate("Acciones")}
                   disabled={isSubmitting || deletingId === user.id}
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
                 >
-                  <Pencil className="mr-2 h-4 w-4" />
-                  <T text="Editar" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => void remove(user.id)}
-                  disabled={isSubmitting || deletingId === user.id}
-                  className="text-destructive hover:text-destructive"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
+                  <EllipsisVertical className="size-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-36">
+                  <DropdownMenuItem
+                    disabled={isSubmitting || deletingId === user.id}
+                    onClick={() => openEdit(user)}
+                  >
+                    <Pencil />
+                    <T text="Editar" />
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={isSubmitting || deletingId === user.id}
+                    onClick={() => void remove(user.id)}
+                  >
+                    <Trash2 />
+                    <T text="Eliminar" />
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           ))}
           {users.length === 0 && (
