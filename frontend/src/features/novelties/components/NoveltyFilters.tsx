@@ -80,7 +80,7 @@ export function NoveltyFilters({
           </Select>
         </div>
 
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2">
           <Label
             htmlFor="filter-from"
             className="text-xs text-muted-foreground"
@@ -92,11 +92,11 @@ export function NoveltyFilters({
             type="date"
             value={from || ""}
             onChange={(e) => onFromChange?.(e.target.value || undefined)}
-            className="w-full border-border bg-background text-sm text-foreground"
+            className="block w-full min-w-0 max-w-full appearance-none border-border bg-background text-sm text-foreground [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left"
           />
         </div>
 
-        <div className="space-y-2">
+        <div className="min-w-0 space-y-2">
           <Label htmlFor="filter-to" className="text-xs text-muted-foreground">
             <T text="Hasta" />
           </Label>
@@ -105,7 +105,7 @@ export function NoveltyFilters({
             type="date"
             value={to || ""}
             onChange={(e) => onToChange?.(e.target.value || undefined)}
-            className="w-full border-border bg-background text-sm text-foreground"
+            className="block w-full min-w-0 max-w-full appearance-none border-border bg-background text-sm text-foreground [&::-webkit-date-and-time-value]:min-w-0 [&::-webkit-date-and-time-value]:text-left"
           />
         </div>
 
