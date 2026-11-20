@@ -707,7 +707,7 @@ export default function ActivitiesPage() {
                         : ""}
                     </p>
                   ))}
-                  {item.weighting?.details.map((detail) => (
+                  {item.Weighting?.details.map((detail) => (
                     <p
                       key={detail.Animal.id}
                       className="mt-1 text-[11px] text-muted-foreground sm:text-xs"
@@ -732,14 +732,14 @@ export default function ActivitiesPage() {
                     </p>
                   )}
                   {(item.Vaccination?.observation ||
-                    item.weighting?.observation ||
+                    item.Weighting?.observation ||
                     item.Calving?.observation ||
                     item.PregnancyCheck?.observation ||
                     item.PregnancyLoss?.observation) && (
                     <p className="mt-2 whitespace-pre-wrap text-xs text-muted-foreground sm:text-sm">
                       Observaciones:{" "}
                       {item.Vaccination?.observation ||
-                        item.weighting?.observation ||
+                        item.Weighting?.observation ||
                         item.Calving?.observation ||
                         item.PregnancyCheck?.observation ||
                         item.PregnancyLoss?.observation}
