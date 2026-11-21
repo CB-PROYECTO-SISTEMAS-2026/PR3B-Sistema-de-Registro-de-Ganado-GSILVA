@@ -21,6 +21,7 @@ export interface Activity {
   status: ActivityStatus;
   expirationDate: string | null;
   registerDate?: string;
+  userId: string;
   responsibleId: string | null;
   User_Activity_responsibleIdToUser?: {
     firstName: string;

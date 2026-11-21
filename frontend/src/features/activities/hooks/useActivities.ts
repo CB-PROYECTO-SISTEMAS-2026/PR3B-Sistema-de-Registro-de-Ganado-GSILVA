@@ -17,16 +17,12 @@ export function useActivities(filters: {
   const activities = useMemo(() => {
     return data
       .filter((row) => {
-        // Staff: solo asignadas a ellos (pendientes o completadas).
-        // Owner: todas las de la granja (userId = dueño), salvo filtro "mine".
+        // Staff: creadas por ellos o asignadas a ellos.
+        // Owner: todas las sincronizadas de la granja (PowerSync ya filtra), salvo "mine".
         if (user?.role !== "OWNER") {
-          if (row.responsibleId !== user?.id) return false;
-        } else if (
-          user?.id &&
-          row.userId !== user.id &&
-          row.responsibleId !== user.id
-        ) {
-          return false;
+          if (row.responsibleId !== user?.id && row.userId !== user?.id) {
+            return false;
+          }
         }
         if (filters.priority && row.priority !== filters.priority) return false;
         if (filters.category && row.category !== filters.category) return false;
@@ -43,6 +39,7 @@ export function useActivities(filters: {
           status: (row.status as ActivityStatus) || "PENDING",
           expirationDate: row.expirationDate,
           registerDate: row.registerDate ?? undefined,
+          userId: row.userId,
           responsibleId: row.responsibleId,
           User_Activity_responsibleIdToUser:
             row.responsibleId && user && row.responsibleId === user.id

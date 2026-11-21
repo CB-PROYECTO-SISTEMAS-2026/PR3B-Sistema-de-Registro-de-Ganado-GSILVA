@@ -474,57 +474,59 @@ export function ReproductiveRegistrationDialog({
   return (
     <Dialog open={open} onOpenChange={close}>
       <DialogPopup className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <div className="flex items-start gap-3 pr-8">
-          {recordType && (
-            <button
-              type="button"
-              onClick={goWizardBack}
-              aria-label={translate("Volver")}
-              className="mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted"
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-          )}
-          <span className="rounded-md bg-primary/10 p-2 text-primary">
-            <Icon className="h-5 w-5" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <DialogTitle>
-              {pendingActivity
-                ? `Completar: ${pendingActivity.title}`
-                : recordType
-                  ? title
-                  : "Actividades Reproductivas"}
-            </DialogTitle>
-            <DialogDescription>
-              {!recordType
-                ? pendingActivity
-                  ? translate(
-                      "Elegí si completás un tacto o una pérdida de preñez.",
-                    )
-                  : translate("Selecciona el tipo de registro reproductivo.")
-                : wizardStep === "common"
-                  ? assignOnly
-                    ? "Paso 1: datos de la tarea a asignar."
-                    : translate(
-                        "Paso 1: título, prioridad, responsable y fecha de expiración.",
-                      )
-                  : wizardStep === "specific"
-                    ? translate("Paso 2: datos específicos del registro.")
-                    : assignOnly
-                      ? translate(
-                          "Confirmá la asignación. El responsable completará el registro después.",
-                        )
-                      : translate("Paso 3: revisá y confirmá el registro.")}
-            </DialogDescription>
+        <div className="pr-8">
+          <div className="flex items-start gap-3">
             {recordType && (
-              <ActivityStepper
-                current={wizardStep}
-                assignOnly={assignOnly}
-                className="mt-3"
-              />
+              <button
+                type="button"
+                onClick={goWizardBack}
+                aria-label={translate("Volver")}
+                className="mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
             )}
+            <span className="rounded-md bg-primary/10 p-2 text-primary">
+              <Icon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <DialogTitle>
+                {pendingActivity
+                  ? `Completar: ${pendingActivity.title}`
+                  : recordType
+                    ? title
+                    : "Actividades Reproductivas"}
+              </DialogTitle>
+              <DialogDescription>
+                {!recordType
+                  ? pendingActivity
+                    ? translate(
+                        "Elegí si completás un tacto o una pérdida de preñez.",
+                      )
+                    : translate("Selecciona el tipo de registro reproductivo.")
+                  : wizardStep === "common"
+                    ? assignOnly
+                      ? "Paso 1: datos de la tarea a asignar."
+                      : translate(
+                          "Paso 1: título, prioridad, responsable y fecha de expiración.",
+                        )
+                    : wizardStep === "specific"
+                      ? translate("Paso 2: datos específicos del registro.")
+                      : assignOnly
+                        ? translate(
+                            "Confirmá la asignación. El responsable completará el registro después.",
+                          )
+                        : translate("Paso 3: revisá y confirmá el registro.")}
+              </DialogDescription>
+            </div>
           </div>
+          {recordType && (
+            <ActivityStepper
+              current={wizardStep}
+              assignOnly={assignOnly}
+              className="mt-4"
+            />
+          )}
         </div>
 
         {error && (

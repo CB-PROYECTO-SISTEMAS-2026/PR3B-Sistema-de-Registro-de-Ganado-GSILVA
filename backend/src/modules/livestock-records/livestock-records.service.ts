@@ -57,8 +57,16 @@ export interface ImportReport {
 export class LivestockRecordsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private farmActivityScope(ownerId: string) {
+    return {
+      User_Activity_userIdToUser: {
+        OR: [{ id: ownerId }, { userId: ownerId }],
+      },
+    };
+  }
+
   private async activityFields(userId: string, ownerId: string, dto: ActivityFieldsDto) {
-    const planned = dto.id && dto.expirationDate ? await this.prisma.activity.findFirst({ where: { id: dto.id, userId: ownerId }, select: { expirationDate: true } }) : null;
+    const planned = dto.id && dto.expirationDate ? await this.prisma.activity.findFirst({ where: { id: dto.id, ...this.farmActivityScope(ownerId) }, select: { expirationDate: true } }) : null;
     if (!planned?.expirationDate || planned.expirationDate.toISOString().slice(0, 10) !== dto.expirationDate?.slice(0, 10)) validateDeadline(dto.expirationDate);
     const responsibleId = userId === ownerId ? dto.responsibleId : userId;
     if (responsibleId) {
@@ -109,7 +117,7 @@ export class LivestockRecordsService {
 
     if (useClientId && clientId) {
       const existing = await tx.activity.findFirst({
-        where: { id: clientId, userId: ownerId },
+        where: { id: clientId, ...this.farmActivityScope(ownerId) },
         select: {
           id: true,
           status: true,
@@ -168,7 +176,7 @@ export class LivestockRecordsService {
         {
           category,
           status: ActivityStatus.COMPLETED,
-          userId: ownerId,
+          userId,
           ...extra,
         },
         options,
@@ -918,7 +926,7 @@ export class LivestockRecordsService {
           data: this.activityCreateData(fields, {
             category: ActivityCategory.WEIGHING,
             status: ActivityStatus.COMPLETED,
-            userId: ownerId,
+            userId,
           }),
         });
         await tx.weighting.create({
@@ -958,7 +966,7 @@ export class LivestockRecordsService {
     const ownerId = await this.ownerId(userId);
     const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     const activity = await this.prisma.activity.findFirst({
-      where: { id, userId: ownerId, category },
+      where: { id, category, ...this.farmActivityScope(ownerId) },
       select: { id: true, responsibleId: true },
     });
     if (!activity) throw new NotFoundException('Actividad especializada no encontrada');

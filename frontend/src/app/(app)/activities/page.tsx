@@ -13,6 +13,7 @@ import {
   CheckCircle2,
   Clock3,
   EllipsisVertical,
+  Loader2,
   Pencil,
   Plus,
   RotateCcw,
@@ -20,7 +21,26 @@ import {
   Trash2,
   TrendingUp,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -89,6 +109,9 @@ export default function ActivitiesPage() {
   const [editingSpecializedActivity, setEditingSpecializedActivity] =
     useState<Activity | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<Activity | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [form, setForm] = useState<ActivityPayload>({
     title: "",
     description: "",
@@ -146,7 +169,7 @@ export default function ActivitiesPage() {
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!user || !form.title.trim()) return;
+    if (!user || !form.title.trim() || isSaving) return;
     const originalDate = activities
       .find((item) => item.id === editingActivityId)
       ?.expirationDate?.slice(0, 10);
@@ -161,13 +184,18 @@ export default function ActivitiesPage() {
       );
       return;
     }
+    setIsSaving(true);
+    setError(null);
     try {
       const payload = {
         ...form,
         title: form.title.trim(),
         description: form.description || undefined,
         expirationDate: form.expirationDate || undefined,
-        responsibleId: form.responsibleId || undefined,
+        responsibleId:
+          user.role === "OWNER"
+            ? form.responsibleId || undefined
+            : user.id,
       };
       if (db && (!token || !navigator.onLine)) {
         const now = new Date().toISOString();
@@ -217,13 +245,18 @@ export default function ActivitiesPage() {
         expirationDate: "",
         responsibleId: "",
       });
-      setShowForm(false);
-      setEditingActivityId(null);
+      closeEditDialog();
       await load();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "No se pudo crear la actividad",
+        err instanceof ApiError
+          ? err.message
+          : editingActivityId
+            ? "No se pudo actualizar la actividad"
+            : "No se pudo crear la actividad",
       );
+    } finally {
+      setIsSaving(false);
     }
   }
 
@@ -256,26 +289,54 @@ export default function ActivitiesPage() {
       await load();
     } catch (err) { setError(err instanceof ApiError ? err.message : "No se pudo actualizar la tarea."); }
   }
-  async function remove(id: string) {
-    if (!window.confirm("Eliminar esta actividad?")) return;
-    if (db && (!token || !navigator.onLine)) {
-      try {
-        await deleteActivityRecord(db, id);
-      } catch {
-        setError("No se pudo eliminar");
-      }
+  function requestDelete(item: Activity) {
+    if (!canManageActivity(item)) {
+      setError(
+        "No puedes eliminar actividades creadas o asignadas por otro usuario.",
+      );
       return;
     }
-    if (!token) return;
+    setError(null);
+    setPendingDelete(item);
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete || isDeleting) return;
+    const item = pendingDelete;
+    setIsDeleting(true);
+    setError(null);
     try {
-      await deleteActivity(token, id);
+      if (db && (!token || !navigator.onLine)) {
+        await deleteActivityRecord(db, item.id);
+      } else if (token) {
+        await deleteActivity(token, item.id);
+      } else {
+        setError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
+        return;
+      }
+      setPendingDelete(null);
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "No se pudo eliminar");
+      setError(
+        err instanceof ApiError ? err.message : "No se pudo eliminar la actividad",
+      );
+    } finally {
+      setIsDeleting(false);
     }
   }
 
+  function canManageActivity(item: Activity) {
+    // userId = quien registró la tarea. El dueño puede gestionar todas las de la granja.
+    return Boolean(
+      user?.id && (user.role === "OWNER" || item.userId === user.id),
+    );
+  }
+
   function edit(item: Activity) {
+    if (!canManageActivity(item)) {
+      setError("No puedes editar actividades creadas o asignadas por otro usuario.");
+      return;
+    }
     if (item.Vaccination || item.Weighting || item.Breeding) {
       setEditingSpecializedActivity(item);
       return;
@@ -291,6 +352,12 @@ export default function ActivitiesPage() {
     });
     setShowForm(true);
     setError(null);
+  }
+
+  function closeEditDialog() {
+    if (isSaving) return;
+    setShowForm(false);
+    setEditingActivityId(null);
   }
 
   if (user?.role === "PARTNER") {
@@ -437,154 +504,205 @@ export default function ActivitiesPage() {
           {translate(error)}
         </p>
       )}
-      {showForm && (
-        <form
-          onSubmit={submit}
-          className="grid gap-4 rounded-xl border bg-card p-5 md:grid-cols-2"
-        >
-          <p className="text-sm text-muted-foreground md:col-span-2">
-            <T text="Planifica una actividad: indica el título, su prioridad y quién la realizará. La descripción, fecha límite y responsable son opcionales." />
-          </p>
-          <div className="md:col-span-2">
-            <label htmlFor="activity-title" className="text-sm font-medium">
-              <T text="Título *" />
-            </label>
-            <Input
-              id="activity-title"
-              required
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder={translate("Ej. Vacunar lote de terneros")}
-            />
-          </div>
-          <div className="md:col-span-2">
-            <label
-              htmlFor="activity-description"
-              className="text-sm font-medium"
-            >
-              <T text="Descripción" />
-            </label>
-            <textarea
-              id="activity-description"
-              placeholder={translate(
-                "Explica el trabajo que se debe realizar y las indicaciones para el responsable.",
+      <Dialog
+        open={showForm}
+        onOpenChange={(open) => {
+          if (isSaving) return;
+          if (!open) closeEditDialog();
+          else setShowForm(true);
+        }}
+      >
+        <DialogPopup className="flex max-h-[min(90vh,44rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 border-b px-6 py-5 pr-14">
+            <DialogTitle>
+              <T text="Editar actividad" />
+            </DialogTitle>
+            <DialogDescription>
+              {user?.role === "OWNER" ? (
+                <T text="Actualiza el título, prioridad, categoría, fecha límite o responsable de la actividad." />
+              ) : (
+                <T text="Actualiza el título, prioridad, categoría o fecha límite de la actividad." />
               )}
-              className="mt-1 min-h-20 w-full rounded-lg border bg-transparent p-2 text-sm"
-              value={form.description}
-              onChange={(e) =>
-                setForm({ ...form, description: e.target.value })
-              }
-            />
-          </div>
-          <label className="text-sm font-medium">
-            <T text="Prioridad" />
-            <select
-              className="mt-1 block h-9 w-full rounded-lg border bg-background px-2"
-              value={form.priority}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  priority: e.target.value as ActivityPriority,
-                })
-              }
-            >
-              {Object.entries(priorityLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {translate(label)}
-                </option>
-              ))}
-            </select>
-            <span className="mt-1 block text-xs font-normal text-muted-foreground">
-              <T text="Alta para trabajo urgente; media o baja según su importancia." />
-            </span>
-          </label>
-          <label className="text-sm font-medium">
-            <T text="Categoria" />
-            <select
-              className="mt-1 block h-9 w-full rounded-lg border bg-background px-2"
-              value={form.category}
-              onChange={(e) =>
-                setForm({
-                  ...form,
-                  category: e.target.value as ActivityCategory,
-                })
-              }
-            >
-              {Object.entries(categoryLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {translate(label)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-medium">
-            <T text="Fecha límite" />
-            <Input
-              type="date"
-              aria-describedby="activity-deadline-help"
-              min={
-                activities
-                  .find((item) => item.id === editingActivityId)
-                  ?.expirationDate?.slice(0, 10) === form.expirationDate
-                  ? undefined
-                  : activityToday()
-              }
-              max={deadlineMaximum()}
-              value={form.expirationDate}
-              onChange={(e) =>
-                setForm({ ...form, expirationDate: e.target.value })
-              }
-            />
-            <span
-              id="activity-deadline-help"
-              className="mt-1 block text-xs font-normal text-muted-foreground"
-            >
-              <T text="Selecciona una fecha entre hoy y el 31 de diciembre del año actual. Las actividades vencidas conservan su fecha al editar otros datos." />
-            </span>
-          </label>
-          <label className="text-sm font-medium">
-            <T text="Responsable" />
-            <select
-              disabled={user?.role !== "OWNER"}
-              className="mt-1 block h-9 w-full rounded-lg border bg-background px-2"
-              value={form.responsibleId}
-              onChange={(e) =>
-                setForm({ ...form, responsibleId: e.target.value })
-              }
-            >
-              <option value="">
-                <T text="Sin asignar" />
-              </option>
-              {staff.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.firstName} {person.lastName}
-                </option>
-              ))}
-            </select>
-            <span className="mt-1 block text-xs font-normal text-muted-foreground">
-              <T text="Persona encargada de realizar la actividad. Puedes dejarla sin asignar." />
-            </span>
-          </label>
-          <div className="grid grid-cols-1 gap-2 md:col-span-2 md:flex md:justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full md:w-auto"
-              onClick={() => {
-                setShowForm(false);
-                setEditingActivityId(null);
-              }}
-            >
-              <T text="Cancelar" />
-            </Button>
-            <Button type="submit" className="w-full md:w-auto">
-              {editingActivityId
-                ? translate("Guardar cambios")
-                : translate("Crear actividad")}
-            </Button>
-          </div>
-        </form>
-      )}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={submit}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            <div className="grid gap-4 overflow-y-auto px-6 py-5 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <label htmlFor="activity-title" className="text-sm font-medium">
+                  <T text="Título *" />
+                </label>
+                <Input
+                  id="activity-title"
+                  required
+                  disabled={isSaving}
+                  value={form.title}
+                  onChange={(e) => setForm({ ...form, title: e.target.value })}
+                  placeholder={translate("Ej. Vacunar lote de terneros")}
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label
+                  htmlFor="activity-description"
+                  className="text-sm font-medium"
+                >
+                  <T text="Descripción" />
+                </label>
+                <textarea
+                  id="activity-description"
+                  disabled={isSaving}
+                  placeholder={translate(
+                    "Explica el trabajo que se debe realizar y las indicaciones para el responsable.",
+                  )}
+                  className="mt-1 min-h-20 w-full rounded-lg border bg-transparent p-2 text-sm disabled:opacity-50"
+                  value={form.description}
+                  onChange={(e) =>
+                    setForm({ ...form, description: e.target.value })
+                  }
+                />
+              </div>
+              <label className="text-sm font-medium">
+                <T text="Prioridad" />
+                <select
+                  disabled={isSaving}
+                  className="mt-1 block h-9 w-full rounded-lg border bg-background px-2 disabled:opacity-50"
+                  value={form.priority}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      priority: e.target.value as ActivityPriority,
+                    })
+                  }
+                >
+                  {Object.entries(priorityLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {translate(label)}
+                    </option>
+                  ))}
+                </select>
+                <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                  <T text="Alta para trabajo urgente; media o baja según su importancia." />
+                </span>
+              </label>
+              <label className="text-sm font-medium">
+                <T text="Categoria" />
+                <select
+                  disabled={isSaving}
+                  className="mt-1 block h-9 w-full rounded-lg border bg-background px-2 disabled:opacity-50"
+                  value={form.category}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      category: e.target.value as ActivityCategory,
+                    })
+                  }
+                >
+                  {Object.entries(categoryLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {translate(label)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label
+                className={`text-sm font-medium ${user?.role === "OWNER" ? "" : "md:col-span-2"}`}
+              >
+                <T text="Fecha límite" />
+                <Input
+                  type="date"
+                  disabled={isSaving}
+                  aria-describedby="activity-deadline-help"
+                  min={
+                    activities
+                      .find((item) => item.id === editingActivityId)
+                      ?.expirationDate?.slice(0, 10) === form.expirationDate
+                      ? undefined
+                      : activityToday()
+                  }
+                  max={deadlineMaximum()}
+                  value={form.expirationDate}
+                  onChange={(e) =>
+                    setForm({ ...form, expirationDate: e.target.value })
+                  }
+                />
+                <span
+                  id="activity-deadline-help"
+                  className="mt-1 block text-xs font-normal text-muted-foreground"
+                >
+                  <T text="Selecciona una fecha entre hoy y el 31 de diciembre del año actual. Las actividades vencidas conservan su fecha al editar otros datos." />
+                </span>
+              </label>
+              {user?.role === "OWNER" && (
+                <label className="text-sm font-medium">
+                  <T text="Responsable" />
+                  <select
+                    disabled={isSaving}
+                    className="mt-1 block h-9 w-full rounded-lg border bg-background px-2 disabled:opacity-50"
+                    value={form.responsibleId}
+                    onChange={(e) =>
+                      setForm({ ...form, responsibleId: e.target.value })
+                    }
+                  >
+                    <option value="">
+                      <T text="Sin asignar" />
+                    </option>
+                    {user && (
+                      <option value={user.id}>
+                        {user.firstName} {user.lastName}
+                      </option>
+                    )}
+                    {staff.map((person) => (
+                      <option key={person.id} value={person.id}>
+                        {person.firstName} {person.lastName}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                    <T text="Persona encargada de realizar la actividad. Puedes dejarla sin asignar." />
+                  </span>
+                </label>
+              )}
+            </div>
+            {error && showForm && (
+              <p
+                role="alert"
+                className="mx-6 mb-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+              >
+                {translate(error)}
+              </p>
+            )}
+            <DialogFooter className="mt-0 shrink-0 border-t px-6 py-4">
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full sm:w-auto"
+                disabled={isSaving}
+                onClick={closeEditDialog}
+              >
+                <T text="Cancelar" />
+              </Button>
+              <Button
+                type="submit"
+                className="w-full sm:w-auto"
+                disabled={isSaving || !form.title.trim()}
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    {translate("Guardando cambios...")}
+                  </>
+                ) : editingActivityId ? (
+                  translate("Guardar cambios")
+                ) : (
+                  translate("Crear actividad")
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogPopup>
+      </Dialog>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap">
         <select
           className="h-9 w-full rounded-lg border bg-background px-3 text-sm lg:w-auto"
@@ -674,12 +792,13 @@ export default function ActivitiesPage() {
                     <div className="shrink-0 md:hidden">
                       <ActivityActionsMenu
                         item={item}
+                        canManage={canManageActivity(item)}
                         onEdit={edit}
                         onComplete={complete}
                         onReopen={(activity) =>
                           void changeTaskStatus(activity, "PENDING")
                         }
-                        onDelete={(id) => void remove(id)}
+                        onDelete={requestDelete}
                       />
                     </div>
                   </div>
@@ -768,12 +887,13 @@ export default function ActivitiesPage() {
                   )}
                   <ActivityActionsMenu
                     item={item}
+                    canManage={canManageActivity(item)}
                     onEdit={edit}
                     onComplete={complete}
                     onReopen={(activity) =>
                       void changeTaskStatus(activity, "PENDING")
                     }
-                    onDelete={(id) => void remove(id)}
+                    onDelete={requestDelete}
                   />
                 </div>
               </div>
@@ -781,24 +901,81 @@ export default function ActivitiesPage() {
           )}
         </div>
       </div>
+
+      <AlertDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setPendingDelete(null);
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+              <Trash2 />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              <T text="¿Eliminar actividad?" />
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDelete ? (
+                <>
+                  <T text="Se eliminará permanentemente" />{" "}
+                  <strong>“{pendingDelete.title}”</strong>
+                  <T text=". Esta acción no se puede deshacer." />
+                </>
+              ) : (
+                <T text="Esta acción no se puede deshacer." />
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel variant="outline" disabled={isDeleting}>
+              <T text="Cancelar" />
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDelete();
+              }}
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  {translate("Eliminando...")}
+                </>
+              ) : (
+                translate("Eliminar")
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
 
 function ActivityActionsMenu({
   item,
+  canManage,
   onEdit,
   onComplete,
   onReopen,
   onDelete,
 }: {
   item: Activity;
+  canManage: boolean;
   onEdit: (activity: Activity) => void;
   onComplete: (activity: Activity) => void;
   onReopen: (activity: Activity) => void;
-  onDelete: (id: string) => void;
+  onDelete: (activity: Activity) => void;
 }) {
   const translate = useT();
+  const hasActions =
+    canManage || item.status === "PENDING" || item.status === "COMPLETED";
+
+  if (!hasActions) return null;
 
   return (
     <DropdownMenu>
@@ -810,10 +987,12 @@ function ActivityActionsMenu({
         <EllipsisVertical className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
-        <DropdownMenuItem onClick={() => onEdit(item)}>
-          <Pencil />
-          <T text="Editar actividad" />
-        </DropdownMenuItem>
+        {canManage && (
+          <DropdownMenuItem onClick={() => onEdit(item)}>
+            <Pencil />
+            <T text="Editar actividad" />
+          </DropdownMenuItem>
+        )}
         {item.status === "PENDING" && (
           <DropdownMenuItem onClick={() => onComplete(item)}>
             <Check />
@@ -826,13 +1005,15 @@ function ActivityActionsMenu({
             <T text="Reabrir tarea" />
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem
-          variant="destructive"
-          onClick={() => onDelete(item.id)}
-        >
-          <Trash2 />
-          <T text="Eliminar" />
-        </DropdownMenuItem>
+        {canManage && (
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => onDelete(item)}
+          >
+            <Trash2 />
+            <T text="Eliminar" />
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

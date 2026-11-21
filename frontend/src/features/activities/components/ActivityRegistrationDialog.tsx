@@ -128,6 +128,7 @@ export function ActivityRegistrationDialog({
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   /** Evita que el mismo click de "Siguiente" dispare "Asignar/Confirmar" al cambiar el botón. */
   const [confirmArmed, setConfirmArmed] = useState(false);
 
@@ -198,15 +199,33 @@ export function ActivityRegistrationDialog({
   }, [open, token]);
 
   useEffect(() => {
-    if (!open && fileInputRef.current) fileInputRef.current.value = "";
+    if (!open && fileInputRef.current) {
+      fileInputRef.current.value = "";
+      setSelectedFileName(null);
+    }
   }, [open]);
 
+  function assignBulkFile(file: File | null | undefined) {
+    if (!file || !fileInputRef.current) {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setSelectedFileName(null);
+      return;
+    }
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    fileInputRef.current.files = transfer.files;
+    setSelectedFileName(file.name);
+    setError(null);
+  }
+
   const visibleAnimals = useMemo(() => {
-    const query = search.trim().toLocaleLowerCase();
+    const query = normalizeSearch(search);
     if (!query) return animals;
-    return animals.filter((animal) =>
-      `${animal.tag} ${animal.name ?? ""}`.toLocaleLowerCase().includes(query),
-    );
+    return animals.filter((animal) => {
+      const tag = normalizeSearch(animal.tag);
+      const name = normalizeSearch(animal.name ?? "");
+      return tag.includes(query) || name.includes(query);
+    });
   }, [animals, search]);
 
   const dateAnimals = animals.filter(
@@ -234,7 +253,9 @@ export function ActivityRegistrationDialog({
       setSearch("");
       setError(null);
       setImportReport(null);
+      setSelectedFileName(null);
       setShowVaccineForm(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
     onOpenChange(nextOpen);
   }
@@ -705,60 +726,62 @@ export function ActivityRegistrationDialog({
     <>
       <Dialog open={open} onOpenChange={resetAndClose}>
         <DialogPopup className="max-h-[85vh] overflow-y-auto border-border bg-card p-0">
-          <div className="sticky top-0 z-10 flex items-start gap-3 border-b bg-card px-6 py-5 pr-14">
-            {stage !== "categories" && (
-              <button
-                type="button"
-                onClick={goWizardBack}
-                className="mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                aria-label={translate("Volver")}
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-            )}
-            <div className="min-w-0 flex-1">
-              <DialogTitle>
-                {pendingActivity
-                  ? `Completar: ${pendingActivity.title}`
-                  : stage === "categories"
-                    ? translate("Registrar nueva actividad")
-                    : stage === "vaccination"
-                      ? translate("Registrar Vacunación")
-                      : stage === "insemination"
-                        ? translate("Inseminación Artificial")
-                        : mode === "manual"
-                          ? "Registrar Pesaje"
-                          : translate("Carga masiva de Pesajes")}
-              </DialogTitle>
-              <DialogDescription>
-                {stage === "categories"
-                  ? translate(
-                      "Selecciona el tipo de registro que deseas realizar.",
-                    )
-                  : wizardStep === "common"
-                    ? assignOnly
-                      ? "Paso 1: datos de la tarea a asignar."
-                      : translate(
-                          "Paso 1: título, prioridad, responsable y fecha de expiración.",
-                        )
-                    : wizardStep === "specific"
-                      ? translate(
-                          "Paso 2: datos específicos del tipo de actividad.",
-                        )
-                      : assignOnly
-                        ? translate(
-                            "Confirmá la asignación. El responsable completará el registro después.",
-                          )
-                        : translate("Paso 3: revisá y confirmá el registro.")}
-              </DialogDescription>
+          <div className="sticky top-0 z-10 border-b bg-card px-6 py-5 pr-14">
+            <div className="flex items-start gap-3">
               {stage !== "categories" && (
-                <ActivityStepper
-                  current={wizardStep}
-                  assignOnly={assignOnly}
-                  className="mt-3"
-                />
+                <button
+                  type="button"
+                  onClick={goWizardBack}
+                  className="mt-0.5 rounded-md p-1 text-muted-foreground hover:bg-muted"
+                  aria-label={translate("Volver")}
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
               )}
+              <div className="min-w-0 flex-1">
+                <DialogTitle>
+                  {pendingActivity
+                    ? `Completar: ${pendingActivity.title}`
+                    : stage === "categories"
+                      ? translate("Registrar nueva actividad")
+                      : stage === "vaccination"
+                        ? translate("Registrar Vacunación")
+                        : stage === "insemination"
+                          ? translate("Inseminación Artificial")
+                          : mode === "manual"
+                            ? "Registrar Pesaje"
+                            : translate("Carga masiva de Pesajes")}
+                </DialogTitle>
+                <DialogDescription>
+                  {stage === "categories"
+                    ? translate(
+                        "Selecciona el tipo de registro que deseas realizar.",
+                      )
+                    : wizardStep === "common"
+                      ? assignOnly
+                        ? "Paso 1: datos de la tarea a asignar."
+                        : translate(
+                            "Paso 1: título, prioridad, responsable y fecha de expiración.",
+                          )
+                      : wizardStep === "specific"
+                        ? translate(
+                            "Paso 2: datos específicos del tipo de actividad.",
+                          )
+                        : assignOnly
+                          ? translate(
+                              "Confirmá la asignación. El responsable completará el registro después.",
+                            )
+                          : translate("Paso 3: revisá y confirmá el registro.")}
+                </DialogDescription>
+              </div>
             </div>
+            {stage !== "categories" && (
+              <ActivityStepper
+                current={wizardStep}
+                assignOnly={assignOnly}
+                className="mt-4"
+              />
+            )}
           </div>
 
           <div className="space-y-5 p-6">
@@ -1237,14 +1260,14 @@ export function ActivityRegistrationDialog({
             {stage === "weighting" && (
               <>
                 {wizardStep === "specific" && (
-                  <div className="inline-flex rounded-md border bg-muted/40 p-1">
+                  <div className="flex w-full rounded-md border bg-muted/40 p-1">
                     <button
                       type="button"
                       onClick={() => {
                         setMode("manual");
                         setError(null);
                       }}
-                      className={`rounded-sm px-3 py-2 text-sm ${mode === "manual" ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
+                      className={`flex-1 rounded-sm px-3 py-2.5 text-sm ${mode === "manual" ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
                     >
                       <T text="Carga Manual" />
                     </button>
@@ -1254,7 +1277,7 @@ export function ActivityRegistrationDialog({
                         setMode("bulk");
                         setError(null);
                       }}
-                      className={`rounded-sm px-3 py-2 text-sm ${mode === "bulk" ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
+                      className={`flex-1 rounded-sm px-3 py-2.5 text-sm ${mode === "bulk" ? "bg-background font-medium shadow-sm" : "text-muted-foreground"}`}
                     >
                       <T text="Carga Masiva" />
                     </button>
@@ -1416,18 +1439,41 @@ export function ActivityRegistrationDialog({
                                 : translate("Descargar plantilla")}
                             </Button>
                           </div>
-                          <div className="mt-4 flex min-h-40 flex-col items-center justify-center gap-3 rounded-md border border-dashed bg-muted/20 p-4 text-center">
+                          <label
+                            className="mt-4 flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed bg-muted/20 p-4 text-center transition-colors hover:bg-muted/30 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring"
+                            onDragOver={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                            }}
+                            onDrop={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              assignBulkFile(event.dataTransfer.files?.[0]);
+                            }}
+                          >
                             <Upload className="h-7 w-7 text-muted-foreground" />
-                            <label className="text-sm text-muted-foreground">
+                            <span className="text-sm text-muted-foreground">
                               <T text="Arrastra tu archivo aquí o selecciónalo" />
-                              <input
-                                ref={fileInputRef}
-                                type="file"
-                                accept=".xlsx,.csv"
-                                className="mt-2 block max-w-full text-sm file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5"
-                              />
-                            </label>
-                          </div>
+                            </span>
+                            {selectedFileName ? (
+                              <span className="max-w-full truncate text-sm font-medium text-foreground">
+                                {selectedFileName}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                <T text="Excel (.xlsx) o CSV" />
+                              </span>
+                            )}
+                            <input
+                              ref={fileInputRef}
+                              type="file"
+                              accept=".xlsx,.csv"
+                              className="sr-only"
+                              onChange={(event) =>
+                                assignBulkFile(event.target.files?.[0])
+                              }
+                            />
+                          </label>
                         </div>
                         <div className="rounded-md bg-muted/40 p-4 text-sm">
                           <p className="font-medium">
@@ -1538,6 +1584,14 @@ function formatExpectedDueDate(date: string) {
   return dueDate.toLocaleDateString("es", { dateStyle: "long" });
 }
 
+function normalizeSearch(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .trim()
+    .toLocaleLowerCase();
+}
+
 function AnimalPicker({
   title = "Animales",
   emptyMessage = "No se encontraron animales activos.",
@@ -1567,30 +1621,31 @@ function AnimalPicker({
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">
-          {title} ({selectedIds.length}
-          <T text="seleccionados)" />
+        <h3 className="min-w-0 text-sm font-semibold sm:text-base">
+          {title} ({selectedIds.length} <T text="seleccionados)" />
         </h3>
-        <span className="text-xs text-muted-foreground">
-          {total} <T text="activos" />
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-muted-foreground">
+            {total} <T text="activos" />
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            onClick={() => onToggleVisible()}
+          >
+            <T text="Seleccionar visibles" />
+          </Button>
+        </div>
       </div>
-      <div className="flex gap-2">
-        <input
-          value={search}
-          onChange={(event) => onSearch(event.target.value)}
-          className="h-10 min-w-0 flex-1 rounded-md border bg-background px-3 text-sm"
-          placeholder={translate("Buscar por nombre o caravana...")}
-          aria-label={translate("Buscar animales")}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => onToggleVisible()}
-        >
-          <T text="Seleccionar visibles" />
-        </Button>
-      </div>
+      <input
+        value={search}
+        onChange={(event) => onSearch(event.target.value)}
+        className="h-10 w-full rounded-md border bg-background px-3 text-xs sm:h-11 sm:text-sm md:text-base"
+        placeholder={translate("Buscar por nombre o tag...")}
+        aria-label={translate("Buscar animales por nombre o tag")}
+      />
       <div className="max-h-64 overflow-y-auto rounded-md border">
         {animals.length === 0 ? (
           <p className="p-5 text-center text-sm text-muted-foreground">
@@ -1627,7 +1682,7 @@ function AnimalPicker({
                   onChange={(event) =>
                     onWeightChange(animal.id, event.target.value)
                   }
-                  className="h-9 w-32 rounded-md border bg-background px-2 text-right text-sm"
+                  className="h-9 w-24 rounded-md border bg-background px-2 text-right text-sm sm:w-32"
                   placeholder={translate("0 kg")}
                 />
               )}

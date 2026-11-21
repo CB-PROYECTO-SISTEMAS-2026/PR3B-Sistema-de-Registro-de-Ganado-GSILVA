@@ -10,7 +10,7 @@ function nowIso() {
 
 function activityBase(
   id: string,
-  ownerId: string,
+  creatorId: string,
   category: string,
   fields: ActivityFieldsValue,
   extra?: { animalId?: string | null; corralId?: string | null; status?: string },
@@ -26,7 +26,8 @@ function activityBase(
     category,
     registerDate: nowIso(),
     updateDate: nowIso(),
-    userId: ownerId,
+    // userId = quien registra la tarea (creador), no necesariamente el dueño de la granja
+    userId: creatorId,
     responsibleId: payload.responsibleId ?? null,
     animalId: extra?.animalId ?? null,
     corralId: extra?.corralId ?? null,
@@ -35,14 +36,14 @@ function activityBase(
 
 export async function savePendingActivityOffline(
   db: CommonPowerSyncDatabase,
-  ownerId: string,
+  creatorId: string,
   category: ActivityCategory,
   fields: ActivityFieldsValue,
 ) {
   const id = crypto.randomUUID();
   await insertActivity(
     db,
-    activityBase(id, ownerId, category, fields, { status: "PENDING" }),
+    activityBase(id, creatorId, category, fields, { status: "PENDING" }),
   );
   return id;
 }

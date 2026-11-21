@@ -83,6 +83,13 @@ export function ActivityFields({
       cancelled = true;
     };
   }, [token, user?.role, user?.id]);
+
+  // Trabajador: el select muestra su nombre, pero hay que persistir responsibleId en el estado.
+  useEffect(() => {
+    if (!user?.id || user.role === "OWNER") return;
+    if (value.responsibleId === user.id) return;
+    onChange({ ...value, responsibleId: user.id });
+  }, [user?.id, user?.role, value.responsibleId]); // eslint-disable-line react-hooks/exhaustive-deps -- solo sincronizar responsibleId
   const inputClass =
     "mt-1.5 w-full rounded-md border bg-background px-3 py-2 font-normal";
   return (
@@ -155,35 +162,32 @@ export function ActivityFields({
             className={inputClass}
           />
         </label>
-        <label className="text-sm font-medium sm:col-span-2">
-          <T text="Responsable" />
-          <select
-            disabled={user?.role !== "OWNER"}
-            value={
-              user?.role === "OWNER"
-                ? (value.responsibleId ?? "")
-                : (user?.id ?? "")
-            }
-            onChange={(e) =>
-              onChange({ ...value, responsibleId: e.target.value })
-            }
-            className={inputClass}
-          >
-            <option value="">
-              <T text="Sin asignar" />
-            </option>
-            {user && (
-              <option value={user.id}>
-                {user.firstName} {user.lastName}
+        {user?.role === "OWNER" ? (
+          <label className="text-sm font-medium sm:col-span-2">
+            <T text="Responsable" />
+            <select
+              value={value.responsibleId ?? ""}
+              onChange={(e) =>
+                onChange({ ...value, responsibleId: e.target.value })
+              }
+              className={inputClass}
+            >
+              <option value="">
+                <T text="Sin asignar" />
               </option>
-            )}
-            {staff.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.firstName} {item.lastName}
-              </option>
-            ))}
-          </select>
-        </label>
+              {user && (
+                <option value={user.id}>
+                  {user.firstName} {user.lastName}
+                </option>
+              )}
+              {staff.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.firstName} {item.lastName}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
       </div>
       {error && (
         <p role="alert" className="text-sm text-destructive">

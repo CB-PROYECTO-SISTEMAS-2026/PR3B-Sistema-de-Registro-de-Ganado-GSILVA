@@ -1,7 +1,10 @@
 "use client";
 import { T, useT } from "@/i18n/LanguageProvider";
 
+import { useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
+import { useAuth } from "@/features/auth/hooks/useAuth";
+import { listStaff, type StaffUser } from "@/features/users/api";
 import type { ActivityFieldsValue } from "../ActivityFields";
 
 const priorityLabels = { LOW: "Baja", MEDIUM: "Media", HIGH: "Alta" } as const;
@@ -23,6 +26,44 @@ export function PreviewActivityStep({
   responsibleLabel?: string;
 }) {
   const translate = useT();
+  const { token, user } = useAuth();
+  const [staff, setStaff] = useState<StaffUser[]>([]);
+
+  useEffect(() => {
+    if (!token || user?.role !== "OWNER") return;
+    let cancelled = false;
+    listStaff(token)
+      .then((items) => {
+        if (!cancelled) {
+          setStaff(items.filter((item) => item.status === "ACTIVE"));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setStaff([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, user?.role]);
+
+  const responsibleId =
+    fields.responsibleId?.trim() ||
+    (user?.role !== "OWNER" ? user?.id?.trim() : "") ||
+    "";
+  const resolvedResponsible =
+    responsibleLabel ||
+    (() => {
+      if (!responsibleId) return translate("Sin asignar");
+      if (user?.id === responsibleId) {
+        return `${user.firstName} ${user.lastName}`.trim();
+      }
+      const person = staff.find((item) => item.id === responsibleId);
+      if (person) {
+        return `${person.firstName} ${person.lastName}`.trim();
+      }
+      return translate("Asignado");
+    })();
+
   return (
     <div className="space-y-4">
       <div className="rounded-lg border p-4">
@@ -66,10 +107,7 @@ export function PreviewActivityStep({
             <dt className="text-muted-foreground">
               <T text="Responsable" />
             </dt>
-            <dd>
-              {responsibleLabel ||
-                (fields.responsibleId ? "Asignado" : translate("Sin asignar"))}
-            </dd>
+            <dd>{resolvedResponsible}</dd>
           </div>
         </dl>
       </div>

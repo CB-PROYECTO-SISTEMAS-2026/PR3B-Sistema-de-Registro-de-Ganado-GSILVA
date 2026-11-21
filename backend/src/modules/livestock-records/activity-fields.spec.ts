@@ -32,10 +32,10 @@ describe('Activity parent fields in specialized records', () => {
     await expect(service.createWeighting('owner', { ...fields, date: '2026-01-01', records: [{ animalId: 'animal', weight: 200 }] })).rejects.toThrow('Responsable');
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
-  it('keeps worker-created records assigned to the worker', async () => {
+  it('keeps worker-created records with the worker as creator and responsible', async () => {
     const { service, tx } = setup('WORKER', { id: 'worker' });
     await service.createWeighting('worker', { ...fields, date: '2026-01-01', records: [{ animalId: 'animal', weight: 200 }] });
-    expect(tx.activity.create).toHaveBeenCalledWith({ data: expect.objectContaining({ responsibleId: 'worker', userId: 'owner' }) });
+    expect(tx.activity.create).toHaveBeenCalledWith({ data: expect.objectContaining({ responsibleId: 'worker', userId: 'worker' }) });
   });
   it('validates inherited title and priority instead of stripping them from the DTO', async () => {
     const errors = await validate(plainToInstance(CreateVaccinationDto, { title: '   ', priority: 'URGENT', animalIds: [], date: 'invalid' }));

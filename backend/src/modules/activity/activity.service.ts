@@ -20,6 +20,15 @@ export class ActivityService {
     return user.role === 'OWNER' ? user.id : (user.userId ?? user.id);
   }
 
+  /** Actividades de la granja: creadas por el dueño o por cualquier miembro. */
+  private farmActivityScope(ownerId: string) {
+    return {
+      User_Activity_userIdToUser: {
+        OR: [{ id: ownerId }, { userId: ownerId }],
+      },
+    };
+  }
+
   private include = {
     User_Activity_userIdToUser: {
       select: { id: true, firstName: true, lastName: true },
@@ -98,7 +107,7 @@ export class ActivityService {
     if (!actor) throw new NotFoundException('Usuario no encontrado');
     const ownerId = await this.ownerId(userId);
     return this.prisma.activity.findMany({
-      where: { User_Activity_userIdToUser: { OR: [{ id: ownerId }, { userId: ownerId }] }, ...(filters.priority ? { priority: filters.priority as never } : {}), ...(filters.category ? { category: filters.category as never } : {}), ...(filters.from || filters.to ? { expirationDate: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lte: new Date(filters.to) } : {}) } } : {}), ...(!['OWNER', 'PARTNER'].includes(actor.role) || filters.mine === 'true' ? { responsibleId: userId } : {}) },
+      where: { ...this.farmActivityScope(ownerId), ...(filters.priority ? { priority: filters.priority as never } : {}), ...(filters.category ? { category: filters.category as never } : {}), ...(filters.from || filters.to ? { expirationDate: { ...(filters.from ? { gte: new Date(filters.from) } : {}), ...(filters.to ? { lte: new Date(filters.to) } : {}) } } : {}), ...(!['OWNER', 'PARTNER'].includes(actor.role) || filters.mine === 'true' ? { responsibleId: userId } : {}) },
       include: this.include,
       orderBy: [{ status: 'asc' }, { expirationDate: 'asc' }],
     });
@@ -121,7 +130,7 @@ export class ActivityService {
           priority: dto.priority,
           category: dto.category,
           expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined,
-          userId: ownerId,
+          userId,
           responsibleId,
           animalId: dto.animalId,
           corralId: corralIds[0],
@@ -138,7 +147,7 @@ export class ActivityService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002' && dto.id) {
         const existing = await this.prisma.activity.findFirst({
-          where: { id: dto.id, userId: ownerId },
+          where: { id: dto.id, ...this.farmActivityScope(ownerId) },
           include: this.include,
         });
         if (existing) return existing;
@@ -155,7 +164,7 @@ export class ActivityService {
     const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     if (!actor) throw new NotFoundException('Usuario no encontrado');
     const existing = await this.prisma.activity.findFirst({
-      where: { id, userId: ownerId },
+      where: { id, ...this.farmActivityScope(ownerId) },
       include: {
         Vaccination: true,
         Weighting: true,
@@ -166,7 +175,23 @@ export class ActivityService {
       },
     });
     if (!existing) throw new NotFoundException('Actividad no encontrada');
-    if (actor.role !== 'OWNER' && existing.responsibleId !== userId) {
+    const isOwner = actor.role === 'OWNER';
+    const isCreator = existing.userId === userId;
+    const isResponsible = existing.responsibleId === userId;
+    const isPlanningChange =
+      dto.title !== undefined ||
+      dto.description !== undefined ||
+      dto.priority !== undefined ||
+      dto.category !== undefined ||
+      dto.expirationDate !== undefined ||
+      dto.responsibleId !== undefined ||
+      dto.animalId !== undefined ||
+      dto.corralId !== undefined ||
+      dto.corralIds !== undefined;
+    if (isPlanningChange && !isOwner && !isCreator) {
+      throw new ForbiddenException('Solo puedes editar actividades que creaste');
+    }
+    if (!isPlanningChange && !isOwner && !isCreator && !isResponsible) {
       throw new ForbiddenException('Solo puedes modificar actividades asignadas a ti');
     }
     if (
@@ -207,10 +232,13 @@ export class ActivityService {
     const ownerId = await this.ownerId(userId);
     const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     if (!actor) throw new NotFoundException('Usuario no encontrado');
-    const activity = await this.prisma.activity.findFirst({ where: { id, userId: ownerId }, select: { id: true, responsibleId: true } });
+    const activity = await this.prisma.activity.findFirst({
+      where: { id, ...this.farmActivityScope(ownerId) },
+      select: { id: true, userId: true },
+    });
     if (!activity) throw new NotFoundException('Actividad no encontrada');
-    if (actor.role !== 'OWNER' && activity.responsibleId !== userId) {
-      throw new ForbiddenException('Solo puedes eliminar actividades asignadas a ti');
+    if (actor.role !== 'OWNER' && activity.userId !== userId) {
+      throw new ForbiddenException('Solo puedes eliminar actividades que creaste');
     }
     await this.prisma.activity.delete({ where: { id } });
     return { message: 'Actividad eliminada correctamente' };
