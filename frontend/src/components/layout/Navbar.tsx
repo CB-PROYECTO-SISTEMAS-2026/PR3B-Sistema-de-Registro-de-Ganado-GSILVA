@@ -33,14 +33,14 @@ export function Navbar() {
   if (!user) return null;
 
   return (
-    <header className="flex items-center justify-between border-b bg-card px-6 py-3">
-      <span className="text-sm text-muted-foreground">
+    <header className="flex flex-wrap items-center justify-between gap-2 border-b bg-card px-2 py-3 sm:flex-nowrap sm:px-6">
+      <span className="hidden text-sm text-muted-foreground sm:inline">
         {user.role === "OWNER"
           ? translate("Plataforma Ganadera")
           : `${translate("Mi espacio")} · ${translate(roleLabels[user.role] ?? "Colaborador")}`}
       </span>
 
-      <div className="flex items-center gap-3">
+      <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1 sm:flex-nowrap sm:gap-3">
         <LanguageSwitcher />
         <div className="relative [&>button>svg:first-child]:opacity-0">
           <AssignedTasksNotice key={user.id} />

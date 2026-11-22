@@ -89,18 +89,24 @@ export function Sidebar() {
       });
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r bg-card">
-      <div className="flex items-center gap-2 border-b px-5 py-4">
+    <aside className="flex w-12 shrink-0 flex-col border-r bg-card sm:w-60">
+      <div className="flex items-center justify-center gap-2 border-b px-2 py-4 sm:justify-start sm:px-5">
         <Image src="/logo.svg" alt="Logo" width={28} height={28} unoptimized />
-        <span className="text-base font-semibold tracking-tight">
+        <span className="hidden text-base font-semibold tracking-tight sm:inline">
           <T text="Arreo" />
         </span>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-1 px-3 py-4">
+      <nav className="flex flex-1 flex-col gap-1 px-1 py-4 sm:px-3">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.href;
+          const label =
+            user?.role !== "OWNER" && item.href === "/dashboard"
+              ? translate("Mi espacio")
+              : user?.role !== "OWNER" && item.href === "/reports"
+                ? translate("Mis documentos")
+                : translate(item.label);
 
           if (!item.enabled) {
             return (
@@ -110,10 +116,13 @@ export function Sidebar() {
                 variant="ghost"
                 disabled
                 title={translate("Próximamente")}
-                className="w-full justify-start gap-3 px-3 text-muted-foreground/60"
+                aria-label={translate(item.label)}
+                className="w-full justify-center gap-0 px-0 text-muted-foreground/60 sm:justify-start sm:gap-3 sm:px-3"
               >
                 <Icon className="h-4 w-4" />
-                {translate(item.label)}
+                <span className="sr-only sm:not-sr-only">
+                  {translate(item.label)}
+                </span>
               </Button>
             );
           }
@@ -125,14 +134,14 @@ export function Sidebar() {
               render={<Link href={item.href} />}
               nativeButton={false}
               variant={isActive ? "default" : "ghost"}
-              className="w-full justify-start gap-3 px-3"
+              title={label}
+              aria-label={label}
+              className="w-full justify-center gap-0 px-0 sm:justify-start sm:gap-3 sm:px-3"
             >
               <Icon className="h-4 w-4" />
-              {user?.role !== "OWNER" && item.href === "/dashboard"
-                ? translate("Mi espacio")
-                : user?.role !== "OWNER" && item.href === "/reports"
-                  ? translate("Mis documentos")
-                  : translate(item.label)}
+              <span className="sr-only sm:not-sr-only">
+                {label}
+              </span>
             </Button>
           );
         })}

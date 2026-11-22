@@ -11,7 +11,7 @@ export function LanguageSwitcher() {
       aria-label={t("Idioma")}
       value={locale}
       onChange={(event) => setLocale(event.target.value as AppLocale)}
-      className="h-9 max-w-44 rounded-md border bg-background px-2 text-sm text-foreground"
+      className="h-9 w-12 max-w-44 rounded-md border bg-background px-1 text-sm text-foreground sm:w-auto sm:px-2"
     >
       <option value="es-419">Español (Latinoamérica)</option>
       <option value="en">English</option>

@@ -5,6 +5,11 @@ import { T, useT } from "@/i18n/LanguageProvider";
 import { useEffect, useState, type FormEvent } from "react";
 import { BarChart3, Download, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { activityToday } from "@/features/activities/dates";
 import { ApiError } from "@/lib/api/client";
@@ -46,6 +51,10 @@ function AdminReports() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
+  const [selectedDetail, setSelectedDetail] = useState<{
+    columns: AnalyticsReport["columns"];
+    row: AnalyticsReport["rows"][number];
+  } | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -110,13 +119,13 @@ function AdminReports() {
   const pageCount = Math.max(1, Math.ceil((report?.rows.length ?? 0) / 20));
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-8">
+    <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 md:p-8">
       <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <p className="text-sm text-primary">
             <T text="Análisis de tu granja" />
           </p>
-          <h1 className="text-3xl font-semibold">
+          <h1 className="text-2xl font-semibold sm:text-3xl">
             <T text="Reportes y análisis" />
           </h1>
           <p className="mt-2 text-sm text-muted-foreground">
@@ -124,6 +133,7 @@ function AdminReports() {
           </p>
         </div>
         <Button
+          className="w-full sm:w-auto"
           disabled={!report || loading || exporting}
           onClick={() => void download()}
         >
@@ -132,12 +142,13 @@ function AdminReports() {
         </Button>
       </header>
       <div
-        className="flex flex-wrap gap-2"
+        className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
         aria-label={translate("Tipo de reporte")}
       >
         {Object.entries(reportTypes).map(([type, label]) => (
           <Button
             key={type}
+            className="min-w-0 whitespace-normal px-2 text-center sm:px-4"
             variant={query.type === type ? "default" : "outline"}
             aria-pressed={query.type === type}
             onClick={() => setQuery({ ...query, type: type as ReportType })}
@@ -148,9 +159,9 @@ function AdminReports() {
       </div>
       <form
         onSubmit={apply}
-        className="flex flex-wrap items-end gap-4 rounded-lg border bg-card p-4"
+        className="grid w-full grid-cols-1 items-end gap-3 rounded-lg border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-4"
       >
-        <label className="text-sm font-medium">
+        <label className="min-w-0 text-sm font-medium">
           <T text="Desde" />
           <input
             required
@@ -159,10 +170,10 @@ function AdminReports() {
             max={to || activityToday()}
             value={from}
             onChange={(event) => setFrom(event.target.value)}
-            className="mt-1 block rounded-md border bg-background px-3 py-2"
+            className="mt-1 block w-full min-w-0 rounded-md border bg-background px-3 py-2"
           />
         </label>
-        <label className="text-sm font-medium">
+        <label className="min-w-0 text-sm font-medium">
           <T text="Hasta" />
           <input
             required
@@ -171,10 +182,10 @@ function AdminReports() {
             max={activityToday()}
             value={to}
             onChange={(event) => setTo(event.target.value)}
-            className="mt-1 block rounded-md border bg-background px-3 py-2"
+            className="mt-1 block w-full min-w-0 rounded-md border bg-background px-3 py-2"
           />
         </label>
-        <Button type="submit" disabled={loading}>
+        <Button className="w-full sm:w-auto" type="submit" disabled={loading}>
           <T text="Generar reporte" />
         </Button>
       </form>
@@ -272,10 +283,18 @@ function AdminReports() {
               </p>
             ) : (
               <>
-                <div className="overflow-x-auto">
+                <div className="max-w-full overflow-x-auto overscroll-x-contain">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-muted/40">
                       <tr>
+                        <th
+                          scope="col"
+                          className="sticky left-0 z-10 min-w-32 bg-muted/40 px-3 py-3"
+                        >
+                          <span className="sr-only">
+                            <T text="Ver detalle" />
+                          </span>
+                        </th>
                         {report.columns.map((column) => (
                           <th
                             key={column.key}
@@ -291,9 +310,27 @@ function AdminReports() {
                       {report.rows
                         .slice((page - 1) * 20, page * 20)
                         .map((row, index) => (
-                          <tr key={index} className="border-t">
+                          <tr key={(page - 1) * 20 + index} className="border-t">
+                            <td className="sticky left-0 z-10 bg-card px-3 py-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="min-h-11 whitespace-nowrap px-3"
+                                onClick={() =>
+                                  setSelectedDetail({
+                                    columns: report.columns,
+                                    row,
+                                  })
+                                }
+                              >
+                                <T text="Ver detalle" />
+                              </Button>
+                            </td>
                             {report.columns.map((column) => (
-                              <td key={column.key} className="px-4 py-3">
+                              <td
+                                key={column.key}
+                                className="break-words px-4 py-3 [overflow-wrap:anywhere]"
+                              >
                                 {row[column.key] === null ||
                                 row[column.key] === undefined ? (
                                   <span className="text-muted-foreground">
@@ -333,6 +370,53 @@ function AdminReports() {
               </>
             )}
           </section>
+          <Dialog
+            open={selectedDetail !== null}
+            onOpenChange={(open) => {
+              if (!open) setSelectedDetail(null);
+            }}
+          >
+            <DialogPopup className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl flex-col overflow-hidden p-0">
+              <div className="shrink-0 border-b p-4 pr-12">
+                <DialogTitle className="break-words">
+                  <T text="Ver detalle" />
+                </DialogTitle>
+              </div>
+              <dl className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+                {selectedDetail?.columns.map((column) => {
+                  const value = selectedDetail.row[column.key];
+                  return (
+                    <div
+                      key={column.key}
+                      className="grid gap-1 border-b pb-3 last:border-0 sm:grid-cols-[minmax(8rem,0.8fr)_minmax(0,1.2fr)] sm:gap-4"
+                    >
+                      <dt className="text-sm font-medium text-muted-foreground">
+                        {column.label}
+                      </dt>
+                      <dd className="min-w-0 break-words text-sm [overflow-wrap:anywhere]">
+                        {value === null || value === undefined ? (
+                          <T text="Sin datos" />
+                        ) : typeof value === "number" ? (
+                          value.toLocaleString(locale)
+                        ) : (
+                          value
+                        )}
+                      </dd>
+                    </div>
+                  );
+                })}
+              </dl>
+              <div className="shrink-0 border-t p-4">
+                <Button
+                  type="button"
+                  className="w-full sm:w-auto"
+                  onClick={() => setSelectedDetail(null)}
+                >
+                  <T text="Cerrar" />
+                </Button>
+              </div>
+            </DialogPopup>
+          </Dialog>
           <p className="text-xs text-muted-foreground">
             <T text="La exportación incluye todos los registros del resultado, los indicadores y las notas de alcance." />
           </p>
