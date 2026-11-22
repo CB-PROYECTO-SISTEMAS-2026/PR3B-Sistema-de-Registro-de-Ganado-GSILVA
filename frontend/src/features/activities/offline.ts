@@ -10,7 +10,7 @@ function nowIso() {
 
 function activityBase(
   id: string,
-  ownerId: string,
+  creatorId: string,
   category: string,
   fields: ActivityFieldsValue,
   extra?: { animalId?: string | null; corralId?: string | null; status?: string },
@@ -26,7 +26,8 @@ function activityBase(
     category,
     registerDate: nowIso(),
     updateDate: nowIso(),
-    userId: ownerId,
+    // userId = quien registra la tarea (creador), no necesariamente el dueño de la granja
+    userId: creatorId,
     responsibleId: payload.responsibleId ?? null,
     animalId: extra?.animalId ?? null,
     corralId: extra?.corralId ?? null,
@@ -35,14 +36,14 @@ function activityBase(
 
 export async function savePendingActivityOffline(
   db: CommonPowerSyncDatabase,
-  ownerId: string,
+  creatorId: string,
   category: ActivityCategory,
   fields: ActivityFieldsValue,
 ) {
   const id = crypto.randomUUID();
   await insertActivity(
     db,
-    activityBase(id, ownerId, category, fields, { status: "PENDING" }),
+    activityBase(id, creatorId, category, fields, { status: "PENDING" }),
   );
   return id;
 }
@@ -95,6 +96,7 @@ export async function saveVaccinationOffline(
     doseAmount?: number;
     observation?: string;
     existingActivityId?: string;
+    batchId?: string;
   },
 ) {
   const id = await upsertCompletedActivity(
@@ -106,8 +108,8 @@ export async function saveVaccinationOffline(
     input.existingActivityId,
   );
   await db.execute(
-    `INSERT INTO Vaccination (id, observation, date, status, registerDate, updateDate, userId, animalId)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO Vaccination (id, observation, date, status, registerDate, updateDate, userId, animalId, batchId)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.observation ?? null,
@@ -117,6 +119,7 @@ export async function saveVaccinationOffline(
       nowIso(),
       ownerId,
       input.animalId,
+      input.batchId ?? null,
     ],
   );
   await db.execute(
@@ -177,6 +180,8 @@ export async function saveInseminationOffline(
     fatherId: string;
     motherId: string;
     date: string;
+    type?: "ARTIFICIAL_INSEMINATION" | "NATURAL_MATING";
+    batchId?: string;
     existingActivityId?: string;
   },
 ) {
@@ -191,11 +196,11 @@ export async function saveInseminationOffline(
   const due = new Date(input.date);
   due.setUTCDate(due.getUTCDate() + 283);
   await db.execute(
-    `INSERT INTO Breeding (id, type, pregnancyState, date, dueDate, status, registerDate, updateDate, userId, fatherId, motherId)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO Breeding (id, type, pregnancyState, date, dueDate, status, registerDate, updateDate, userId, fatherId, motherId, batchId)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
-      "ARTIFICIAL_INSEMINATION",
+      input.type ?? "ARTIFICIAL_INSEMINATION",
       "SERVICE_RECORDED",
       input.date,
       due.toISOString().slice(0, 10),
@@ -205,6 +210,7 @@ export async function saveInseminationOffline(
       ownerId,
       input.fatherId,
       input.motherId,
+      input.batchId ?? null,
     ],
   );
   return id;

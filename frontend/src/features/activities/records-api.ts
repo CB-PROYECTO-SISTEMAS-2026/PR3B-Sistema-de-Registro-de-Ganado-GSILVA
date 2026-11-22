@@ -3,8 +3,13 @@ import { API_URL, ApiError, apiFetch } from "@/lib/api/client";
 import { downloadFile } from "@/lib/api/files";
 import type { AnimalListFilters, AnimalListResponse } from "@/features/herd/types";
 
+export type BreedingServiceType =
+  | "ARTIFICIAL_INSEMINATION"
+  | "NATURAL_MATING";
+
 export interface BreedingRecord {
   id: string;
+  type: BreedingServiceType;
   date: string;
   dueDate: string | null;
   pregnancyState: "SERVICE_RECORDED" | "PREGNANT" | "NOT_PREGNANT" | "CALVED" | "LOSS";
@@ -100,6 +105,7 @@ export interface ArtificialInseminationInput extends ActivityFieldsValue {
   fatherId: string;
   motherIds: string[];
   date: string;
+  type?: BreedingServiceType;
   observation?: string;
 }
 
@@ -145,10 +151,37 @@ export function createVaccinationRequest(
   });
 }
 
+export interface VaccinationBatch {
+  id: string;
+  batchId: string | null;
+  date: string;
+  observation: string | null;
+  vaccineId: string | null;
+  doseAmount: number | null;
+  administrationRoute: string | null;
+  animals: {
+    activityId: string;
+    animalId: string;
+    tag: string;
+    name: string | null;
+  }[];
+}
+
+export function getVaccinationBatchRequest(token: string, id: string) {
+  return apiFetch<VaccinationBatch>(`/vaccinations/${id}/batch`, { token });
+}
+
 export function updateVaccinationRequest(
   token: string,
   id: string,
-  payload: Partial<ActivityFieldsUpdate> & { date: string; vaccineId: string; doseAmount?: number; observation?: string },
+  payload: Partial<ActivityFieldsUpdate> & {
+    date: string;
+    vaccineId: string;
+    animalIds: string[];
+    doseAmount?: number;
+    observation?: string;
+    administrationRoute?: string;
+  },
 ) {
   return apiFetch(`/vaccinations/${id}`, { method: "PATCH", body: payload, token });
 }
@@ -186,10 +219,34 @@ export function createArtificialInseminationRequest(
   );
 }
 
+export interface BreedingBatch {
+  id: string;
+  batchId: string | null;
+  date: string;
+  type: BreedingServiceType;
+  fatherId: string | null;
+  mothers: {
+    activityId: string;
+    animalId: string;
+    tag: string;
+    name: string | null;
+  }[];
+}
+
+export function getBreedingBatchRequest(token: string, id: string) {
+  return apiFetch<BreedingBatch>(`/breedings/${id}/batch`, { token });
+}
+
 export function updateArtificialInseminationRequest(
   token: string,
   id: string,
-  payload: Partial<ActivityFieldsUpdate> & { fatherId: string; motherId: string; date: string; observation?: string },
+  payload: Partial<ActivityFieldsUpdate> & {
+    fatherId: string;
+    motherIds: string[];
+    date: string;
+    type?: BreedingServiceType;
+    observation?: string;
+  },
 ) {
   return apiFetch(`/breedings/${id}/artificial-insemination`, {
     method: "PATCH",

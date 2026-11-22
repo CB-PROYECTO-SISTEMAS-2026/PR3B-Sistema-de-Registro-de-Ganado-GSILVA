@@ -245,6 +245,7 @@ model Vaccination {
   updateDate        DateTime            @updatedAt
   userId            String              @db.Uuid
   animalId          String              @db.Uuid
+  batchId           String?             @db.Uuid
   Activity          Activity            @relation(fields: [id], references: [id], onDelete: Cascade)
   Animal            Animal              @relation(fields: [animalId], references: [id], onDelete: Cascade)
   User              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -252,6 +253,7 @@ model Vaccination {
 
   @@index([userId, date])
   @@index([animalId, date])
+  @@index([batchId])
 }
 
 model VaccinationDetail {
@@ -306,6 +308,7 @@ model Breeding {
   userId          String           @db.Uuid
   fatherId        String?          @db.Uuid
   motherId        String           @db.Uuid
+  batchId         String?          @db.Uuid
   Activity        Activity         @relation(fields: [id], references: [id], onDelete: Cascade)
   User            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   Father          Animal?          @relation("BreedingFather", fields: [fatherId], references: [id], onDelete: SetNull)
@@ -317,6 +320,7 @@ model Breeding {
   @@index([userId, date])
   @@index([motherId, date])
   @@index([fatherId])
+  @@index([batchId])
 }
 
 model Calving {
@@ -574,6 +578,7 @@ enum ActivityCategory {
 
 enum BreedingType {
   ARTIFICIAL_INSEMINATION
+  NATURAL_MATING
 }
 
 enum BreedingState {

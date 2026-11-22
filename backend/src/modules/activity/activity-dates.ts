@@ -20,8 +20,15 @@ export function validateRecordDate(value: string, minimum?: Date | string | null
   if (day < '1900-01-01' || day > maximum) {
     throw new BadRequestException('La fecha debe ser desde 1900 y hasta el 31 de diciembre del año actual');
   }
-  if (minimum && day < calendarDay(minimum instanceof Date ? minimum.toISOString() : minimum)) {
-    throw new BadRequestException('La fecha no puede ser anterior al nacimiento del animal o al servicio reproductivo asociado');
+  if (minimum) {
+    const minDay = calendarDay(minimum instanceof Date ? minimum.toISOString() : minimum);
+    if (day < minDay) {
+      throw new BadRequestException(
+        minDay === farmToday()
+          ? 'La fecha de servicio no puede ser anterior a hoy'
+          : 'La fecha no puede ser anterior al nacimiento del animal o al servicio reproductivo asociado',
+      );
+    }
   }
 }
 

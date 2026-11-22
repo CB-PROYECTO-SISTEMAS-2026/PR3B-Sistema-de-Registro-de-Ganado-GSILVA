@@ -109,8 +109,9 @@ const Vaccination = new Table(
     updateDate: column.text,
     userId: column.text,
     animalId: column.text,
+    batchId: column.text,
   },
-  { indexes: { user: ["userId"], animal: ["animalId"] } },
+  { indexes: { user: ["userId"], animal: ["animalId"], batch: ["batchId"] } },
 );
 
 const VaccinationDetail = new Table(
@@ -157,8 +158,9 @@ const Breeding = new Table(
     userId: column.text,
     fatherId: column.text,
     motherId: column.text,
+    batchId: column.text,
   },
-  { indexes: { user: ["userId"], mother: ["motherId"] } },
+  { indexes: { user: ["userId"], mother: ["motherId"], batch: ["batchId"] } },
 );
 
 const Calving = new Table(

@@ -82,7 +82,12 @@ export class DashboardService {
         orderBy: { name: 'asc' },
       }),
       this.prisma.activity.count({
-        where: { userId: ownerId, status: 'PENDING' },
+        where: {
+          status: 'PENDING',
+          User_Activity_userIdToUser: {
+            OR: [{ id: ownerId }, { userId: ownerId }],
+          },
+        },
       }),
       this.prisma.activity.findMany({
         where: {
@@ -103,7 +108,12 @@ export class DashboardService {
         },
       }),
       this.prisma.activity.findMany({
-        where: { userId: ownerId, status: 'PENDING' },
+        where: {
+          status: 'PENDING',
+          User_Activity_userIdToUser: {
+            OR: [{ id: ownerId }, { userId: ownerId }],
+          },
+        },
         orderBy: { expirationDate: 'asc' },
         take: 5,
         select: {
@@ -116,7 +126,11 @@ export class DashboardService {
         },
       }),
       this.prisma.activity.findMany({
-        where: { userId: ownerId },
+        where: {
+          User_Activity_userIdToUser: {
+            OR: [{ id: ownerId }, { userId: ownerId }],
+          },
+        },
         orderBy: { registerDate: 'desc' },
         take: 8,
         include: {

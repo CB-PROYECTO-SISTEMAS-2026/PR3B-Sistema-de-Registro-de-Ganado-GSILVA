@@ -79,6 +79,14 @@ export class VaccinationController {
     return this.service.createVaccination(user.id, dto);
   }
 
+  @Get(':id/batch')
+  getBatch(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.getVaccinationBatch(user.id, id);
+  }
+
   @Patch(':id')
   update(
     @CurrentUser() user: AuthenticatedUser,
@@ -105,6 +113,14 @@ export class BreedingController {
     @Body() dto: CreateArtificialInseminationDto,
   ) {
     return this.service.createArtificialInsemination(user.id, dto);
+  }
+
+  @Get(':id/batch')
+  getBatch(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.getBreedingBatch(user.id, id);
   }
 
   @Patch(':id/artificial-insemination')

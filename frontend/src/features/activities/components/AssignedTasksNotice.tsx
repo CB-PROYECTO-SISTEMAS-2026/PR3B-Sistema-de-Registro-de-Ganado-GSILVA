@@ -156,7 +156,7 @@ export function AssignedTasksNotice() {
             Actividades asignadas a tu nombre y su estado actual. El contador muestra solo las pendientes.
           </DialogDescription>
           <div className="mt-4 flex flex-wrap gap-2">{[["PENDING", "Pendientes"], ["COMPLETED", "Completadas"], ["ALL", "Todas"]].map(([value, label]) => <Button key={value} variant={view === value ? "default" : "outline"} onClick={() => setView(value)} aria-pressed={view === value}>{label} ({tasks.filter(task => value === "ALL" || task.status === value).length})</Button>)}</div>
-          {!loading && !error && pendingCount === 0 && tasks.some(task => task.status === "COMPLETED") && <p className="mt-3 text-sm text-muted-foreground">Tienes actividades asignadas que ya figuran como completadas. Puedes consultarlas en Completadas; si se registraron antes de realizarlas, usa Reabrir tarea en Actividades.</p>}
+          {!loading && !error && pendingCount === 0 && tasks.some(task => task.status === "COMPLETED") && <p className="mt-3 text-sm text-muted-foreground">Tienes actividades asignadas que ya figuran como completadas. Puedes consultarlas en Completadas; si hay un error en el registro clínico, usa Corregir registro en Actividades.</p>}
           {loading && (
             <p role="status" className="mt-4 text-sm text-muted-foreground">
               <T text="Consultando tus tareas..." />

@@ -15,6 +15,8 @@ streams:
       - SELECT * FROM "Death" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Activity" WHERE "userId" = auth.user_id()
       - SELECT * FROM "Activity" WHERE "responsibleId" = auth.user_id()
+      # Dueño: actividades creadas por trabajadores de la granja
+      - SELECT * FROM "Activity" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.user_id())
       - SELECT * FROM "Transfer" WHERE "userId" = auth.user_id()
       - SELECT * FROM "TransferDetail" WHERE "transferId" IN (SELECT id FROM "Transfer" WHERE "userId" = auth.user_id())
       - SELECT * FROM "Vaccine" WHERE "userId" = auth.user_id()

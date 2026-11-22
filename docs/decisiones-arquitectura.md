@@ -244,4 +244,10 @@ El LLM solo elige **qué función llamar**. NestJS ejecuta Prisma. El LLM no toc
 
 ---
 
+## Anexo: `batchId` en vacunación y servicio reproductivo
+
+Para cargar varios animales en una misma operación cuando el modelo guarda **un animal por registro** (vacunación y `Breeding`), se usa `batchId` nullable. No aplica al pesaje (`WeightingDetail`). Detalle, casos de uso y límites: [`batch-id-registros-clinicos.md`](./batch-id-registros-clinicos.md).
+
+---
+
 *Informe generado para el equipo de desarrollo del proyecto universitario PR3B. Actualizado con el MVP de chat implementado.*

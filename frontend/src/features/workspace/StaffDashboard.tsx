@@ -143,7 +143,7 @@ export function StaffDashboard() {
                 <T text="Actividades completadas asignadas a mí" />
               </h2>
               <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-                <T text="Estas actividades ya tienen un resultado registrado. Si alguna debía quedar pendiente, puedes reabrirla en Actividades." />
+                <T text="Estas actividades ya tienen un resultado registrado. Si hay un error en los datos clínicos, puedes corregirlo en Actividades." />
               </p>
               {data.tasks
                 .filter((task) => task.status === "COMPLETED")

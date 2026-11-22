@@ -1,6 +1,6 @@
 import { UpdateActivityFieldsDto } from './dto/update-activity-fields.dto';
 import { ActivityFieldsDto } from './dto/activity-fields.dto';
-import { validateDeadline, validateRecordDate } from '../activity/activity-dates';
+import { farmToday, validateDeadline, validateRecordDate } from '../activity/activity-dates';
 import {
   BadRequestException,
   ConflictException,
@@ -9,9 +9,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import ExcelJS from 'exceljs';
+import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { PrismaService } from '../../common/prisma/prisma.service';
-import { ActivityCategory, ActivityStatus, AnimalCategory, BreedingState, Status, VaccineType } from '../../generated/prisma/enums';
+import { ActivityCategory, ActivityStatus, AnimalCategory, BreedingState, BreedingType, Status, VaccineType } from '../../generated/prisma/enums';
 import { CreateVaccineDto } from './dto/create-vaccine.dto';
 import { ListAnimalQueryDto } from '../herd/dto/list-animal-query.dto';
 import { CreateVaccinationDto } from './dto/create-vaccination.dto';
@@ -57,8 +58,16 @@ export interface ImportReport {
 export class LivestockRecordsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private farmActivityScope(ownerId: string) {
+    return {
+      User_Activity_userIdToUser: {
+        OR: [{ id: ownerId }, { userId: ownerId }],
+      },
+    };
+  }
+
   private async activityFields(userId: string, ownerId: string, dto: ActivityFieldsDto) {
-    const planned = dto.id && dto.expirationDate ? await this.prisma.activity.findFirst({ where: { id: dto.id, userId: ownerId }, select: { expirationDate: true } }) : null;
+    const planned = dto.id && dto.expirationDate ? await this.prisma.activity.findFirst({ where: { id: dto.id, ...this.farmActivityScope(ownerId) }, select: { expirationDate: true } }) : null;
     if (!planned?.expirationDate || planned.expirationDate.toISOString().slice(0, 10) !== dto.expirationDate?.slice(0, 10)) validateDeadline(dto.expirationDate);
     const responsibleId = userId === ownerId ? dto.responsibleId : userId;
     if (responsibleId) {
@@ -109,7 +118,7 @@ export class LivestockRecordsService {
 
     if (useClientId && clientId) {
       const existing = await tx.activity.findFirst({
-        where: { id: clientId, userId: ownerId },
+        where: { id: clientId, ...this.farmActivityScope(ownerId) },
         select: {
           id: true,
           status: true,
@@ -168,7 +177,7 @@ export class LivestockRecordsService {
         {
           category,
           status: ActivityStatus.COMPLETED,
-          userId: ownerId,
+          userId,
           ...extra,
         },
         options,
@@ -544,6 +553,7 @@ export class LivestockRecordsService {
 
     await this.validateAnimalDates(ownerId, dto.animalIds, dto.date);
     const date = new Date(dto.date);
+    const batchId = randomUUID();
     const entries = await this.prisma.$transaction(async (tx) => {
       const created = [];
       for (const [index, animal] of animals.entries()) {
@@ -554,7 +564,7 @@ export class LivestockRecordsService {
           fields,
           ActivityCategory.VACCINATION,
           { animalId: animal.id },
-          { useClientId: animals.length === 1 && index === 0 },
+          { useClientId: index === 0 },
         );
         const vaccination = await tx.vaccination.create({
           data: {
@@ -564,6 +574,7 @@ export class LivestockRecordsService {
             status: ActivityStatus.COMPLETED,
             userId: ownerId,
             animalId: animal.id,
+            batchId,
             VaccinationDetail: {
               create: {
                 vaccineId: vaccine.id,
@@ -584,26 +595,214 @@ export class LivestockRecordsService {
     return { successCount: entries.length, entries };
   }
 
+  async getVaccinationBatch(userId: string, id: string) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.VACCINATION);
+    const current = await this.prisma.vaccination.findFirst({
+      where: { id, userId: ownerId },
+      include: {
+        Animal: { select: { id: true, tag: true, name: true } },
+        VaccinationDetail: {
+          include: {
+            Vaccine: {
+              select: {
+                id: true,
+                name: true,
+                dose: true,
+                administrationRoute: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!current) throw new NotFoundException('Registro de vacunación no encontrado');
+
+    const siblings = current.batchId
+      ? await this.prisma.vaccination.findMany({
+          where: { userId: ownerId, batchId: current.batchId },
+          include: { Animal: { select: { id: true, tag: true, name: true } } },
+          orderBy: { registerDate: 'asc' },
+        })
+      : [current];
+
+    const detail = current.VaccinationDetail[0];
+    return {
+      id: current.id,
+      batchId: current.batchId,
+      date: current.date,
+      observation: current.observation,
+      vaccineId: detail?.Vaccine.id ?? null,
+      doseAmount: detail?.doseAmount ?? null,
+      administrationRoute: detail?.Vaccine.administrationRoute ?? null,
+      animals: siblings.map((item) => ({
+        activityId: item.id,
+        animalId: item.Animal.id,
+        tag: item.Animal.tag,
+        name: item.Animal.name,
+      })),
+    };
+  }
+
   async updateVaccination(userId: string, id: string, dto: UpdateVaccinationDto) {
     validateRecordDate(dto.date);
     const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.VACCINATION);
     const fields = await this.updatedActivityFields(userId, ownerId, id, dto);
-    const [vaccination, vaccine] = await Promise.all([
-      this.prisma.vaccination.findFirst({ where: { id, userId: ownerId }, select: { id: true } }),
-      this.prisma.vaccine.findFirst({ where: { id: dto.vaccineId, userId: ownerId, status: Status.ACTIVE }, select: { id: true } }),
+    const animalIds = [...new Set(dto.animalIds)];
+    if (!animalIds.length) {
+      throw new BadRequestException('Debes incluir al menos un animal');
+    }
+
+    const [current, vaccine, animals] = await Promise.all([
+      this.prisma.vaccination.findFirst({
+        where: { id, userId: ownerId },
+        select: { id: true, animalId: true, batchId: true },
+      }),
+      this.prisma.vaccine.findFirst({
+        where: { id: dto.vaccineId, userId: ownerId, status: Status.ACTIVE },
+        select: { id: true },
+      }),
+      this.prisma.animal.findMany({
+        where: { id: { in: animalIds }, userId: ownerId, status: 'ACTIVE' },
+        select: { id: true },
+      }),
     ]);
-    if (!vaccination) throw new NotFoundException('Registro de vacunación no encontrado');
+    if (!current) throw new NotFoundException('Registro de vacunación no encontrado');
     if (!vaccine) throw new NotFoundException('La vacuna seleccionada no está disponible');
-    const record = await this.prisma.vaccination.findFirst({ where: { id, userId: ownerId }, select: { animalId: true } });
-    if (record) await this.validateAnimalDates(ownerId, [record.animalId], dto.date);
+    if (animals.length !== animalIds.length) {
+      throw new NotFoundException('Uno o más animales no pertenecen a la granja o no están activos');
+    }
+    await this.validateAnimalDates(ownerId, animalIds, dto.date);
+
+    const date = new Date(dto.date);
+    const observation = dto.observation?.trim() || null;
+
     return this.prisma.$transaction(async (tx) => {
-      await tx.activity.update({ where: { id }, data: fields });
-      await tx.vaccination.update({ where: { id }, data: { date: new Date(dto.date), observation: dto.observation?.trim() || null } });
+      if (dto.administrationRoute !== undefined) {
+        await tx.vaccine.update({
+          where: { id: vaccine.id },
+          data: { administrationRoute: dto.administrationRoute.trim() || null },
+        });
+      }
+
+      const batchId = current.batchId ?? randomUUID();
+      const siblings = current.batchId
+        ? await tx.vaccination.findMany({
+            where: { userId: ownerId, batchId: current.batchId },
+            select: { id: true, animalId: true },
+          })
+        : [{ id: current.id, animalId: current.animalId }];
+
+      const preferredAnimalId = animalIds.includes(current.animalId)
+        ? current.animalId
+        : animalIds[0];
+      const keptIds = new Set<string>([id]);
+
+      const parentActivity = await tx.activity.findUniqueOrThrow({
+        where: { id },
+        select: {
+          title: true,
+          description: true,
+          priority: true,
+          expirationDate: true,
+          responsibleId: true,
+        },
+      });
+
+      await tx.activity.update({
+        where: { id },
+        data: { ...fields, animalId: preferredAnimalId },
+      });
+      await tx.vaccination.update({
+        where: { id },
+        data: {
+          date,
+          observation,
+          animalId: preferredAnimalId,
+          batchId,
+        },
+      });
       await tx.vaccinationDetail.deleteMany({ where: { vaccinationId: id } });
-      await tx.vaccinationDetail.create({ data: { vaccinationId: id, vaccineId: vaccine.id, doseAmount: dto.doseAmount } });
+      await tx.vaccinationDetail.create({
+        data: {
+          vaccinationId: id,
+          vaccineId: vaccine.id,
+          doseAmount: dto.doseAmount,
+        },
+      });
+
+      for (const animalId of animalIds) {
+        if (animalId === preferredAnimalId) continue;
+        const existing = siblings.find(
+          (sibling) => sibling.animalId === animalId && sibling.id !== id,
+        );
+        if (existing) {
+          keptIds.add(existing.id);
+          await tx.activity.update({
+            where: { id: existing.id },
+            data: { animalId },
+          });
+          await tx.vaccination.update({
+            where: { id: existing.id },
+            data: { date, observation, animalId, batchId },
+          });
+          await tx.vaccinationDetail.deleteMany({
+            where: { vaccinationId: existing.id },
+          });
+          await tx.vaccinationDetail.create({
+            data: {
+              vaccinationId: existing.id,
+              vaccineId: vaccine.id,
+              doseAmount: dto.doseAmount,
+            },
+          });
+          continue;
+        }
+
+        const created = await tx.activity.create({
+          data: {
+            title: parentActivity.title,
+            description: parentActivity.description,
+            priority: parentActivity.priority,
+            expirationDate: parentActivity.expirationDate,
+            responsibleId: parentActivity.responsibleId,
+            category: ActivityCategory.VACCINATION,
+            status: ActivityStatus.COMPLETED,
+            userId,
+            animalId,
+          },
+        });
+        keptIds.add(created.id);
+        await tx.vaccination.create({
+          data: {
+            id: created.id,
+            observation,
+            date,
+            status: ActivityStatus.COMPLETED,
+            userId: ownerId,
+            animalId,
+            batchId,
+            VaccinationDetail: {
+              create: {
+                vaccineId: vaccine.id,
+                doseAmount: dto.doseAmount,
+              },
+            },
+          },
+        });
+      }
+
+      for (const sibling of siblings) {
+        if (!keptIds.has(sibling.id)) {
+          await tx.activity.delete({ where: { id: sibling.id } });
+        }
+      }
+
       return tx.vaccination.findUnique({
         where: { id },
-        include: { Animal: { select: { id: true, tag: true, name: true } }, VaccinationDetail: { include: { Vaccine: true } } },
+        include: {
+          Animal: { select: { id: true, tag: true, name: true } },
+          VaccinationDetail: { include: { Vaccine: true } },
+        },
       });
     });
   }
@@ -612,7 +811,7 @@ export class LivestockRecordsService {
     userId: string,
     dto: CreateArtificialInseminationDto,
   ) {
-    validateRecordDate(dto.date);
+    validateRecordDate(dto.date, farmToday());
     const ownerId = await this.ownerId(userId);
     const fields = await this.activityFields(userId, ownerId, dto);
     const [father, mothers] = await Promise.all([
@@ -646,6 +845,8 @@ export class LivestockRecordsService {
     const date = new Date(dto.date);
     const dueDate = new Date(date);
     dueDate.setUTCDate(dueDate.getUTCDate() + 283);
+    const breedingType = dto.type ?? BreedingType.ARTIFICIAL_INSEMINATION;
+    const batchId = randomUUID();
 
     const entries = await this.prisma.$transaction(async (tx) => {
       const created = [];
@@ -657,18 +858,19 @@ export class LivestockRecordsService {
           fields,
           ActivityCategory.INSEMINATION,
           { animalId: mother.id },
-          { useClientId: mothers.length === 1 && index === 0 },
+          { useClientId: index === 0 },
         );
         const breeding = await tx.breeding.create({
           data: {
             id: activity.id,
-            type: 'ARTIFICIAL_INSEMINATION',
+            type: breedingType,
             date,
             dueDate,
             status: ActivityStatus.COMPLETED,
             userId: ownerId,
             fatherId: father.id,
             motherId: mother.id,
+            batchId,
           },
           include: {
             Father: { select: { id: true, tag: true, name: true } },
@@ -683,30 +885,229 @@ export class LivestockRecordsService {
     return { successCount: entries.length, entries };
   }
 
+  async getBreedingBatch(userId: string, id: string) {
+    const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.INSEMINATION);
+    const current = await this.prisma.breeding.findFirst({
+      where: { id, userId: ownerId },
+      include: {
+        Father: { select: { id: true, tag: true, name: true } },
+        Mother: { select: { id: true, tag: true, name: true } },
+      },
+    });
+    if (!current) throw new NotFoundException('Inseminación no encontrada');
+
+    const siblings = current.batchId
+      ? await this.prisma.breeding.findMany({
+          where: { userId: ownerId, batchId: current.batchId },
+          include: { Mother: { select: { id: true, tag: true, name: true } } },
+          orderBy: { registerDate: 'asc' },
+        })
+      : [current];
+
+    return {
+      id: current.id,
+      batchId: current.batchId,
+      date: current.date,
+      type: current.type,
+      fatherId: current.fatherId,
+      mothers: siblings.map((item) => ({
+        activityId: item.id,
+        animalId: item.Mother.id,
+        tag: item.Mother.tag,
+        name: item.Mother.name,
+      })),
+    };
+  }
+
   async updateArtificialInsemination(userId: string, id: string, dto: UpdateBreedingDto) {
-    validateRecordDate(dto.date);
+    validateRecordDate(dto.date, farmToday());
     const { ownerId } = await this.getAssignedActivity(userId, id, ActivityCategory.INSEMINATION);
     const fields = await this.updatedActivityFields(userId, ownerId, id, dto);
-    const [father, mother, breeding] = await Promise.all([
-      this.prisma.animal.findFirst({ where: { id: dto.fatherId, userId: ownerId, status: 'ACTIVE', gender: 'MALE' }, select: { id: true } }),
-      this.prisma.animal.findFirst({ where: { id: dto.motherId, userId: ownerId, status: 'ACTIVE', gender: 'FEMALE' }, select: { id: true } }),
-      this.prisma.breeding.findFirst({ where: { id, userId: ownerId }, select: { id: true, Calvings: { select: { date: true } }, PregnancyChecks: { select: { date: true } }, PregnancyLosses: { select: { date: true } } } }),
-    ]);
-    if (!breeding) throw new NotFoundException('Inseminación no encontrada');
-    if (!father || !mother) throw new NotFoundException('El toro o la vaca no pertenecen a la granja');
-    await this.validateAnimalDates(ownerId, [dto.fatherId, dto.motherId], dto.date);
-    const date = new Date(dto.date);
-    if ([...breeding.Calvings, ...breeding.PregnancyChecks, ...breeding.PregnancyLosses].some((record) => record.date.toISOString().slice(0, 10) < dto.date.slice(0, 10))) {
-      throw new BadRequestException('El servicio no puede ser posterior a sus partos, chequeos o pérdidas registrados');
+    const motherIds = [...new Set(dto.motherIds)];
+    if (!motherIds.length) {
+      throw new BadRequestException('Debes incluir al menos una vaca');
     }
+
+    const [current, father, mothers] = await Promise.all([
+      this.prisma.breeding.findFirst({
+        where: { id, userId: ownerId },
+        select: { id: true, motherId: true, batchId: true },
+      }),
+      this.prisma.animal.findFirst({
+        where: { id: dto.fatherId, userId: ownerId, status: 'ACTIVE', gender: 'MALE' },
+        select: { id: true },
+      }),
+      this.prisma.animal.findMany({
+        where: { id: { in: motherIds }, userId: ownerId, status: 'ACTIVE', gender: 'FEMALE' },
+        select: { id: true },
+      }),
+    ]);
+    if (!current) throw new NotFoundException('Inseminación no encontrada');
+    if (!father) throw new NotFoundException('El toro no pertenece a la granja o no está activo');
+    if (mothers.length !== motherIds.length) {
+      throw new NotFoundException('Una o más vacas no pertenecen a la granja o no están activas');
+    }
+    await this.validateAnimalDates(ownerId, [dto.fatherId, ...motherIds], dto.date);
+
+    const date = new Date(dto.date);
     const dueDate = new Date(date);
     dueDate.setUTCDate(dueDate.getUTCDate() + 283);
+    const breedingType = dto.type ?? BreedingType.ARTIFICIAL_INSEMINATION;
+
+    const assertServiceDateAllowed = (followUps: { date: Date }[]) => {
+      if (
+        followUps.some(
+          (record) => record.date.toISOString().slice(0, 10) < dto.date.slice(0, 10),
+        )
+      ) {
+        throw new BadRequestException(
+          'El servicio no puede ser posterior a sus partos, chequeos o pérdidas registrados',
+        );
+      }
+    };
+
     return this.prisma.$transaction(async (tx) => {
-      await tx.activity.update({ where: { id }, data: { ...fields, animalId: mother.id } });
-      return tx.breeding.update({
+      const batchId = current.batchId ?? randomUUID();
+      const siblings = current.batchId
+        ? await tx.breeding.findMany({
+            where: { userId: ownerId, batchId: current.batchId },
+            select: {
+              id: true,
+              motherId: true,
+              Calvings: { select: { date: true } },
+              PregnancyChecks: { select: { date: true } },
+              PregnancyLosses: { select: { date: true } },
+            },
+          })
+        : await tx.breeding.findMany({
+            where: { id, userId: ownerId },
+            select: {
+              id: true,
+              motherId: true,
+              Calvings: { select: { date: true } },
+              PregnancyChecks: { select: { date: true } },
+              PregnancyLosses: { select: { date: true } },
+            },
+          });
+
+      const preferredMotherId = motherIds.includes(current.motherId)
+        ? current.motherId
+        : motherIds[0];
+      const keptIds = new Set<string>([id]);
+
+      const parentActivity = await tx.activity.findUniqueOrThrow({
         where: { id },
-        data: { fatherId: father.id, motherId: mother.id, date, dueDate },
-        include: { Father: { select: { id: true, tag: true, name: true } }, Mother: { select: { id: true, tag: true, name: true } } },
+        select: {
+          title: true,
+          description: true,
+          priority: true,
+          expirationDate: true,
+          responsibleId: true,
+        },
+      });
+
+      const primary = siblings.find((sibling) => sibling.id === id) ?? siblings[0];
+      assertServiceDateAllowed([
+        ...primary.Calvings,
+        ...primary.PregnancyChecks,
+        ...primary.PregnancyLosses,
+      ]);
+
+      await tx.activity.update({
+        where: { id },
+        data: { ...fields, animalId: preferredMotherId },
+      });
+      await tx.breeding.update({
+        where: { id },
+        data: {
+          fatherId: father.id,
+          motherId: preferredMotherId,
+          date,
+          dueDate,
+          type: breedingType,
+          batchId,
+        },
+      });
+
+      for (const motherId of motherIds) {
+        if (motherId === preferredMotherId) continue;
+        const existing = siblings.find(
+          (sibling) => sibling.motherId === motherId && sibling.id !== id,
+        );
+        if (existing) {
+          keptIds.add(existing.id);
+          assertServiceDateAllowed([
+            ...existing.Calvings,
+            ...existing.PregnancyChecks,
+            ...existing.PregnancyLosses,
+          ]);
+          await tx.activity.update({
+            where: { id: existing.id },
+            data: { animalId: motherId },
+          });
+          await tx.breeding.update({
+            where: { id: existing.id },
+            data: {
+              fatherId: father.id,
+              motherId,
+              date,
+              dueDate,
+              type: breedingType,
+              batchId,
+            },
+          });
+          continue;
+        }
+
+        const created = await tx.activity.create({
+          data: {
+            title: parentActivity.title,
+            description: parentActivity.description,
+            priority: parentActivity.priority,
+            expirationDate: parentActivity.expirationDate,
+            responsibleId: parentActivity.responsibleId,
+            category: ActivityCategory.INSEMINATION,
+            status: ActivityStatus.COMPLETED,
+            userId,
+            animalId: motherId,
+          },
+        });
+        keptIds.add(created.id);
+        await tx.breeding.create({
+          data: {
+            id: created.id,
+            type: breedingType,
+            date,
+            dueDate,
+            status: ActivityStatus.COMPLETED,
+            userId: ownerId,
+            fatherId: father.id,
+            motherId,
+            batchId,
+          },
+        });
+      }
+
+      for (const sibling of siblings) {
+        if (keptIds.has(sibling.id)) continue;
+        const hasFollowUp =
+          sibling.Calvings.length > 0 ||
+          sibling.PregnancyChecks.length > 0 ||
+          sibling.PregnancyLosses.length > 0;
+        if (hasFollowUp) {
+          throw new BadRequestException(
+            'No se puede quitar una vaca que ya tiene parto, detección o pérdida registrada',
+          );
+        }
+        await tx.activity.delete({ where: { id: sibling.id } });
+      }
+
+      return tx.breeding.findUnique({
+        where: { id },
+        include: {
+          Father: { select: { id: true, tag: true, name: true } },
+          Mother: { select: { id: true, tag: true, name: true } },
+        },
       });
     });
   }
@@ -918,7 +1319,7 @@ export class LivestockRecordsService {
           data: this.activityCreateData(fields, {
             category: ActivityCategory.WEIGHING,
             status: ActivityStatus.COMPLETED,
-            userId: ownerId,
+            userId,
           }),
         });
         await tx.weighting.create({
@@ -958,7 +1359,7 @@ export class LivestockRecordsService {
     const ownerId = await this.ownerId(userId);
     const actor = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
     const activity = await this.prisma.activity.findFirst({
-      where: { id, userId: ownerId, category },
+      where: { id, category, ...this.farmActivityScope(ownerId) },
       select: { id: true, responsibleId: true },
     });
     if (!activity) throw new NotFoundException('Actividad especializada no encontrada');

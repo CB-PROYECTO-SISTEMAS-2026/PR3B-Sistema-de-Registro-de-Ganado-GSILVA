@@ -10,9 +10,40 @@ export type ActivityCategory =
 export type ActivityStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 
 export interface Activity {
-  Calving?: { id: string; observation?: string | null } | null;
-  PregnancyCheck?: { id: string; observation?: string | null } | null;
-  PregnancyLoss?: { id: string; observation?: string | null } | null;
+  Calving?: {
+    id: string;
+    date?: string;
+    observation?: string | null;
+    Breeding?: {
+      Mother?: { id: string; tag: string; name: string | null } | null;
+    } | null;
+    Animals?: {
+      id: string;
+      tag: string;
+      name: string | null;
+      gender: string;
+    }[];
+  } | null;
+  PregnancyCheck?: {
+    id: string;
+    date?: string;
+    method?: "RECTAL" | "ULTRASOUND";
+    diagnosis?: "PREGNANT" | "NOT_PREGNANT";
+    observation?: string | null;
+    Breeding?: {
+      Mother?: { id: string; tag: string; name: string | null } | null;
+    } | null;
+  } | null;
+  PregnancyLoss?: {
+    id: string;
+    date?: string;
+    type?: "ABORTION" | "EMBRYONIC_LOSS" | "STILLBIRTH" | "OTHER";
+    probableCause?: string | null;
+    observation?: string | null;
+    Breeding?: {
+      Mother?: { id: string; tag: string; name: string | null } | null;
+    } | null;
+  } | null;
   id: string;
   title: string;
   description: string | null;
@@ -21,6 +52,7 @@ export interface Activity {
   status: ActivityStatus;
   expirationDate: string | null;
   registerDate?: string;
+  userId: string;
   responsibleId: string | null;
   User_Activity_responsibleIdToUser?: {
     firstName: string;
@@ -47,7 +79,7 @@ export interface Activity {
     }[];
   } | null;
   Breeding?: {
-    type: "ARTIFICIAL_INSEMINATION";
+    type: "ARTIFICIAL_INSEMINATION" | "NATURAL_MATING";
     date: string;
     dueDate: string | null;
     Father: {

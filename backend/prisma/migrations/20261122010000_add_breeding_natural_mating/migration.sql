@@ -1,0 +1,2 @@
+-- AlterEnum
+ALTER TYPE "BreedingType" ADD VALUE IF NOT EXISTS 'NATURAL_MATING';

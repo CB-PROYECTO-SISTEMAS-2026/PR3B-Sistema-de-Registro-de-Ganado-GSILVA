@@ -1,9 +1,11 @@
 import { ActivityFieldsDto } from './activity-fields.dto';
+import { BreedingType } from '../../../generated/prisma/enums';
 import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsDateString,
+  IsEnum,
   IsOptional,
   IsString,
   IsUUID,
@@ -21,6 +23,10 @@ export class CreateArtificialInseminationDto extends ActivityFieldsDto {
 
   @IsDateString()
   date!: string;
+
+  @IsOptional()
+  @IsEnum(BreedingType)
+  type?: BreedingType;
 
   @IsOptional()
   @IsString()
