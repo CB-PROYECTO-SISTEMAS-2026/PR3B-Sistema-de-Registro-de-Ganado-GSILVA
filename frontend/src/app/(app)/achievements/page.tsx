@@ -165,7 +165,7 @@ export default function AchievementsPage() {
             })}
           </p>
           <p className="rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground sm:p-4 sm:text-sm">
-            {data.note}
+            {translate(data.note)}
           </p>
         </>
       )}
@@ -173,6 +173,7 @@ export default function AchievementsPage() {
   );
 }
 function Progress({ item }: { item: Achievement }) {
+  const translate = useT();
   return (
     <div className="mt-4 sm:mt-5">
       <div className="mb-2 flex justify-between gap-2 text-[11px] text-muted-foreground sm:text-xs">
@@ -183,7 +184,7 @@ function Progress({ item }: { item: Achievement }) {
       </div>
       <div
         role="progressbar"
-        aria-label={item.title}
+        aria-label={translate(item.title)}
         aria-valuemin={0}
         aria-valuemax={item.goal}
         aria-valuenow={Math.min(item.progress, item.goal)}

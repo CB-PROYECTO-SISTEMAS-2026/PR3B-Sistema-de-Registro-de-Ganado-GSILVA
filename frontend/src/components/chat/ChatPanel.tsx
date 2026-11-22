@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
+import { ArreoLogo } from "@/components/ui/ArreoLogo";
 import { ChatMarkdown } from "@/components/chat/ChatMarkdown";
 import { MessageQuotaRing } from "@/components/chat/MessageQuotaRing";
 import { useAuth } from "@/features/auth/hooks/useAuth";
@@ -182,9 +183,11 @@ export function ChatPanel({ className }: ChatPanelProps) {
           >
             <X className="size-4" />
           </button>
-          <span className="text-base font-semibold tracking-tight">
-            <T text="Arreo" />
-          </span>
+          <ArreoLogo
+            variant="horizontal"
+            iconClassName="size-7 rounded-lg"
+            textClassName="text-lg"
+          />
         </div>
 
         <div className="flex flex-col gap-0.5">
@@ -331,17 +334,20 @@ export function ChatPanel({ className }: ChatPanelProps) {
                   "¿Qué actividades están pendientes?",
                   "¿Cuántas muertes hay registradas?",
                   "Animales del corral principal",
-                ].map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    disabled={!online || atLimit || sending}
-                    onClick={() => void send(prompt)}
-                    className="rounded-full border border-border bg-card px-2.5 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-50"
-                  >
-                    {prompt}
-                  </button>
-                ))}
+                ].map((prompt) => {
+                  const label = translate(prompt);
+                  return (
+                    <button
+                      key={prompt}
+                      type="button"
+                      disabled={!online || atLimit || sending}
+                      onClick={() => void send(label)}
+                      className="rounded-full border border-border bg-card px-2.5 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-50"
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -373,7 +379,9 @@ export function ChatPanel({ className }: ChatPanelProps) {
             <div className="flex justify-start">
               <div className="flex items-center gap-2 rounded-2xl rounded-bl-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
                 <Spinner className="size-4" />
-                {streamStatus ?? translate("Procesando consulta…")}
+                {streamStatus
+                  ? translate(streamStatus)
+                  : translate("Procesando consulta…")}
               </div>
             </div>
           )}
@@ -387,7 +395,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
 
         {(error || voice.error) && (
           <p className="border-t border-border px-4 py-2 text-xs text-destructive">
-            {error ?? voice.error}
+            {translate(error ?? voice.error)}
           </p>
         )}
 

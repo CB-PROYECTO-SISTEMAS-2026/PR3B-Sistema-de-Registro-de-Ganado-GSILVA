@@ -130,7 +130,7 @@ export function BulkImportDialog({
             >
               <Download className="h-4 w-4" />
               {isDownloading
-                ? "Descargando..."
+                ? translate("Descargando...")
                 : translate("Descargar plantilla")}
             </Button>
           </div>
@@ -155,7 +155,9 @@ export function BulkImportDialog({
                 onClick={handleUpload}
               >
                 <Upload className="h-4 w-4" />
-                {isUploading ? "Importando..." : translate("Importar archivo")}
+                {isUploading
+                  ? translate("Importando...")
+                  : translate("Importar archivo")}
               </Button>
             </div>
           </div>
@@ -171,20 +173,19 @@ export function BulkImportDialog({
             <div className="rounded-lg border border-border p-4">
               <div className="flex items-center gap-2 text-sm font-medium">
                 <CheckCircle2 className="h-4 w-4 text-success" />
-                {report.successCount} <T text="de" /> {report.totalRows}
+                {report.successCount} <T text="de" /> {report.totalRows}{" "}
                 <T text="animales creados" />
               </div>
               {report.errorCount > 0 && (
                 <div className="mt-3">
                   <p className="text-sm font-medium text-destructive">
-                    {report.errorCount}
-                    <T text="fila(s) con errores:" />
+                    {report.errorCount} <T text="fila(s) con errores:" />
                   </p>
                   <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-sm text-muted-foreground">
                     {report.errors.map((rowError) => (
                       <li key={rowError.row}>
-                        <T text="Fila" />
-                        {rowError.row}: {rowError.reason}
+                        <T text="Fila" /> {rowError.row}:{" "}
+                        {translate(rowError.reason)}
                       </li>
                     ))}
                   </ul>

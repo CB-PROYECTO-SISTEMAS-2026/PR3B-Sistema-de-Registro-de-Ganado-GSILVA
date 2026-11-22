@@ -68,14 +68,16 @@ export function PreviewActivityStep({
     <div className="space-y-4">
       <div className="rounded-lg border p-4">
         <h3 className="mb-3 text-sm font-semibold">
-          {assignOnly ? translate("Resumen de la asignación") : "Resumen"}
+          {assignOnly
+            ? translate("Resumen de la asignación")
+            : translate("Resumen")}
         </h3>
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground">
               <T text="Tipo" />
             </dt>
-            <dd className="font-medium">{typeLabel}</dd>
+            <dd className="font-medium">{translate(typeLabel)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">
@@ -114,7 +116,7 @@ export function PreviewActivityStep({
 
       {assignOnly ? (
         <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-sm">
-          <T text="Se creará una tarea" />
+          <T text="Se creará una tarea" />{" "}
           <strong>
             <T text="pendiente" />
           </strong>

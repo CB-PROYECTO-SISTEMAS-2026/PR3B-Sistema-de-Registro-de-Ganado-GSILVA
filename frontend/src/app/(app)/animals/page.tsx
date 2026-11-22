@@ -95,7 +95,9 @@ function AnimalsLocalView() {
     if (!db) return;
     if (
       !confirm(
-        `¿Dar de baja al animal ${animal.tag}? El registro se conservará con estado inactivo.`,
+        translate(
+          `¿Dar de baja al animal ${animal.tag}? El registro se conservará con estado inactivo.`,
+        ),
       )
     ) {
       return;

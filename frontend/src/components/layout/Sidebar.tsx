@@ -1,5 +1,5 @@
 "use client";
-import { T, useT } from "@/i18n/LanguageProvider";
+import { useT } from "@/i18n/LanguageProvider";
 
 import {
   AlertCircle,
@@ -144,9 +144,9 @@ export function Sidebar() {
         >
           {!collapsed && (
             <>
-              <Image src="/logo.svg" alt="Logo" width={28} height={28} unoptimized />
+              <Image src="/logo.svg" alt="Arreo" width={28} height={28} unoptimized />
               <span className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight">
-                <T text="Arreo" />
+                {translate("Arreo")}
               </span>
             </>
           )}

@@ -539,7 +539,7 @@ export function ReproductiveRegistrationDialog({
       )}
       {recordType === "loss" && (
         <li>
-          <T text="Tipo:" /> {lossLabels[lossType]}
+          <T text="Tipo:" /> {translate(lossLabels[lossType])}
         </li>
       )}
     </ul>
@@ -715,10 +715,9 @@ export function ReproductiveRegistrationDialog({
                 </label>
                 {selectedBreeding && (
                   <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
-                    <T text="Madre:" />
-                    {selectedBreeding.Mother.tag}
+                    <T text="Madre:" /> {selectedBreeding.Mother.tag}
                     {selectedBreeding.Father
-                      ? ` · Padre: ${selectedBreeding.Father.tag}`
+                      ? ` · ${translate("Padre:")} ${selectedBreeding.Father.tag}`
                       : ""}
                   </p>
                 )}
@@ -994,7 +993,7 @@ export function ReproductiveRegistrationDialog({
                 >
                   {isSubmitting
                     ? assignOnly
-                      ? "Asignando..."
+                      ? translate("Asignando...")
                       : translate("Guardando...")
                     : assignOnly
                       ? translate("Asignar tarea")

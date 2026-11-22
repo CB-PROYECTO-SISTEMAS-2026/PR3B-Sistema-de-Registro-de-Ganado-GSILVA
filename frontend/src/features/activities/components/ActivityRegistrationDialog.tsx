@@ -852,10 +852,10 @@ export function ActivityRegistrationDialog({
                       </span>
                       <span>
                         <span className="block font-semibold">
-                          {item.title}
+                          {translate(item.title)}
                         </span>
                         <span className="mt-0.5 block text-sm text-muted-foreground">
-                          {item.description}
+                          {translate(item.description)}
                         </span>
                       </span>
                     </button>
@@ -1059,7 +1059,7 @@ export function ActivityRegistrationDialog({
                       <Dna className="h-4 w-4" />
                       {isSubmitting
                         ? assignOnly
-                          ? "Asignando..."
+                          ? translate("Asignando...")
                           : translate("Registrando...")
                         : assignOnly
                           ? translate("Asignar tarea")
@@ -1300,7 +1300,7 @@ export function ActivityRegistrationDialog({
                       <Syringe className="h-4 w-4" />
                       {isSubmitting
                         ? assignOnly
-                          ? "Asignando..."
+                          ? translate("Asignando...")
                           : translate("Registrando...")
                         : assignOnly
                           ? translate("Asignar tarea")
@@ -1489,7 +1489,7 @@ export function ActivityRegistrationDialog({
                             >
                               <FileSpreadsheet className="h-4 w-4" />
                               {isDownloading
-                                ? "Descargando..."
+                                ? translate("Descargando...")
                                 : translate("Descargar plantilla")}
                             </Button>
                           </div>
@@ -1554,8 +1554,8 @@ export function ActivityRegistrationDialog({
                                 <ul className="max-h-36 space-y-1 overflow-y-auto text-muted-foreground">
                                   {importReport.errors.map((rowError) => (
                                     <li key={rowError.row}>
-                                      <T text="Fila" />
-                                      {rowError.row}: {rowError.reason}
+                                      <T text="Fila" /> {rowError.row}:{" "}
+                                      {translate(rowError.reason)}
                                     </li>
                                   ))}
                                 </ul>
@@ -1599,7 +1599,7 @@ export function ActivityRegistrationDialog({
                           onClick={() => void submitAssignment()}
                         >
                           {isSubmitting
-                            ? "Asignando..."
+                            ? translate("Asignando...")
                             : translate("Asignar tarea")}
                         </Button>
                       ) : (
@@ -1676,7 +1676,7 @@ function AnimalPicker({
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="min-w-0 text-sm font-semibold sm:text-base">
-          {title} ({selectedIds.length} <T text="seleccionados)" />
+          {translate(title)} ({selectedIds.length} <T text="seleccionados)" />
         </h3>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">
@@ -1703,7 +1703,7 @@ function AnimalPicker({
       <div className="max-h-64 overflow-y-auto rounded-md border">
         {animals.length === 0 ? (
           <p className="p-5 text-center text-sm text-muted-foreground">
-            {emptyMessage}
+            {translate(emptyMessage)}
           </p>
         ) : (
           animals.map((animal) => (
@@ -1731,7 +1731,9 @@ function AnimalPicker({
                   min="0.001"
                   step="0.1"
                   required
-                  aria-label={`Peso de ${animal.tag} en kilogramos`}
+                  aria-label={translate(
+                    `Peso de ${animal.tag} en kilogramos`,
+                  )}
                   value={weights[animal.id] ?? ""}
                   onChange={(event) =>
                     onWeightChange(animal.id, event.target.value)

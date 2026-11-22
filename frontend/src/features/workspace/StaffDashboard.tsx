@@ -199,7 +199,7 @@ export function StaffDashboard() {
                       className={`text-[11px] sm:text-xs ${task.expirationDate && task.expirationDate.slice(0, 10) < activityToday() ? "font-medium text-destructive" : "text-muted-foreground"}`}
                     >
                       {task.expirationDate
-                        ? `${task.expirationDate.slice(0, 10) < activityToday() ? "Vencida" : "Vence"}: ${task.expirationDate.slice(0, 10)}`
+                        ? `${translate(task.expirationDate.slice(0, 10) < activityToday() ? "Vencida" : "Vence")}: ${task.expirationDate.slice(0, 10)}`
                         : translate("Sin fecha de expiración")}
                     </p>
                   </article>

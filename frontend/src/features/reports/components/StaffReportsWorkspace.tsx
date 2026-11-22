@@ -137,7 +137,10 @@ export function StaffReportsWorkspace({
   }
 
   async function handleDelete(report: ReportFile) {
-    if (!token || !window.confirm(`¿Eliminar el reporte “${report.title}”?`))
+    if (
+      !token ||
+      !window.confirm(translate(`¿Eliminar el reporte “${report.title}”?`))
+    )
       return;
     setActiveReportId(report.id);
     setError(null);
@@ -189,7 +192,7 @@ export function StaffReportsWorkspace({
           role="status"
           className="rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-primary"
         >
-          {notice}
+          {translate(notice)}
         </p>
       )}
       <div className="grid items-start gap-4 lg:grid-cols-[0.9fr_1.1fr] lg:gap-5">

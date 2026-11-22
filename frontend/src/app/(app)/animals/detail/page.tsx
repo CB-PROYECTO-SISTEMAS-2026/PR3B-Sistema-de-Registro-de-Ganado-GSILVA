@@ -177,7 +177,9 @@ function AnimalProfileView({ id }: { id: string }) {
               />
               <Field
                 label={translate("Color")}
-                value={animal.color ? COLOR_LABEL[animal.color] : "—"}
+                value={
+                  animal.color ? translate(COLOR_LABEL[animal.color]) : "—"
+                }
               />
               <Field
                 label={translate("Fecha de Nacimiento")}

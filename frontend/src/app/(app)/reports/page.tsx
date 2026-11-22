@@ -210,7 +210,7 @@ function AdminReports() {
         <>
           <div className="min-w-0">
             <h2 className="break-words text-base font-semibold sm:text-xl">
-              {report.title}
+              {translate(report.title)}
             </h2>
             <p className="text-xs text-muted-foreground sm:text-sm">
               {report.from} <T text="al" /> {report.to} <T text="· Generado" />{" "}
@@ -232,7 +232,7 @@ function AdminReports() {
                   {metric.value.toLocaleString(locale, {
                     maximumFractionDigits: 2,
                   })}{" "}
-                  <span className="text-sm sm:text-base">{metric.unit}</span>
+                  <span className="text-sm sm:text-base">{translate(metric.unit)}</span>
                 </p>
               </article>
             ))}
@@ -242,8 +242,8 @@ function AdminReports() {
               <T text="Alcance de este reporte" />
             </h3>
             {report.notes.map((note) => (
-              <p key={note} className="text-xs text-muted-foreground sm:text-sm">
-                {note}
+              <p key={translate(note)} className="text-xs text-muted-foreground sm:text-sm">
+                {translate(note)}
               </p>
             ))}
           </section>
@@ -311,7 +311,7 @@ function AdminReports() {
                             scope="col"
                             className="whitespace-nowrap px-3 py-2.5 text-xs font-medium sm:px-4 sm:py-3 sm:text-sm"
                           >
-                            {column.label}
+                            {translate(column.label)}
                           </th>
                         ))}
                       </tr>
@@ -349,7 +349,7 @@ function AdminReports() {
                                 ) : typeof row[column.key] === "number" ? (
                                   Number(row[column.key]).toLocaleString(locale)
                                 ) : (
-                                  row[column.key]
+                                  translate(String(row[column.key]))
                                 )}
                               </td>
                             ))}
@@ -405,7 +405,7 @@ function AdminReports() {
                       className="grid gap-1 border-b pb-3 last:border-0 sm:grid-cols-[minmax(8rem,0.8fr)_minmax(0,1.2fr)] sm:gap-4"
                     >
                       <dt className="text-sm font-medium text-muted-foreground">
-                        {column.label}
+                        {translate(column.label)}
                       </dt>
                       <dd className="min-w-0 break-words text-sm [overflow-wrap:anywhere]">
                         {value === null || value === undefined ? (

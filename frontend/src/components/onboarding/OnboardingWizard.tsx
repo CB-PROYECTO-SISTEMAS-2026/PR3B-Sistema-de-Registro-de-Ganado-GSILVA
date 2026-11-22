@@ -444,7 +444,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                         isFuture ? "text-muted-foreground" : "text-foreground"
                       }`}
                     >
-                      {stepLabel}
+                      {translate(stepLabel)}
                     </p>
                   </div>
 
@@ -488,10 +488,10 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                       </div>
                       <div>
                         <p className="font-semibold text-foreground">
-                          {item.title}
+                          {translate(item.title)}
                         </p>
                         <p className="text-sm text-muted-foreground">
-                          {item.description}
+                          {translate(item.description)}
                         </p>
                       </div>
                     </div>
@@ -872,10 +872,10 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                   >
                     <div className="min-w-0 pr-4">
                       <p className="font-semibold text-foreground">
-                        {vaccine.name}
+                        {translate(vaccine.name)}
                       </p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        {vaccine.description}
+                        {translate(vaccine.description)}
                       </p>
                     </div>
 
@@ -883,7 +883,7 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
                       type="button"
                       role="switch"
                       aria-checked={enabled}
-                      aria-label={`Activar ${vaccine.name}`}
+                      aria-label={translate(`Activar ${vaccine.name}`)}
                       onClick={() => toggleVaccine(vaccine.id)}
                       className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
                         enabled ? "bg-primary" : "bg-muted-foreground/30"
@@ -1098,7 +1098,9 @@ export function OnboardingWizard({ initialStep }: OnboardingWizardProps) {
               </div>
 
               {formError && (
-                <p className="text-sm text-destructive">{formError}</p>
+                <p className="text-sm text-destructive">
+                  {translate(formError)}
+                </p>
               )}
 
               <div className="mt-2 flex justify-end gap-3">

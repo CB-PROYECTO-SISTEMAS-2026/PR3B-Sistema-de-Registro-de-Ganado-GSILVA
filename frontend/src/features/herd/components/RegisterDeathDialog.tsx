@@ -53,7 +53,11 @@ function toIsoDate(value: string | null | undefined) {
   return value ? value.slice(0, 10) : "";
 }
 
-function ageAtDeath(birthDate: string | null, deathDate: string): string {
+function ageAtDeath(
+  birthDate: string | null,
+  deathDate: string,
+  translate: (value: string) => string,
+): string {
   if (!birthDate) return "—";
   const birth = new Date(`${birthDate.slice(0, 10)}T00:00:00Z`);
   const death = new Date(`${deathDate}T00:00:00Z`);
@@ -61,9 +65,9 @@ function ageAtDeath(birthDate: string | null, deathDate: string): string {
   if (!Number.isFinite(days) || days < 0) return "—";
   const months = Math.floor(days / 30.4375);
   if (months < 1) {
-    return `${days} ${days === 1 ? "día" : "días"}`;
+    return `${days} ${days === 1 ? translate("día") : translate("días")}`;
   }
-  return `${months} ${months === 1 ? "mes" : "meses"} (${days} días)`;
+  return `${months} ${months === 1 ? translate("mes") : translate("meses")} (${days} ${translate("días")})`;
 }
 
 export function RegisterDeathDialog({
@@ -84,8 +88,8 @@ export function RegisterDeathDialog({
   const maxDeathDate = todayIsoDate();
 
   const ageLabel = useMemo(
-    () => (animal ? ageAtDeath(animal.birthDate, date) : "—"),
-    [animal, date],
+    () => (animal ? ageAtDeath(animal.birthDate, date, translate) : "—"),
+    [animal, date, translate],
   );
 
   function reset() {

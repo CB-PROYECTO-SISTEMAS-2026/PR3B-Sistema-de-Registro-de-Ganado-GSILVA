@@ -268,7 +268,11 @@ export default function UsersPage() {
   }
 
   async function remove(id: string) {
-    if (!token || deletingId || !window.confirm("¿Eliminar este funcionario?"))
+    if (
+      !token ||
+      deletingId ||
+      !window.confirm(translate("¿Eliminar este funcionario?"))
+    )
       return;
     setDeletingId(id);
     try {
@@ -419,7 +423,7 @@ export default function UsersPage() {
             />
             {fieldErrors.firstName && (
               <p className="mt-1 text-sm text-destructive">
-                {fieldErrors.firstName}
+                {translate(fieldErrors.firstName)}
               </p>
             )}
           </div>
@@ -437,7 +441,7 @@ export default function UsersPage() {
             />
             {fieldErrors.lastName && (
               <p className="mt-1 text-sm text-destructive">
-                {fieldErrors.lastName}
+                {translate(fieldErrors.lastName)}
               </p>
             )}
           </div>
@@ -453,7 +457,7 @@ export default function UsersPage() {
             />
             {fieldErrors.secondName && (
               <p className="mt-1 text-sm text-destructive">
-                {fieldErrors.secondName}
+                {translate(fieldErrors.secondName)}
               </p>
             )}
           </div>
@@ -471,7 +475,7 @@ export default function UsersPage() {
             />
             {fieldErrors.email && (
               <p className="mt-1 text-sm text-destructive">
-                {fieldErrors.email}
+                {translate(fieldErrors.email)}
               </p>
             )}
           </div>
@@ -491,7 +495,7 @@ export default function UsersPage() {
               />
               {fieldErrors.password && (
                 <p className="mt-1 text-sm text-destructive">
-                  {fieldErrors.password}
+                  {translate(fieldErrors.password)}
                 </p>
               )}
             </div>
