@@ -1,5 +1,6 @@
 import { UpdateActivityFieldsDto } from './update-activity-fields.dto';
-import { IsDateString, IsOptional, IsString, IsUUID } from 'class-validator';
+import { BreedingType } from '../../../generated/prisma/enums';
+import { IsDateString, IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class UpdateBreedingDto extends UpdateActivityFieldsDto {
   @IsUUID('4')
@@ -10,6 +11,10 @@ export class UpdateBreedingDto extends UpdateActivityFieldsDto {
 
   @IsDateString()
   date!: string;
+
+  @IsOptional()
+  @IsEnum(BreedingType)
+  type?: BreedingType;
 
   @IsOptional()
   @IsString()

@@ -1,5 +1,14 @@
 import { UpdateActivityFieldsDto } from './update-activity-fields.dto';
-import { IsDateString, IsNumber, IsOptional, IsString, IsUUID, Min } from 'class-validator';
+import {
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
 
 export class UpdateVaccinationDto extends UpdateActivityFieldsDto {
   @IsDateString()
@@ -7,6 +16,11 @@ export class UpdateVaccinationDto extends UpdateActivityFieldsDto {
 
   @IsUUID('4')
   vaccineId!: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsUUID('4', { each: true })
+  animalIds!: string[];
 
   @IsOptional()
   @IsNumber()
@@ -16,4 +30,9 @@ export class UpdateVaccinationDto extends UpdateActivityFieldsDto {
   @IsOptional()
   @IsString()
   observation?: string;
+
+  /** Updates Vaccine.administrationRoute in the farm catalog. */
+  @IsOptional()
+  @IsString()
+  administrationRoute?: string;
 }

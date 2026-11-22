@@ -96,6 +96,7 @@ export async function saveVaccinationOffline(
     doseAmount?: number;
     observation?: string;
     existingActivityId?: string;
+    batchId?: string;
   },
 ) {
   const id = await upsertCompletedActivity(
@@ -107,8 +108,8 @@ export async function saveVaccinationOffline(
     input.existingActivityId,
   );
   await db.execute(
-    `INSERT INTO Vaccination (id, observation, date, status, registerDate, updateDate, userId, animalId)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO Vaccination (id, observation, date, status, registerDate, updateDate, userId, animalId, batchId)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.observation ?? null,
@@ -118,6 +119,7 @@ export async function saveVaccinationOffline(
       nowIso(),
       ownerId,
       input.animalId,
+      input.batchId ?? null,
     ],
   );
   await db.execute(
@@ -178,6 +180,7 @@ export async function saveInseminationOffline(
     fatherId: string;
     motherId: string;
     date: string;
+    type?: "ARTIFICIAL_INSEMINATION" | "NATURAL_MATING";
     existingActivityId?: string;
   },
 ) {
@@ -196,7 +199,7 @@ export async function saveInseminationOffline(
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
-      "ARTIFICIAL_INSEMINATION",
+      input.type ?? "ARTIFICIAL_INSEMINATION",
       "SERVICE_RECORDED",
       input.date,
       due.toISOString().slice(0, 10),

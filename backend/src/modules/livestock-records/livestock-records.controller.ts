@@ -79,6 +79,14 @@ export class VaccinationController {
     return this.service.createVaccination(user.id, dto);
   }
 
+  @Get(':id/batch')
+  getBatch(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.getVaccinationBatch(user.id, id);
+  }
+
   @Patch(':id')
   update(
     @CurrentUser() user: AuthenticatedUser,

@@ -1,10 +1,25 @@
 "use client";
 import { T, useT } from "@/i18n/LanguageProvider";
 
-import { deadlineMaximum, animalDateMinimum, recordDateError } from "../dates";
+import {
+  activityToday,
+  deadlineMaximum,
+  animalDateMinimum,
+  laterCalendarDay,
+  recordDateError,
+} from "../dates";
 
-import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Dna, Scale, Syringe } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Baby,
+  Dna,
+  Plus,
+  Scale,
+  Stethoscope,
+  Syringe,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,19 +32,45 @@ import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
 import { type Activity } from "../api";
 import {
-  ActivityFields,
-  activityFieldsUpdate,
-  emptyActivityFields,
-} from "./ActivityFields";
-import {
+  getVaccinationBatchRequest,
   listVaccinesRequest,
   listLivestockAnimalsRequest,
   updateArtificialInseminationRequest,
+  updateCalvingRequest,
+  updatePregnancyCheckRequest,
+  updatePregnancyLossRequest,
   updateVaccinationRequest,
   updateWeightingRequest,
+  type BreedingServiceType,
   type VaccineOption,
   type WeightingRecordInput,
 } from "../records-api";
+
+type ClinicalType =
+  | "vaccination"
+  | "weighting"
+  | "breeding"
+  | "calving"
+  | "check"
+  | "loss";
+
+const LOSS_TYPES = [
+  { value: "ABORTION", label: "Aborto" },
+  { value: "EMBRYONIC_LOSS", label: "Pérdida embrionaria" },
+  { value: "STILLBIRTH", label: "Mortinato" },
+  { value: "OTHER", label: "Otro" },
+] as const;
+
+function clinicalTypeOf(activity: Activity | null): ClinicalType | null {
+  if (!activity) return null;
+  if (activity.Vaccination) return "vaccination";
+  if (activity.Weighting) return "weighting";
+  if (activity.Breeding && activity.category === "INSEMINATION") return "breeding";
+  if (activity.Calving) return "calving";
+  if (activity.PregnancyLoss) return "loss";
+  if (activity.PregnancyCheck) return "check";
+  return null;
+}
 
 interface EditSpecializedActivityDialogProps {
   activity: Activity | null;
@@ -44,94 +85,168 @@ export function EditSpecializedActivityDialog({
 }: EditSpecializedActivityDialogProps) {
   const translate = useT();
   const { token } = useAuth();
-  const [activityFields, setActivityFields] = useState({
-    ...emptyActivityFields,
-  });
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [vaccines, setVaccines] = useState<VaccineOption[]>([]);
   const [date, setDate] = useState("");
   const [observation, setObservation] = useState("");
   const [vaccineId, setVaccineId] = useState("");
   const [doseAmount, setDoseAmount] = useState("");
+  const [administrationRoute, setAdministrationRoute] = useState("");
+  const [vaccinationAnimalIds, setVaccinationAnimalIds] = useState<string[]>(
+    [],
+  );
   const [fatherId, setFatherId] = useState("");
   const [motherId, setMotherId] = useState("");
+  const [breedingType, setBreedingType] =
+    useState<BreedingServiceType>("ARTIFICIAL_INSEMINATION");
   const [weightRecords, setWeightRecords] = useState<WeightingRecordInput[]>(
     [],
   );
+  const [animalLabels, setAnimalLabels] = useState<
+    Record<string, { tag: string; name: string | null }>
+  >({});
+  const [addAnimalId, setAddAnimalId] = useState("");
+  const [method, setMethod] = useState<"RECTAL" | "ULTRASOUND">("RECTAL");
+  const [diagnosis, setDiagnosis] = useState<"PREGNANT" | "NOT_PREGNANT">(
+    "PREGNANT",
+  );
+  const [lossType, setLossType] =
+    useState<(typeof LOSS_TYPES)[number]["value"]>("ABORTION");
+  const [probableCause, setProbableCause] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const specializedType = clinicalTypeOf(activity);
+
   useEffect(() => {
-    if (!activity) return;
-    setActivityFields({
-      title: activity.title,
-      description: activity.description ?? "",
-      priority: activity.priority,
-      expirationDate: activity.expirationDate?.slice(0, 10) ?? "",
-      responsibleId: activity.responsibleId ?? "",
-    });
+    if (!activity || !specializedType) return;
     const detailDate =
       activity.Vaccination?.date ??
       activity.Weighting?.date ??
-      activity.Breeding?.date;
+      activity.Breeding?.date ??
+      activity.Calving?.date ??
+      activity.PregnancyCheck?.date ??
+      activity.PregnancyLoss?.date;
     setDate(detailDate?.slice(0, 10) ?? "");
     setObservation(
       activity.Vaccination?.observation ??
         activity.Weighting?.observation ??
+        activity.Calving?.observation ??
+        activity.PregnancyCheck?.observation ??
+        activity.PregnancyLoss?.observation ??
         "",
     );
     setVaccineId(activity.Vaccination?.VaccinationDetail[0]?.Vaccine.id ?? "");
     const amount = activity.Vaccination?.VaccinationDetail[0]?.doseAmount;
     setDoseAmount(amount == null ? "" : String(amount));
+    setAdministrationRoute("");
+    const vaccinationAnimal = activity.Vaccination?.Animal;
+    setVaccinationAnimalIds(
+      vaccinationAnimal?.id ? [vaccinationAnimal.id] : [],
+    );
     setFatherId(activity.Breeding?.Father?.id ?? "");
     setMotherId(activity.Breeding?.Mother.id ?? "");
-    setWeightRecords(
-      activity.Weighting?.details.map((detail) => ({
-        animalId: detail.Animal.id,
-        weight: detail.weight,
-      })) ?? [],
+    setBreedingType(
+      activity.Breeding?.type === "NATURAL_MATING"
+        ? "NATURAL_MATING"
+        : "ARTIFICIAL_INSEMINATION",
     );
+    const labels: Record<string, { tag: string; name: string | null }> = {};
+    if (vaccinationAnimal) {
+      labels[vaccinationAnimal.id] = {
+        tag: vaccinationAnimal.tag,
+        name: vaccinationAnimal.name,
+      };
+    }
+    const records =
+      activity.Weighting?.details.map((detail) => {
+        labels[detail.Animal.id] = {
+          tag: detail.Animal.tag,
+          name: detail.Animal.name,
+        };
+        return { animalId: detail.Animal.id, weight: detail.weight };
+      }) ?? [];
+    setAnimalLabels(labels);
+    setWeightRecords(records);
+    setAddAnimalId("");
+    setMethod(activity.PregnancyCheck?.method ?? "RECTAL");
+    setDiagnosis(activity.PregnancyCheck?.diagnosis ?? "PREGNANT");
+    setLossType(activity.PregnancyLoss?.type ?? "ABORTION");
+    setProbableCause(activity.PregnancyLoss?.probableCause ?? "");
     setError(null);
-  }, [activity]);
+  }, [activity, specializedType]);
 
   useEffect(() => {
-    if (!activity || !token) return;
+    if (!activity || !token || !specializedType) return;
     let cancelled = false;
     async function loadOptions() {
       setIsLoading(true);
       try {
-        const [vaccineOptions, animalPages] = await Promise.all([
-          activity?.category === "VACCINATION"
+        const needsAnimals =
+          specializedType === "vaccination" ||
+          specializedType === "weighting" ||
+          specializedType === "breeding";
+        const [vaccineOptions, animalPages, batch] = await Promise.all([
+          specializedType === "vaccination"
             ? listVaccinesRequest(token!)
             : Promise.resolve([] as VaccineOption[]),
-          (async () => {
-            const all: Animal[] = [];
-            let page = 1;
-            let total = 0;
-            do {
-              const result = await listLivestockAnimalsRequest(token!, {
-                page,
-                limit: 100,
-                status: "ACTIVE",
-              });
-              all.push(...result.items);
-              total = result.total;
-              page += 1;
-            } while (all.length < total);
-            return all;
-          })(),
+          needsAnimals
+            ? (async () => {
+                const all: Animal[] = [];
+                let page = 1;
+                let total = 0;
+                do {
+                  const result = await listLivestockAnimalsRequest(token!, {
+                    page,
+                    limit: 100,
+                    status: "ACTIVE",
+                  });
+                  all.push(...result.items);
+                  total = result.total;
+                  page += 1;
+                } while (all.length < total);
+                return all;
+              })()
+            : Promise.resolve([] as Animal[]),
+          specializedType === "vaccination"
+            ? getVaccinationBatchRequest(token!, activity!.id)
+            : Promise.resolve(null),
         ]);
         if (!cancelled) {
           setVaccines(vaccineOptions);
           setAnimals(animalPages);
+          if (animalPages.length) {
+            setAnimalLabels((current) => {
+              const next = { ...current };
+              for (const animal of animalPages) {
+                next[animal.id] = { tag: animal.tag, name: animal.name };
+              }
+              return next;
+            });
+          }
+          if (batch) {
+            setVaccinationAnimalIds(
+              batch.animals.map((item) => item.animalId),
+            );
+            setAdministrationRoute(batch.administrationRoute ?? "");
+            if (batch.vaccineId) setVaccineId(batch.vaccineId);
+            if (batch.doseAmount != null) setDoseAmount(String(batch.doseAmount));
+            setAnimalLabels((current) => {
+              const next = { ...current };
+              for (const item of batch.animals) {
+                next[item.animalId] = { tag: item.tag, name: item.name };
+              }
+              return next;
+            });
+          }
         }
       } catch (err) {
         if (!cancelled)
           setError(
             err instanceof ApiError
               ? err.message
-              : "No se pudieron cargar los datos para editar.",
+              : "No se pudieron cargar los datos para corregir.",
           );
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -141,55 +256,151 @@ export function EditSpecializedActivityDialog({
     return () => {
       cancelled = true;
     };
-  }, [activity, token]);
+  }, [activity, token, specializedType]);
 
-  const vaccine = useMemo(
-    () => vaccines.find((item) => item.id === vaccineId),
-    [vaccines, vaccineId],
-  );
-  const open = activity !== null;
-  const specializedType =
-    activity?.category === "VACCINATION"
-      ? "vaccination"
-      : activity?.category === "WEIGHING"
-        ? "weighting"
-        : "breeding";
+  const open = activity !== null && specializedType !== null;
+
   const Icon =
     specializedType === "vaccination"
       ? Syringe
       : specializedType === "weighting"
         ? Scale
-        : Dna;
+        : specializedType === "breeding"
+          ? Dna
+          : specializedType === "calving"
+            ? Baby
+            : specializedType === "loss"
+              ? TriangleAlert
+              : Stethoscope;
+
+  const typeLabel =
+    specializedType === "vaccination"
+      ? translate("vacunación")
+      : specializedType === "weighting"
+        ? translate("pesaje")
+        : specializedType === "breeding"
+          ? breedingType === "NATURAL_MATING"
+            ? translate("monta natural")
+            : translate("inseminación artificial")
+          : specializedType === "calving"
+            ? translate("parto")
+            : specializedType === "check"
+              ? translate("detección de preñez")
+              : translate("pérdida de preñez");
+
+  const dateLabel =
+    specializedType === "vaccination"
+      ? translate("Fecha de vacunación")
+      : specializedType === "weighting"
+        ? translate("Fecha del pesaje")
+        : specializedType === "breeding"
+          ? translate("Fecha de servicio")
+          : specializedType === "calving"
+            ? translate("Fecha del parto")
+            : specializedType === "check"
+              ? translate("Fecha del chequeo")
+              : translate("Fecha de la pérdida");
 
   const dateAnimalIds =
     specializedType === "vaccination"
-      ? [activity?.Vaccination?.Animal.id]
+      ? vaccinationAnimalIds
       : specializedType === "weighting"
         ? weightRecords.map((record) => record.animalId)
-        : [fatherId, motherId];
-  const dateMinimum = animalDateMinimum(
+        : specializedType === "breeding"
+          ? [fatherId, motherId]
+          : [];
+  const animalDateMin = animalDateMinimum(
     animals.filter((animal) => dateAnimalIds.includes(animal.id)),
   );
+  const dateMinimum =
+    specializedType === "breeding"
+      ? laterCalendarDay(animalDateMin, activityToday())
+      : animalDateMin;
+
+  const availableToAddWeight = animals.filter(
+    (animal) => !weightRecords.some((record) => record.animalId === animal.id),
+  );
+  const availableToAddVaccination = animals.filter(
+    (animal) => !vaccinationAnimalIds.includes(animal.id),
+  );
+
+  function rememberAnimal(animal: Animal) {
+    setAnimalLabels((current) => ({
+      ...current,
+      [animal.id]: { tag: animal.tag, name: animal.name },
+    }));
+  }
+
+  function addWeightLine() {
+    if (!addAnimalId) return;
+    const animal = animals.find((item) => item.id === addAnimalId);
+    if (!animal) return;
+    setWeightRecords((current) => [
+      ...current,
+      { animalId: animal.id, weight: 0 },
+    ]);
+    rememberAnimal(animal);
+    setAddAnimalId("");
+  }
+
+  function removeWeightLine(animalId: string) {
+    setWeightRecords((current) =>
+      current.filter((record) => record.animalId !== animalId),
+    );
+  }
+
+  function addVaccinationAnimal() {
+    if (!addAnimalId) return;
+    const animal = animals.find((item) => item.id === addAnimalId);
+    if (!animal) return;
+    setVaccinationAnimalIds((current) =>
+      current.includes(animal.id) ? current : [...current, animal.id],
+    );
+    rememberAnimal(animal);
+    setAddAnimalId("");
+  }
+
+  function removeVaccinationAnimal(animalId: string) {
+    setVaccinationAnimalIds((current) =>
+      current.filter((id) => id !== animalId),
+    );
+  }
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const dateError = recordDateError(date, dateMinimum);
-    if (dateError) {
-      setError(dateError);
-      return;
+    if (!token || !activity || !date || !specializedType) return;
+    if (
+      specializedType === "vaccination" ||
+      specializedType === "weighting" ||
+      specializedType === "breeding"
+    ) {
+      const dateError = recordDateError(
+        date,
+        dateMinimum,
+        specializedType === "breeding"
+          ? "La fecha de servicio no puede ser anterior a hoy."
+          : undefined,
+      );
+      if (dateError) {
+        setError(dateError);
+        return;
+      }
     }
-    if (!token || !activity || !date) return;
     setIsSaving(true);
     setError(null);
     try {
       if (specializedType === "vaccination") {
         if (!vaccineId) throw new Error("Selecciona una vacuna.");
+        if (!vaccinationAnimalIds.length) {
+          throw new Error("Agrega al menos un animal a la vacunación.");
+        }
         await updateVaccinationRequest(token, activity.id, {
-          ...activityFieldsUpdate(activityFields),
           date,
           vaccineId,
+          animalIds: vaccinationAnimalIds,
           doseAmount: doseAmount ? Number(doseAmount) : undefined,
           observation: observation || undefined,
+          administrationRoute,
         });
       } else if (specializedType === "weighting") {
         if (
@@ -199,23 +410,41 @@ export function EditSpecializedActivityDialog({
           )
         ) {
           throw new Error(
-            "Todos los animales deben tener un peso mayor a cero.",
+            "Agrega al menos un animal con peso mayor a cero.",
           );
         }
         await updateWeightingRequest(token, activity.id, {
-          ...activityFieldsUpdate(activityFields),
           date,
           observation: observation || undefined,
           records: weightRecords,
         });
-      } else {
+      } else if (specializedType === "breeding") {
         if (!fatherId || !motherId)
           throw new Error("Selecciona el toro y la vaca.");
         await updateArtificialInseminationRequest(token, activity.id, {
-          ...activityFieldsUpdate(activityFields),
           fatherId,
           motherId,
           date,
+          type: breedingType,
+          observation: observation || undefined,
+        });
+      } else if (specializedType === "calving") {
+        await updateCalvingRequest(token, activity.id, {
+          date,
+          observation: observation || undefined,
+        });
+      } else if (specializedType === "check") {
+        await updatePregnancyCheckRequest(token, activity.id, {
+          date,
+          method,
+          diagnosis,
+          observation: observation || undefined,
+        });
+      } else {
+        await updatePregnancyLossRequest(token, activity.id, {
+          date,
+          type: lossType,
+          probableCause: probableCause || undefined,
           observation: observation || undefined,
         });
       }
@@ -227,7 +456,7 @@ export function EditSpecializedActivityDialog({
           ? err.message
           : err instanceof Error
             ? err.message
-            : "No se pudo guardar la actividad.",
+            : "No se pudo guardar la corrección.",
       );
     } finally {
       setIsSaving(false);
@@ -236,226 +465,484 @@ export function EditSpecializedActivityDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className="max-h-[90vh] max-w-2xl overflow-y-auto">
-        <div className="flex items-center gap-3 pr-7">
-          <span className="rounded-md bg-primary/10 p-2 text-primary">
-            <Icon className="h-5 w-5" />
-          </span>
-          <div>
-            <DialogTitle>
-              <T text="Editar" />{" "}
-              {specializedType === "vaccination"
-                ? translate("vacunación")
-                : specializedType === "weighting"
-                  ? "pesaje"
-                  : translate("inseminación")}
-            </DialogTitle>
-            <DialogDescription>{activity?.title}</DialogDescription>
+      <DialogPopup className="flex max-h-[min(90vh,44rem)] max-w-2xl flex-col gap-0 overflow-hidden p-0">
+        <div className="shrink-0 border-b px-6 py-5 pr-14">
+          <div className="flex items-center gap-3">
+            <span className="rounded-md bg-primary/10 p-2 text-primary">
+              <Icon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <DialogTitle>
+                <T text="Corregir registro" />
+                {typeLabel ? ` · ${typeLabel}` : ""}
+              </DialogTitle>
+              <DialogDescription>
+                {activity?.title
+                  ? `${activity.title}. Solo se modifican los datos clínicos; los datos comunes se editan aparte.`
+                  : translate(
+                      "Solo se modifican los datos clínicos; los datos comunes se editan aparte.",
+                    )}
+              </DialogDescription>
+            </div>
           </div>
         </div>
-        {error && (
-          <p
-            role="alert"
-            className="mt-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
-          >
-            {translate(error)}
-          </p>
-        )}
-        {isLoading && (
-          <p className="mt-4 text-sm text-muted-foreground">
-            <T text="Cargando animales y vacunas..." />
-          </p>
-        )}
-        <form onSubmit={save} className="mt-5 space-y-4">
-          <ActivityFields
-            value={activityFields}
-            onChange={setActivityFields}
-            existingExpirationDate={activity?.expirationDate?.slice(0, 10)}
-          />
-          <h3 className="text-sm font-semibold">
-            <T text="Datos específicos del registro" />
-          </h3>
-          <p className="text-sm text-muted-foreground">
-            <T text="Modifica los datos del registro y guarda los cambios. La fecha puede ser futura, hasta el fin del año actual, y debe ser posterior al nacimiento de los animales. Los campos con * son obligatorios; las observaciones son opcionales." />
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {specializedType === "vaccination"
-              ? translate(
-                  "Selecciona la vacuna aplicada. La dosis es la cantidad administrada; consulta la vía de administración indicada para esa vacuna.",
-                )
-              : specializedType === "weighting"
-                ? translate(
-                    "Ingresa el peso de cada animal en kilogramos. Cada valor debe ser mayor a cero.",
-                  )
-                : translate(
-                    "Selecciona el toro y la vaca del servicio. La fecha corresponde al día de la inseminación.",
-                  )}
-          </p>
-          <label className="block text-sm font-medium">
-            <T text="Fecha" /> <span className="text-destructive">*</span>
-            <span className="relative mt-1.5 block">
-              <CalendarDays className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+        <form
+          onSubmit={save}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="space-y-4 overflow-y-auto px-6 py-5">
+            {error && (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+              >
+                {translate(error)}
+              </p>
+            )}
+            {isLoading && (
+              <p className="text-sm text-muted-foreground">
+                <T text="Cargando datos del registro..." />
+              </p>
+            )}
+            <label className="block text-sm font-medium">
+              {dateLabel} <span className="text-destructive">*</span>
               <input
                 required
                 type="date"
-                min={dateMinimum}
+                min={
+                  specializedType === "vaccination" ||
+                  specializedType === "weighting" ||
+                  specializedType === "breeding"
+                    ? dateMinimum
+                    : undefined
+                }
                 max={deadlineMaximum()}
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
-                className="h-10 w-full rounded-md border bg-background pl-10 pr-3 font-normal"
+                className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
               />
-            </span>
-          </label>
-          {specializedType === "vaccination" && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="text-sm font-medium">
-                <T text="Vacuna" />{" "}
-                <select
-                  required
-                  value={vaccineId}
-                  onChange={(event) => setVaccineId(event.target.value)}
-                  className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                >
-                  <option value="">
-                    <T text="Seleccionar vacuna" />
-                  </option>
-                  {vaccines.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
+              <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                <T text="Fecha en que se realizó el procedimiento, no la de creación del registro." />
+              </span>
+            </label>
+
+            {specializedType === "vaccination" && (
+              <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="text-sm font-medium">
+                    <T text="Vacuna" />{" "}
+                    <select
+                      required
+                      value={vaccineId}
+                      onChange={(event) => {
+                        const nextId = event.target.value;
+                        setVaccineId(nextId);
+                        const selected = vaccines.find(
+                          (item) => item.id === nextId,
+                        );
+                        setAdministrationRoute(
+                          selected?.administrationRoute ?? "",
+                        );
+                      }}
+                      className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                    >
+                      <option value="">
+                        <T text="Seleccionar vacuna" />
+                      </option>
+                      {vaccines.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="text-sm font-medium">
+                    <T text="Dosis aplicada" />
+                    <input
+                      type="number"
+                      min="0.001"
+                      step="0.001"
+                      value={doseAmount}
+                      onChange={(event) => setDoseAmount(event.target.value)}
+                      className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                      placeholder={translate("Cantidad")}
+                    />
+                  </label>
+                  <label className="text-sm font-medium sm:col-span-2">
+                    <T text="Vía de administración" />
+                    <input
+                      value={administrationRoute}
+                      onChange={(event) =>
+                        setAdministrationRoute(event.target.value)
+                      }
+                      className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                      placeholder={translate("Ej. Intramuscular")}
+                    />
+                    <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                      <T text="Se guarda en el catálogo de la vacuna (Ajustes de granja)." />
+                    </span>
+                  </label>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">
+                      <T text="Animales vacunados" />
+                    </h3>
+                    <span className="text-xs text-muted-foreground">
+                      {vaccinationAnimalIds.length} <T text="animales" />
+                    </span>
+                  </div>
+                  <div className="max-h-56 divide-y overflow-y-auto rounded-md border">
+                    {vaccinationAnimalIds.length === 0 ? (
+                      <p className="p-4 text-center text-sm text-muted-foreground">
+                        <T text="No hay animales en esta vacunación. Agrega al menos uno." />
+                      </p>
+                    ) : (
+                      vaccinationAnimalIds.map((animalId) => {
+                        const label = animalLabels[animalId];
+                        return (
+                          <div
+                            key={animalId}
+                            className="flex items-center gap-3 p-3 text-sm"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-medium">
+                                {label?.tag ?? "Animal"}
+                              </span>
+                              {label?.name && (
+                                <span className="block truncate text-xs text-muted-foreground">
+                                  {label.name}
+                                </span>
+                              )}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-destructive hover:text-destructive"
+                              onClick={() => removeVaccinationAnimal(animalId)}
+                              aria-label={translate("Quitar animal")}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <select
+                      value={addAnimalId}
+                      onChange={(event) => setAddAnimalId(event.target.value)}
+                      className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+                    >
+                      <option value="">
+                        <T text="Agregar animal..." />
+                      </option>
+                      {availableToAddVaccination.map((animal) => (
+                        <option key={animal.id} value={animal.id}>
+                          {animal.tag}
+                          {animal.name ? ` · ${animal.name}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 w-full"
+                      disabled={!addAnimalId}
+                      onClick={addVaccinationAnimal}
+                    >
+                      <Plus className="h-4 w-4" />
+                      <T text="Agregar" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {specializedType === "weighting" && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">
+                    <T text="Pesos por animal" />
+                  </h3>
+                  <span className="text-xs text-muted-foreground">
+                    {weightRecords.length} <T text="líneas" />
+                  </span>
+                </div>
+                <div className="max-h-56 divide-y overflow-y-auto rounded-md border">
+                  {weightRecords.length === 0 ? (
+                    <p className="p-4 text-center text-sm text-muted-foreground">
+                      <T text="No hay animales en este pesaje. Agrega al menos uno." />
+                    </p>
+                  ) : (
+                    weightRecords.map((record, index) => {
+                      const label = animalLabels[record.animalId];
+                      return (
+                        <div
+                          key={record.animalId}
+                          className="flex items-center gap-3 p-3 text-sm"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">
+                              {label?.tag ?? "Animal"}
+                            </span>
+                            {label?.name && (
+                              <span className="block truncate text-xs text-muted-foreground">
+                                {label.name}
+                              </span>
+                            )}
+                          </span>
+                          <input
+                            required
+                            type="number"
+                            min="0.001"
+                            step="0.1"
+                            value={Number.isFinite(record.weight) ? record.weight : ""}
+                            onChange={(event) =>
+                              setWeightRecords((current) =>
+                                current.map((item, itemIndex) =>
+                                  itemIndex === index
+                                    ? {
+                                        ...item,
+                                        weight: Number(event.target.value),
+                                      }
+                                    : item,
+                                ),
+                              )
+                            }
+                            className="h-9 w-24 rounded-md border bg-background px-2 text-right sm:w-28"
+                            aria-label={translate("Peso en kg")}
+                          />
+                          <span className="text-muted-foreground">
+                            <T text="kg" />
+                          </span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => removeWeightLine(record.animalId)}
+                            aria-label={translate("Quitar animal")}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+                <div className="flex flex-col gap-2">
+                  <select
+                    value={addAnimalId}
+                    onChange={(event) => setAddAnimalId(event.target.value)}
+                    className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+                  >
+                    <option value="">
+                      <T text="Agregar animal..." />
                     </option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-sm font-medium">
-                <T text="Dosis aplicada" />
-                <input
-                  type="number"
-                  min="0.001"
-                  step="0.001"
-                  value={doseAmount}
-                  onChange={(event) => setDoseAmount(event.target.value)}
-                  className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                  placeholder={translate("Cantidad")}
+                    {availableToAddWeight.map((animal) => (
+                      <option key={animal.id} value={animal.id}>
+                        {animal.tag}
+                        {animal.name ? ` · ${animal.name}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-full"
+                    disabled={!addAnimalId}
+                    onClick={addWeightLine}
+                  >
+                    <Plus className="h-4 w-4" />
+                    <T text="Agregar" />
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {specializedType === "breeding" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-medium sm:col-span-2">
+                  <T text="Tipo de servicio" />
+                  <select
+                    required
+                    value={breedingType}
+                    onChange={(event) =>
+                      setBreedingType(
+                        event.target.value as BreedingServiceType,
+                      )
+                    }
+                    className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                  >
+                    <option value="ARTIFICIAL_INSEMINATION">
+                      <T text="Inseminación artificial" />
+                    </option>
+                    <option value="NATURAL_MATING">
+                      <T text="Monta natural" />
+                    </option>
+                  </select>
+                </label>
+                <label className="text-sm font-medium">
+                  <T text="Toro" />{" "}
+                  <select
+                    required
+                    value={fatherId}
+                    onChange={(event) => setFatherId(event.target.value)}
+                    className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                  >
+                    <option value="">
+                      <T text="Seleccionar toro" />
+                    </option>
+                    {animals
+                      .filter((animal) => animal.gender === "MALE")
+                      .map((animal) => (
+                        <option key={animal.id} value={animal.id}>
+                          {animal.tag}
+                          {animal.name ? ` · ${animal.name}` : ""}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="text-sm font-medium">
+                  <T text="Vaca" />{" "}
+                  <select
+                    required
+                    value={motherId}
+                    onChange={(event) => setMotherId(event.target.value)}
+                    className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                  >
+                    <option value="">
+                      <T text="Seleccionar vaca" />
+                    </option>
+                    {animals
+                      .filter((animal) => animal.gender === "FEMALE")
+                      .map((animal) => (
+                        <option key={animal.id} value={animal.id}>
+                          {animal.tag}
+                          {animal.name ? ` · ${animal.name}` : ""}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              </div>
+            )}
+
+            {specializedType === "calving" && (
+              <p className="text-sm text-muted-foreground">
+                <T text="Madre:" />{" "}
+                {activity?.Calving?.Breeding?.Mother?.tag ??
+                  translate("No disponible")}
+                {activity?.Calving?.Animals?.length
+                  ? ` · ${activity.Calving.Animals.length} ternero(s)`
+                  : ""}
+              </p>
+            )}
+
+            {specializedType === "check" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <p className="text-sm text-muted-foreground sm:col-span-2">
+                  <T text="Vaca:" />{" "}
+                  {activity?.PregnancyCheck?.Breeding?.Mother?.tag ??
+                    activity?.Animal?.tag ??
+                    translate("No disponible")}
+                  {(activity?.PregnancyCheck?.Breeding?.Mother?.name ??
+                    activity?.Animal?.name) &&
+                    ` · ${
+                      activity?.PregnancyCheck?.Breeding?.Mother?.name ??
+                      activity?.Animal?.name
+                    }`}
+                </p>
+                <label className="text-sm font-medium">
+                  <T text="Método" />
+                  <select
+                    value={method}
+                    onChange={(event) =>
+                      setMethod(event.target.value as "RECTAL" | "ULTRASOUND")
+                    }
+                    className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                  >
+                    <option value="RECTAL">
+                      <T text="Tacto rectal" />
+                    </option>
+                    <option value="ULTRASOUND">
+                      <T text="Ecografía" />
+                    </option>
+                  </select>
+                </label>
+                <label className="text-sm font-medium">
+                  <T text="Diagnóstico" />
+                  <select
+                    value={diagnosis}
+                    onChange={(event) =>
+                      setDiagnosis(
+                        event.target.value as "PREGNANT" | "NOT_PREGNANT",
+                      )
+                    }
+                    className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                  >
+                    <option value="PREGNANT">
+                      <T text="Preñada" />
+                    </option>
+                    <option value="NOT_PREGNANT">
+                      <T text="Vacía" />
+                    </option>
+                  </select>
+                </label>
+              </div>
+            )}
+
+            {specializedType === "loss" && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="text-sm font-medium">
+                  <T text="Tipo de pérdida" />
+                  <select
+                    value={lossType}
+                    onChange={(event) =>
+                      setLossType(
+                        event.target
+                          .value as (typeof LOSS_TYPES)[number]["value"],
+                      )
+                    }
+                    className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                  >
+                    {LOSS_TYPES.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {translate(item.label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="text-sm font-medium">
+                  <T text="Causa probable" />
+                  <input
+                    value={probableCause}
+                    onChange={(event) => setProbableCause(event.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                  />
+                </label>
+              </div>
+            )}
+
+            {specializedType !== "breeding" && (
+              <label className="block text-sm font-medium">
+                <T text="Observaciones" />
+                <textarea
+                  value={observation}
+                  onChange={(event) => setObservation(event.target.value)}
+                  className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal"
                 />
               </label>
-              {vaccine?.administrationRoute && (
-                <p className="text-sm text-muted-foreground sm:col-span-2">
-                  <T text="Vía de administración:" />{" "}
-                  {vaccine.administrationRoute}
-                </p>
-              )}
-            </div>
-          )}
-          {specializedType === "weighting" && (
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold">
-                <T text="Pesos por animal" />
-              </h3>
-              <div className="max-h-56 divide-y overflow-y-auto rounded-md border">
-                {weightRecords.map((record, index) => {
-                  const animal = activity?.Weighting?.details.find(
-                    (detail) => detail.Animal.id === record.animalId,
-                  )?.Animal;
-                  return (
-                    <label
-                      key={record.animalId}
-                      className="flex items-center justify-between gap-4 p-3 text-sm"
-                    >
-                      <span>
-                        {animal?.tag ?? "Animal"}
-                        {animal?.name ? ` · ${animal.name}` : ""}
-                      </span>
-                      <span className="flex items-center gap-2">
-                        <input
-                          required
-                          type="number"
-                          min="0.001"
-                          step="0.1"
-                          value={record.weight}
-                          onChange={(event) =>
-                            setWeightRecords((current) =>
-                              current.map((item, itemIndex) =>
-                                itemIndex === index
-                                  ? {
-                                      ...item,
-                                      weight: Number(event.target.value),
-                                    }
-                                  : item,
-                              ),
-                            )
-                          }
-                          className="h-9 w-32 rounded-md border bg-background px-2 text-right"
-                        />
-                        <span className="text-muted-foreground">
-                          <T text="kg" />
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-          {specializedType === "breeding" && (
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="text-sm font-medium">
-                <T text="Toro" />{" "}
-                <select
-                  required
-                  value={fatherId}
-                  onChange={(event) => setFatherId(event.target.value)}
-                  className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                >
-                  <option value="">
-                    <T text="Seleccionar toro" />
-                  </option>
-                  {animals
-                    .filter((animal) => animal.gender === "MALE")
-                    .map((animal) => (
-                      <option key={animal.id} value={animal.id}>
-                        {animal.tag}
-                        {animal.name ? ` · ${animal.name}` : ""}
-                      </option>
-                    ))}
-                </select>
-              </label>
-              <label className="text-sm font-medium">
-                <T text="Vaca" />{" "}
-                <select
-                  required
-                  value={motherId}
-                  onChange={(event) => setMotherId(event.target.value)}
-                  className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                >
-                  <option value="">
-                    <T text="Seleccionar vaca" />
-                  </option>
-                  {animals
-                    .filter((animal) => animal.gender === "FEMALE")
-                    .map((animal) => (
-                      <option key={animal.id} value={animal.id}>
-                        {animal.tag}
-                        {animal.name ? ` · ${animal.name}` : ""}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </div>
-          )}
-          {specializedType !== "breeding" && (
-            <label className="block text-sm font-medium">
-              <T text="Observaciones" />
-              <textarea
-                value={observation}
-                onChange={(event) => setObservation(event.target.value)}
-                className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal"
-              />
-            </label>
-          )}
-          <div className="flex justify-end gap-2 border-t pt-4">
+            )}
+          </div>
+          <div className="flex shrink-0 justify-end gap-2 border-t px-6 py-4">
             <Button
               type="button"
               variant="outline"
+              disabled={isSaving}
               onClick={() => onOpenChange(false)}
             >
               <T text="Cancelar" />
@@ -463,7 +950,7 @@ export function EditSpecializedActivityDialog({
             <Button type="submit" disabled={isSaving || isLoading}>
               {isSaving
                 ? translate("Guardando...")
-                : translate("Guardar cambios")}
+                : translate("Guardar corrección")}
             </Button>
           </div>
         </form>

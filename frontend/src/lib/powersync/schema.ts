@@ -109,8 +109,9 @@ const Vaccination = new Table(
     updateDate: column.text,
     userId: column.text,
     animalId: column.text,
+    batchId: column.text,
   },
-  { indexes: { user: ["userId"], animal: ["animalId"] } },
+  { indexes: { user: ["userId"], animal: ["animalId"], batch: ["batchId"] } },
 );
 
 const VaccinationDetail = new Table(

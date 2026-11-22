@@ -5,6 +5,7 @@ import {
   activityToday,
   deadlineMaximum,
   animalDateMinimum,
+  laterCalendarDay,
   recordDateError,
 } from "../dates";
 
@@ -57,6 +58,7 @@ import {
   importWeightingsRequest,
   listVaccinesRequest,
   listLivestockAnimalsRequest,
+  type BreedingServiceType,
   type ImportReport,
   type VaccineOption,
 } from "../records-api";
@@ -113,6 +115,8 @@ export function ActivityRegistrationDialog({
   const [weights, setWeights] = useState<Record<string, string>>({});
   const [selectedVaccineId, setSelectedVaccineId] = useState("");
   const [fatherId, setFatherId] = useState("");
+  const [breedingType, setBreedingType] =
+    useState<BreedingServiceType>("ARTIFICIAL_INSEMINATION");
   const [date, setDate] = useState(() => activityToday());
   const [doseAmount, setDoseAmount] = useState("");
   const [observation, setObservation] = useState("");
@@ -233,11 +237,15 @@ export function ActivityRegistrationDialog({
       selectedAnimalIds.includes(animal.id) ||
       (stage === "insemination" && animal.id === fatherId),
   );
-  const dateMinimum = dateAnimals.length
+  const animalDateMin = dateAnimals.length
     ? animalDateMinimum(dateAnimals)
     : (animals
         .map((animal) => (animal.birthDate ?? animal.registerDate).slice(0, 10))
         .sort()[0] ?? "1900-01-01");
+  const dateMinimum =
+    stage === "insemination"
+      ? laterCalendarDay(animalDateMin, activityToday())
+      : animalDateMin;
 
   function resetAndClose(nextOpen: boolean) {
     if (!nextOpen) {
@@ -248,6 +256,7 @@ export function ActivityRegistrationDialog({
       setMode("manual");
       setSelectedAnimalIds([]);
       setFatherId("");
+      setBreedingType("ARTIFICIAL_INSEMINATION");
       setWeights({});
       setObservation("");
       setSearch("");
@@ -333,6 +342,17 @@ export function ActivityRegistrationDialog({
         setError("Selecciona un toro y al menos una hembra.");
         return;
       }
+      if (stage === "insemination") {
+        const dateError = recordDateError(
+          date,
+          dateMinimum,
+          "La fecha de servicio no puede ser anterior a hoy.",
+        );
+        if (dateError) {
+          setError(dateError);
+          return;
+        }
+      }
       if (
         completingId &&
         stage === "insemination" &&
@@ -409,7 +429,9 @@ export function ActivityRegistrationDialog({
     stage === "vaccination"
       ? "Vacunación"
       : stage === "insemination"
-        ? "Inseminación artificial"
+        ? breedingType === "NATURAL_MATING"
+          ? "Monta natural"
+          : "Inseminación artificial"
         : mode === "manual"
           ? "Pesaje"
           : "Carga masiva de pesajes";
@@ -502,6 +524,7 @@ export function ActivityRegistrationDialog({
         ...(completingId ? { id: completingId } : {}),
       };
       if ((!token || offline) && db && ownerId) {
+        const batchId = crypto.randomUUID();
         for (const [index, animalId] of selectedAnimalIds.entries()) {
           await saveVaccinationOffline(db, ownerId, activityFields, {
             animalId,
@@ -511,6 +534,7 @@ export function ActivityRegistrationDialog({
             observation: observation || undefined,
             existingActivityId:
               completingId && index === 0 ? completingId : undefined,
+            batchId,
           });
         }
       } else if (token) {
@@ -665,7 +689,11 @@ export function ActivityRegistrationDialog({
       await submitAssignment();
       return;
     }
-    const dateError = recordDateError(date, dateMinimum);
+    const dateError = recordDateError(
+      date,
+      dateMinimum,
+      "La fecha de servicio no puede ser anterior a hoy.",
+    );
     if (dateError) {
       setError(dateError);
       return;
@@ -688,6 +716,7 @@ export function ActivityRegistrationDialog({
             fatherId,
             motherId,
             date,
+            type: breedingType,
             existingActivityId:
               completingId && index === 0 ? completingId : undefined,
           });
@@ -698,6 +727,7 @@ export function ActivityRegistrationDialog({
           fatherId,
           motherIds: selectedAnimalIds,
           date,
+          type: breedingType,
           observation: observation || undefined,
         });
       } else {
@@ -747,7 +777,9 @@ export function ActivityRegistrationDialog({
                       : stage === "vaccination"
                         ? translate("Registrar Vacunación")
                         : stage === "insemination"
-                          ? translate("Inseminación Artificial")
+                          ? breedingType === "NATURAL_MATING"
+                            ? translate("Registrar monta natural")
+                            : translate("Registrar inseminación artificial")
                           : mode === "manual"
                             ? "Registrar Pesaje"
                             : translate("Carga masiva de Pesajes")}
@@ -875,6 +907,12 @@ export function ActivityRegistrationDialog({
                     specificSummary={
                       <ul className="list-disc space-y-1 pl-4">
                         <li>
+                          <T text="Tipo:" />{" "}
+                          {breedingType === "NATURAL_MATING"
+                            ? translate("Monta natural")
+                            : translate("Inseminación artificial")}
+                        </li>
+                        <li>
                           <T text="Fecha:" /> {date}
                         </li>
                         <li>
@@ -894,6 +932,27 @@ export function ActivityRegistrationDialog({
                       <T text="Datos específicos del registro" />
                     </h3>
                     <div className="grid gap-4 md:grid-cols-2">
+                      <label className="text-sm font-medium md:col-span-2">
+                        <T text="Tipo de servicio" />
+                        <span className="text-destructive">*</span>
+                        <select
+                          required
+                          value={breedingType}
+                          onChange={(event) =>
+                            setBreedingType(
+                              event.target.value as BreedingServiceType,
+                            )
+                          }
+                          className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                        >
+                          <option value="ARTIFICIAL_INSEMINATION">
+                            <T text="Inseminación artificial" />
+                          </option>
+                          <option value="NATURAL_MATING">
+                            <T text="Monta natural" />
+                          </option>
+                        </select>
+                      </label>
                       <label className="text-sm font-medium">
                         <T text="Fecha de Servicio" />
                         <span className="text-destructive">*</span>

@@ -11,12 +11,12 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ClipboardPen,
   Clock3,
   EllipsisVertical,
   Loader2,
   Pencil,
   Plus,
-  RotateCcw,
   Syringe,
   Trash2,
   TrendingUp,
@@ -73,10 +73,10 @@ import {
 
 const categoryLabels: Record<ActivityCategory, string> = {
   WEIGHING: "Pesaje",
-  PREGNANCY_CHECK: "Tacto",
+  PREGNANCY_CHECK: "Deteccion",
   VACCINATION: "Vacunacion",
   CALVING: "Parto",
-  INSEMINATION: "Inseminación Artificial",
+  INSEMINATION: "Inseminacion",
 };
 const priorityLabels: Record<ActivityPriority, string> = {
   LOW: "Baja",
@@ -106,12 +106,14 @@ export default function ActivitiesPage() {
   const [completingActivity, setCompletingActivity] = useState<Activity | null>(
     null,
   );
-  const [editingSpecializedActivity, setEditingSpecializedActivity] =
-    useState<Activity | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Activity | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [categoryLocked, setCategoryLocked] = useState(false);
+  const [correctingActivity, setCorrectingActivity] = useState<Activity | null>(
+    null,
+  );
   const [form, setForm] = useState<ActivityPayload>({
     title: "",
     description: "",
@@ -262,10 +264,10 @@ export default function ActivitiesPage() {
 
   function complete(item: Activity) {
     if (item.status !== "PENDING") return;
-    const hasClinical = Boolean(
-      item.Vaccination || item.Weighting || item.Breeding || item.Calving || item.PregnancyCheck || item.PregnancyLoss,
-    );
-    if (hasClinical) { void changeTaskStatus(item, "COMPLETED"); return; }
+    if (hasClinicalRecord(item)) {
+      void markCompleted(item);
+      return;
+    }
     setCompletingActivity(item);
     if (item.category === "CALVING" || item.category === "PREGNANCY_CHECK") {
       setReproductiveOpen(true);
@@ -273,22 +275,30 @@ export default function ActivitiesPage() {
       setRegistrationOpen(true);
     }
   }
-  async function changeTaskStatus(item: Activity, status: "PENDING" | "COMPLETED") {
+
+  async function markCompleted(item: Activity) {
     if (!token) return;
-    let completionObservation: string | undefined;
-    if (status === "PENDING") {
-      if (!window.confirm("¿Reabrir esta tarea como pendiente? Se conservarán los datos registrados para que puedas revisarlos y confirmar su realización.")) return;
-    } else {
-      const note = window.prompt("Confirma que la actividad se realizó. Puedes dejar observaciones del resultado (opcional):", "");
-      if (note === null) return;
-      completionObservation = note.trim() || undefined;
-    }
+    const note = window.prompt(
+      "Confirma que la actividad se realizó. Puedes dejar observaciones del resultado (opcional):",
+      "",
+    );
+    if (note === null) return;
     try {
-      await updateActivity(token, item.id, { status, completionObservation });
+      await updateActivity(token, item.id, {
+        status: "COMPLETED",
+        completionObservation: note.trim() || undefined,
+      });
       window.dispatchEvent(new Event("arreo:activities-changed"));
       await load();
-    } catch (err) { setError(err instanceof ApiError ? err.message : "No se pudo actualizar la tarea."); }
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo completar la tarea.",
+      );
+    }
   }
+
   function requestDelete(item: Activity) {
     if (!canManageActivity(item)) {
       setError(
@@ -332,16 +342,25 @@ export default function ActivitiesPage() {
     );
   }
 
+  function hasClinicalRecord(item: Activity) {
+    return Boolean(
+      item.Vaccination ||
+        item.Weighting ||
+        item.Breeding ||
+        item.Calving ||
+        item.PregnancyCheck ||
+        item.PregnancyLoss,
+    );
+  }
+
   function edit(item: Activity) {
     if (!canManageActivity(item)) {
       setError("No puedes editar actividades creadas o asignadas por otro usuario.");
       return;
     }
-    if (item.Vaccination || item.Weighting || item.Breeding) {
-      setEditingSpecializedActivity(item);
-      return;
-    }
+    // Solo datos comunes (título, descripción, prioridad, fecha, responsable).
     setEditingActivityId(item.id);
+    setCategoryLocked(hasClinicalRecord(item));
     setForm({
       title: item.title,
       description: item.description ?? "",
@@ -354,10 +373,28 @@ export default function ActivitiesPage() {
     setError(null);
   }
 
+  function correctClinical(item: Activity) {
+    if (!canManageActivity(item)) {
+      setError(
+        "No puedes corregir registros clínicos de actividades creadas por otro usuario.",
+      );
+      return;
+    }
+    if (item.status !== "COMPLETED" || !hasClinicalRecord(item)) {
+      setError(
+        "Solo puedes corregir el registro clínico de actividades ya completadas.",
+      );
+      return;
+    }
+    setError(null);
+    setCorrectingActivity(item);
+  }
+
   function closeEditDialog() {
     if (isSaving) return;
     setShowForm(false);
     setEditingActivityId(null);
+    setCategoryLocked(false);
   }
 
   if (user?.role === "PARTNER") {
@@ -448,9 +485,9 @@ export default function ActivitiesPage() {
         }
       />
       <EditSpecializedActivityDialog
-        activity={editingSpecializedActivity}
+        activity={correctingActivity}
         onOpenChange={(open) => {
-          if (!open) setEditingSpecializedActivity(null);
+          if (!open) setCorrectingActivity(null);
         }}
         onSuccess={load}
       />
@@ -519,9 +556,9 @@ export default function ActivitiesPage() {
             </DialogTitle>
             <DialogDescription>
               {user?.role === "OWNER" ? (
-                <T text="Actualiza el título, prioridad, categoría, fecha límite o responsable de la actividad." />
+                <T text="Solo se modifican los datos comunes: título, descripción, prioridad, fecha límite y responsable." />
               ) : (
-                <T text="Actualiza el título, prioridad, categoría o fecha límite de la actividad." />
+                <T text="Solo se modifican los datos comunes: título, descripción, prioridad y fecha límite." />
               )}
             </DialogDescription>
           </DialogHeader>
@@ -589,7 +626,7 @@ export default function ActivitiesPage() {
               <label className="text-sm font-medium">
                 <T text="Categoria" />
                 <select
-                  disabled={isSaving}
+                  disabled={isSaving || categoryLocked}
                   className="mt-1 block h-9 w-full rounded-lg border bg-background px-2 disabled:opacity-50"
                   value={form.category}
                   onChange={(e) =>
@@ -605,6 +642,11 @@ export default function ActivitiesPage() {
                     </option>
                   ))}
                 </select>
+                {categoryLocked && (
+                  <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                    <T text="La categoría no se puede cambiar porque ya hay un registro clínico asociado." />
+                  </span>
+                )}
               </label>
               <label
                 className={`text-sm font-medium ${user?.role === "OWNER" ? "" : "md:col-span-2"}`}
@@ -793,11 +835,14 @@ export default function ActivitiesPage() {
                       <ActivityActionsMenu
                         item={item}
                         canManage={canManageActivity(item)}
-                        onEdit={edit}
-                        onComplete={complete}
-                        onReopen={(activity) =>
-                          void changeTaskStatus(activity, "PENDING")
+                        canCorrect={
+                          canManageActivity(item) &&
+                          item.status === "COMPLETED" &&
+                          hasClinicalRecord(item)
                         }
+                        onEdit={edit}
+                        onCorrect={correctClinical}
+                        onComplete={complete}
                         onDelete={requestDelete}
                       />
                     </div>
@@ -841,10 +886,14 @@ export default function ActivitiesPage() {
                   ))}
                   {item.Breeding && (
                     <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
-                      <T text="Toro:" />
+                      {item.Breeding.type === "NATURAL_MATING"
+                        ? translate("Monta natural")
+                        : translate("Inseminación artificial")}
+                      {" · "}
+                      <T text="Toro:" />{" "}
                       {item.Breeding.Father?.tag ?? translate("No disponible")}
-                      <T text="· Vaca:" />
-                      {item.Breeding.Mother.tag}
+                      {" · "}
+                      <T text="Vaca:" /> {item.Breeding.Mother.tag}
                       {item.Breeding.dueDate
                         ? ` · Fecha probable de parto: ${new Date(item.Breeding.dueDate).toLocaleDateString(locale)}`
                         : ""}
@@ -888,11 +937,14 @@ export default function ActivitiesPage() {
                   <ActivityActionsMenu
                     item={item}
                     canManage={canManageActivity(item)}
-                    onEdit={edit}
-                    onComplete={complete}
-                    onReopen={(activity) =>
-                      void changeTaskStatus(activity, "PENDING")
+                    canCorrect={
+                      canManageActivity(item) &&
+                      item.status === "COMPLETED" &&
+                      hasClinicalRecord(item)
                     }
+                    onEdit={edit}
+                    onCorrect={correctClinical}
+                    onComplete={complete}
                     onDelete={requestDelete}
                   />
                 </div>
@@ -959,21 +1011,23 @@ export default function ActivitiesPage() {
 function ActivityActionsMenu({
   item,
   canManage,
+  canCorrect,
   onEdit,
+  onCorrect,
   onComplete,
-  onReopen,
   onDelete,
 }: {
   item: Activity;
   canManage: boolean;
+  canCorrect: boolean;
   onEdit: (activity: Activity) => void;
+  onCorrect: (activity: Activity) => void;
   onComplete: (activity: Activity) => void;
-  onReopen: (activity: Activity) => void;
   onDelete: (activity: Activity) => void;
 }) {
   const translate = useT();
   const hasActions =
-    canManage || item.status === "PENDING" || item.status === "COMPLETED";
+    canManage || canCorrect || item.status === "PENDING";
 
   if (!hasActions) return null;
 
@@ -993,16 +1047,16 @@ function ActivityActionsMenu({
             <T text="Editar actividad" />
           </DropdownMenuItem>
         )}
+        {canCorrect && (
+          <DropdownMenuItem onClick={() => onCorrect(item)}>
+            <ClipboardPen />
+            <T text="Corregir registro" />
+          </DropdownMenuItem>
+        )}
         {item.status === "PENDING" && (
           <DropdownMenuItem onClick={() => onComplete(item)}>
             <Check />
             <T text="Completar actividad" />
-          </DropdownMenuItem>
-        )}
-        {item.status === "COMPLETED" && (
-          <DropdownMenuItem onClick={() => onReopen(item)}>
-            <RotateCcw />
-            <T text="Reabrir tarea" />
           </DropdownMenuItem>
         )}
         {canManage && (
