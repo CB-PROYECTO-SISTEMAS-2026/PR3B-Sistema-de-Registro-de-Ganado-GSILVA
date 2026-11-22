@@ -564,7 +564,7 @@ export class LivestockRecordsService {
           fields,
           ActivityCategory.VACCINATION,
           { animalId: animal.id },
-          { useClientId: animals.length === 1 && index === 0 },
+          { useClientId: index === 0 },
         );
         const vaccination = await tx.vaccination.create({
           data: {
@@ -857,7 +857,7 @@ export class LivestockRecordsService {
           fields,
           ActivityCategory.INSEMINATION,
           { animalId: mother.id },
-          { useClientId: mothers.length === 1 && index === 0 },
+          { useClientId: index === 0 },
         );
         const breeding = await tx.breeding.create({
           data: {

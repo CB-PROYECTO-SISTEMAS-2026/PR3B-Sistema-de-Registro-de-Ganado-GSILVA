@@ -353,16 +353,6 @@ export function ActivityRegistrationDialog({
           return;
         }
       }
-      if (
-        completingId &&
-        stage === "insemination" &&
-        selectedAnimalIds.length !== 1
-      ) {
-        setError(
-          "Al completar una tarea asignada, selecciona una sola hembra.",
-        );
-        return;
-      }
       if (stage === "weighting" && mode === "manual") {
         const records = selectedAnimalIds.map((animalId) => ({
           animalId,
@@ -1031,6 +1021,9 @@ export function ActivityRegistrationDialog({
                       }
                       emptyMessage="No hay hembras activas disponibles."
                     />
+                    <p className="text-xs text-muted-foreground">
+                      <T text="Puedes seleccionar varias hembras; el mismo toro quedará registrado en cada servicio." />
+                    </p>
                     <div className="rounded-md border border-primary/20 bg-primary/5 p-3 text-sm text-muted-foreground">
                       <T text="Fecha probable de parto:" />{" "}
                       {date
