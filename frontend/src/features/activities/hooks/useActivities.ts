@@ -16,6 +16,7 @@ export function useActivities(filters: {
 
   const activities = useMemo(() => {
     return data
+      .filter((row): row is ActivityRecord & { userId: string } => row.userId !== null)
       .filter((row) => {
         // Staff: creadas por ellos o asignadas a ellos.
         // Owner: todas las sincronizadas de la granja (PowerSync ya filtra), salvo "mine".
