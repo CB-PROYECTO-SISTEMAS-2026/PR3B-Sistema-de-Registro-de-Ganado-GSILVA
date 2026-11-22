@@ -7,7 +7,6 @@ import {
   Eye,
   Pencil,
   Plus,
-  Settings as SettingsIcon,
   ShoppingCart,
   Skull,
   Trash2,
@@ -89,7 +88,9 @@ function AnimalsLocalView() {
     if (!db) return;
     if (
       !confirm(
-        `¿Dar de baja al animal ${animal.tag}? El registro se conservará con estado inactivo.`,
+        translate(
+          `¿Dar de baja al animal ${animal.tag}? El registro se conservará con estado inactivo.`,
+        ),
       )
     ) {
       return;
@@ -201,13 +202,6 @@ function AnimalsLocalView() {
                   <Trash2 className="h-4 w-4" />
                 </button>
               )}
-              <button
-                type="button"
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted"
-                title={translate("Más opciones")}
-              >
-                <SettingsIcon className="h-4 w-4" />
-              </button>
             </div>
           );
         },

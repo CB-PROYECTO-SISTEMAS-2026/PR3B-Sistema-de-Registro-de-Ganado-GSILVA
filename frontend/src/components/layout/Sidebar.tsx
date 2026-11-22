@@ -1,5 +1,5 @@
 "use client";
-import { T, useT } from "@/i18n/LanguageProvider";
+import { useT } from "@/i18n/LanguageProvider";
 
 import {
   AlertCircle,
@@ -15,9 +15,9 @@ import {
   Users,
   Wallet,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { ArreoLogo } from "@/components/ui/ArreoLogo";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 
@@ -84,11 +84,14 @@ export function Sidebar() {
 
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r bg-card">
-      <div className="flex items-center gap-2 border-b px-5 py-4">
-        <Image src="/logo.svg" alt="Logo" width={28} height={28} unoptimized />
-        <span className="text-base font-semibold tracking-tight">
-          <T text="Arreo" />
-        </span>
+      <div className="flex items-center border-b px-5 py-3.5">
+        <Link href="/dashboard" className="group inline-flex items-center">
+          <ArreoLogo
+            variant="horizontal"
+            iconClassName="size-8 rounded-lg"
+            textClassName="text-xl"
+          />
+        </Link>
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 px-3 py-4">

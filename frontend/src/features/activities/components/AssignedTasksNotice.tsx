@@ -126,7 +126,7 @@ export function AssignedTasksNotice() {
             ? translate("Mis tareas: no se pudo actualizar")
             : loading
               ? translate("Mis tareas: cargando")
-              : `Mis tareas: ${tasks.length} pendientes`
+              : translate(`Mis tareas: ${tasks.length} pendientes`)
         }
         title={translate("Mis tareas asignadas")}
         className="relative gap-2"
@@ -202,7 +202,8 @@ export function AssignedTasksNotice() {
                     )}
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                       <span>
-                        <T text="Prioridad:" /> {priorities[task.priority]}
+                        <T text="Prioridad:" />{" "}
+                        {translate(priorities[task.priority])}
                       </span>
                       <span
                         className={
@@ -212,7 +213,7 @@ export function AssignedTasksNotice() {
                         }
                       >
                         {deadline
-                          ? `${overdue ? "Vencida" : "Vence"}: ${new Date(`${deadline}T12:00:00`).toLocaleDateString(locale)}`
+                          ? `${translate(overdue ? "Vencida" : "Vence")}: ${new Date(`${deadline}T12:00:00`).toLocaleDateString(locale)}`
                           : translate("Sin fecha de expiración")}
                       </span>
                     </div>

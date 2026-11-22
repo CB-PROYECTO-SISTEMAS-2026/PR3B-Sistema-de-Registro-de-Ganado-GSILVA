@@ -74,7 +74,7 @@ export default function ForgotPasswordPage() {
               disabled={isSubmitting}
               className="mt-2 w-full"
             >
-              {isSubmitting ? "Enviando..." : translate("Enviar enlace")}
+              {isSubmitting ? translate("Enviando...") : translate("Enviar enlace")}
             </Button>
           </form>
         )}

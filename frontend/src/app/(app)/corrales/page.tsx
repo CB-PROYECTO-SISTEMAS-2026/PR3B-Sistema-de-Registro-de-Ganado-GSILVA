@@ -138,7 +138,8 @@ export default function CorralesPage() {
   }
 
   async function handleDeactivate(corral: Corral) {
-    if (!window.confirm(`¿Desactivar el corral “${corral.name}”?`)) return;
+    if (!window.confirm(translate(`¿Desactivar el corral “${corral.name}”?`)))
+      return;
     try {
       if (db) {
         await deactivateCorral(db, corral.id);
@@ -209,7 +210,7 @@ export default function CorralesPage() {
           role="status"
           className="mt-4 rounded-md border border-primary/30 bg-primary/5 p-3 text-sm text-primary"
         >
-          {moveNotice}
+          {translate(moveNotice)}
         </p>
       )}
       <MoveAnimalsWizard
@@ -384,8 +385,8 @@ export default function CorralesPage() {
                   </Label>
                   {editingCorral && (
                     <p className="text-xs text-muted-foreground">
-                      <T text="Actualmente hay" />
-                      {editingCorral.animalesActuales}
+                      <T text="Actualmente hay" />{" "}
+                      {editingCorral.animalesActuales}{" "}
                       <T text="animales asignados. La capacidad no puede ser menor." />
                     </p>
                   )}
@@ -401,8 +402,7 @@ export default function CorralesPage() {
                   />
                   {editingCorral && editingCorral.animalesActuales > 0 && (
                     <span className="text-xs text-muted-foreground">
-                      <T text="Hay" />
-                      {editingCorral.animalesActuales}
+                      <T text="Hay" /> {editingCorral.animalesActuales}{" "}
                       <T text="animales en este corral; la capacidad no puede ser menor." />
                     </span>
                   )}
@@ -410,7 +410,9 @@ export default function CorralesPage() {
               </div>
 
               {formError && (
-                <p className="text-sm text-destructive">{formError}</p>
+                <p className="text-sm text-destructive">
+                  {translate(formError)}
+                </p>
               )}
 
               <div className="mt-2 flex justify-end gap-3">

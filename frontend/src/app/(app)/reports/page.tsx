@@ -128,7 +128,9 @@ function AdminReports() {
           onClick={() => void download()}
         >
           <Download />
-          {exporting ? "Exportando..." : "Exportar Excel"}
+          {exporting
+            ? translate("Exportando...")
+            : translate("Exportar Excel")}
         </Button>
       </header>
       <div
@@ -194,7 +196,9 @@ function AdminReports() {
       {!loading && report && (
         <>
           <div>
-            <h2 className="text-xl font-semibold">{report.title}</h2>
+            <h2 className="text-xl font-semibold">
+              {translate(report.title)}
+            </h2>
             <p className="text-sm text-muted-foreground">
               {report.from} <T text="al" /> {report.to} <T text="· Generado" />{" "}
               {new Date(report.generatedAt).toLocaleString(locale, {
@@ -215,7 +219,7 @@ function AdminReports() {
                   {metric.value.toLocaleString(locale, {
                     maximumFractionDigits: 2,
                   })}{" "}
-                  <span className="text-base">{metric.unit}</span>
+                  <span className="text-base">{translate(metric.unit)}</span>
                 </p>
               </article>
             ))}
@@ -226,7 +230,7 @@ function AdminReports() {
             </h3>
             {report.notes.map((note) => (
               <p key={note} className="text-sm text-muted-foreground">
-                {note}
+                {translate(note)}
               </p>
             ))}
           </section>
@@ -282,7 +286,7 @@ function AdminReports() {
                             scope="col"
                             className="whitespace-nowrap px-4 py-3 font-medium"
                           >
-                            {column.label}
+                            {translate(column.label)}
                           </th>
                         ))}
                       </tr>
@@ -302,7 +306,7 @@ function AdminReports() {
                                 ) : typeof row[column.key] === "number" ? (
                                   Number(row[column.key]).toLocaleString(locale)
                                 ) : (
-                                  row[column.key]
+                                  translate(String(row[column.key]))
                                 )}
                               </td>
                             ))}

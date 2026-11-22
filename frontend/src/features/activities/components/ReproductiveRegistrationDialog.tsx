@@ -463,7 +463,7 @@ export function ReproductiveRegistrationDialog({
       )}
       {recordType === "loss" && (
         <li>
-          <T text="Tipo:" /> {lossLabels[lossType]}
+          <T text="Tipo:" /> {translate(lossLabels[lossType])}
         </li>
       )}
     </ul>
@@ -489,10 +489,10 @@ export function ReproductiveRegistrationDialog({
           <div className="min-w-0 flex-1">
             <DialogTitle>
               {pendingActivity
-                ? `Completar: ${pendingActivity.title}`
+                ? translate(`Completar: ${pendingActivity.title}`)
                 : recordType
-                  ? title
-                  : "Actividades Reproductivas"}
+                  ? translate(title)
+                  : translate("Actividades Reproductivas")}
             </DialogTitle>
             <DialogDescription>
               {!recordType
@@ -503,7 +503,7 @@ export function ReproductiveRegistrationDialog({
                   : translate("Selecciona el tipo de registro reproductivo.")
                 : wizardStep === "common"
                   ? assignOnly
-                    ? "Paso 1: datos de la tarea a asignar."
+                    ? translate("Paso 1: datos de la tarea a asignar.")
                     : translate(
                         "Paso 1: título, prioridad, responsable y fecha de expiración.",
                       )
@@ -637,10 +637,9 @@ export function ReproductiveRegistrationDialog({
                 </label>
                 {selectedBreeding && (
                   <p className="rounded-md bg-muted/40 p-3 text-sm text-muted-foreground">
-                    <T text="Madre:" />
-                    {selectedBreeding.Mother.tag}
+                    <T text="Madre:" /> {selectedBreeding.Mother.tag}
                     {selectedBreeding.Father
-                      ? ` · Padre: ${selectedBreeding.Father.tag}`
+                      ? ` · ${translate("Padre:")} ${selectedBreeding.Father.tag}`
                       : ""}
                   </p>
                 )}
@@ -894,7 +893,7 @@ export function ReproductiveRegistrationDialog({
                 >
                   {isSubmitting
                     ? assignOnly
-                      ? "Asignando..."
+                      ? translate("Asignando...")
                       : translate("Guardando...")
                     : assignOnly
                       ? translate("Asignar tarea")

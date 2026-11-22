@@ -229,7 +229,7 @@ export default function ActivitiesPage() {
     }
   }
   async function remove(id: string) {
-    if (!window.confirm("Eliminar esta actividad?")) return;
+    if (!window.confirm(translate("Eliminar esta actividad?"))) return;
     if (db && (!token || !navigator.onLine)) {
       try {
         await deleteActivityRecord(db, id);
@@ -628,24 +628,24 @@ export default function ActivitiesPage() {
                   <p className="mt-1 text-sm text-muted-foreground">
                     {item.description || translate("Sin descripción")}{" "}
                     {item.expirationDate &&
-                      `· Límite: ${new Date(item.expirationDate).toLocaleDateString(locale)}`}
+                      `· ${translate("Límite:")} ${new Date(item.expirationDate).toLocaleDateString(locale)}`}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     <T text="Responsable:" />{" "}
                     {item.User_Activity_responsibleIdToUser
                       ? `${item.User_Activity_responsibleIdToUser.firstName} ${item.User_Activity_responsibleIdToUser.lastName}`
                       : translate("Sin asignar")}
-                    {item.Animal && ` · Animal: ${item.Animal.tag}`}
+                    {item.Animal &&
+                      ` · ${translate("Animal:")} ${item.Animal.tag}`}
                   </p>
                   {item.Vaccination?.VaccinationDetail.map((detail) => (
                     <p
                       key={detail.Vaccine.name}
                       className="mt-1 text-xs text-muted-foreground"
                     >
-                      <T text="Vacuna:" />
-                      {detail.Vaccine.name}
+                      <T text="Vacuna:" /> {detail.Vaccine.name}
                       {detail.doseAmount
-                        ? ` · Dosis aplicada: ${detail.doseAmount}`
+                        ? ` · ${translate("Dosis aplicada")}: ${detail.doseAmount}`
                         : ""}
                     </p>
                   ))}
@@ -664,12 +664,11 @@ export default function ActivitiesPage() {
                   ))}
                   {item.Breeding && (
                     <p className="mt-1 text-xs text-muted-foreground">
-                      <T text="Toro:" />
-                      {item.Breeding.Father?.tag ?? translate("No disponible")}
-                      <T text="· Vaca:" />
-                      {item.Breeding.Mother.tag}
+                      <T text="Toro:" />{" "}
+                      {item.Breeding.Father?.tag ?? translate("No disponible")}{" "}
+                      <T text="· Vaca:" /> {item.Breeding.Mother.tag}
                       {item.Breeding.dueDate
-                        ? ` · Fecha probable de parto: ${new Date(item.Breeding.dueDate).toLocaleDateString(locale)}`
+                        ? ` · ${translate("Fecha probable de parto:")} ${new Date(item.Breeding.dueDate).toLocaleDateString(locale)}`
                         : ""}
                     </p>
                   )}

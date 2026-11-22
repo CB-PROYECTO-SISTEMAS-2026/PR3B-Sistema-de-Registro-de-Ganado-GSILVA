@@ -439,7 +439,7 @@ export function MoveAnimalsWizard({
                 <DestinationCard
                   icon={<MapPinOff className="size-5" />}
                   title={translate("Sin corral asignado")}
-                  subtitle="Quitar asignación"
+                  subtitle={translate("Quitar asignación")}
                   selected={destination === NO_CORRAL}
                   onSelect={() => chooseDestination(NO_CORRAL)}
                 />
@@ -448,11 +448,11 @@ export function MoveAnimalsWizard({
                     key={corral.id}
                     icon={<MapPin className="size-5" />}
                     title={corral.name}
-                    subtitle={
+                    subtitle={translate(
                       corral.capacidadDisponible > 0
                         ? `${corral.animalesActuales} animales · ${corral.capacidadDisponible} libres`
-                        : `${corral.animalesActuales} animales · Lleno`
-                    }
+                        : `${corral.animalesActuales} animales · Lleno`,
+                    )}
                     selected={destination === corral.id}
                     disabled={corral.capacidadDisponible === 0}
                     onSelect={() => chooseDestination(corral.id)}
@@ -465,7 +465,7 @@ export function MoveAnimalsWizard({
               <p className="text-muted-foreground">
                 <T text="Seleccioná los animales que querés mover a" />{" "}
                 <span className="font-medium text-foreground">
-                  {destinationName}
+                  {translate(destinationName)}
                 </span>
                 .
                 {destinationCorral && (
@@ -601,12 +601,12 @@ export function MoveAnimalsWizard({
               </div>
 
               <p className="text-xs text-muted-foreground">
-                <T text="Mostrando" />
-                {visible.length} <T text="de" /> {eligible.length}{" "}
-                <T text="animales ·" /> {selectedAnimals.length}{" "}
+                <T text="Mostrando" /> {visible.length} <T text="de" />{" "}
+                {eligible.length} <T text="animales ·" />{" "}
+                {selectedAnimals.length}{" "}
                 {selectedAnimals.length === 1
-                  ? "seleccionado"
-                  : "seleccionados"}
+                  ? translate("seleccionado")
+                  : translate("seleccionados")}
               </p>
 
               {visible.length === 0 ? (
@@ -660,7 +660,7 @@ export function MoveAnimalsWizard({
                             </span>
                           </span>
                           <Badge variant="secondary">
-                            {corralName(animal.currentCorralId)}
+                            {translate(corralName(animal.currentCorralId))}
                           </Badge>
                         </label>
                       </li>
@@ -694,7 +694,7 @@ export function MoveAnimalsWizard({
                         className="flex items-center justify-between gap-2 text-sm"
                       >
                         <span className="truncate font-medium">
-                          {group.name}
+                          {translate(group.name)}
                         </span>
                         <Badge variant="outline">{group.count}</Badge>
                       </p>
@@ -705,13 +705,15 @@ export function MoveAnimalsWizard({
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                       <T text="Destino" />
                     </p>
-                    <p className="text-sm font-medium">{destinationName}</p>
+                    <p className="text-sm font-medium">
+                      {translate(destinationName)}
+                    </p>
                     {destinationCorral && (
                       <p className="text-xs text-muted-foreground">
                         {destinationCorral.animalesActuales} →{" "}
                         {destinationCorral.animalesActuales +
                           selectedAnimals.length}{" "}
-                        <T text="de" /> {destinationCorral.capacity}
+                        <T text="de" /> {destinationCorral.capacity}{" "}
                         <T text="animales" />
                       </p>
                     )}
@@ -723,8 +725,8 @@ export function MoveAnimalsWizard({
                   </p>
                   <p className="text-sm text-muted-foreground">
                     {selectedAnimals.length === 1
-                      ? "animal a mover"
-                      : "animales a mover"}
+                      ? translate("animal a mover")
+                      : translate("animales a mover")}
                   </p>
                 </div>
               </div>
@@ -773,11 +775,11 @@ export function MoveAnimalsWizard({
               </div>
 
               <p className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
-                <T text="Al confirmar se actualizará el corral actual de" />
+                <T text="Al confirmar se actualizará el corral actual de" />{" "}
                 {selectedAnimals.length}{" "}
                 {selectedAnimals.length === 1
-                  ? "animal"
-                  : translate("animales")}
+                  ? translate("animal")
+                  : translate("animales")}{" "}
                 <T text="y el traslado quedará registrado en el historial." />
               </p>
             </TabsContent>
@@ -821,8 +823,8 @@ export function MoveAnimalsWizard({
               >
                 <Move className="size-4" />
                 {isSubmitting
-                  ? "Moviendo..."
-                  : `Confirmar traslado (${selectedAnimals.length})`}
+                  ? translate("Moviendo...")
+                  : translate(`Confirmar traslado (${selectedAnimals.length})`)}
               </Button>
             ) : (
               <Button
@@ -831,7 +833,7 @@ export function MoveAnimalsWizard({
                 disabled={!canReach(STEPS[stepIndex + 1].id)}
               >
                 <T text="Siguiente" />
-                {step === translate("animales") && selectedAnimals.length > 0
+                {step === "animales" && selectedAnimals.length > 0
                   ? ` (${selectedAnimals.length})`
                   : ""}
               </Button>

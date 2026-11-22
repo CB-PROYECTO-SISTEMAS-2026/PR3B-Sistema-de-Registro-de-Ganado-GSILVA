@@ -223,7 +223,7 @@ export default function SubscriptionPage() {
       )}
       {checkoutError && (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive animate-in fade-in slide-in-from-top-2 duration-300 motion-reduce:animate-none">
-          <span>{checkoutError}</span>
+          <span>{translate(checkoutError)}</span>
           <button
             type="button"
             onClick={() => setCheckoutError(null)}
@@ -350,7 +350,7 @@ function CheckoutBanner({
         ) : (
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
         )}
-        {message}
+        {translate(message)}
       </span>
       <button
         type="button"
@@ -430,10 +430,12 @@ function CurrentPlan({
               <p className="text-sm text-muted-foreground">
                 <T text="Plan actual" />
               </p>
-              <h2 className="text-xl font-semibold">{plan.name}</h2>
+              <h2 className="text-xl font-semibold">{translate(plan.name)}</h2>
             </div>
           </div>
-          <p className="mt-5 text-sm text-muted-foreground">{description}</p>
+          <p className="mt-5 text-sm text-muted-foreground">
+            {translate(description)}
+          </p>
           {subscription?.status === "PAST_DUE" && (
             <div className="mt-4 flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive animate-in fade-in duration-500 motion-reduce:animate-none">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -473,7 +475,7 @@ function CurrentPlan({
                 <ExternalLink className="h-4 w-4" />
               )}
               {isManaging
-                ? "Abriendo Stripe…"
+                ? translate("Abriendo Stripe…")
                 : translate("Administrar suscripción")}
             </button>
           )}
@@ -533,7 +535,7 @@ function UsageBar({
         <span
           className={`tabular-nums ${isFull ? "font-medium text-destructive" : "text-muted-foreground"}`}
         >
-          {numberFormat.format(used)} / {formatLimit(item.limit)}
+          {numberFormat.format(used)} / {translate(formatLimit(item.limit))}
         </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-muted">
@@ -606,6 +608,7 @@ function PlanCard({
   onSelect: () => void;
   index: number;
 }) {
+  const translate = useT();
   const price = period === "month" ? plan.monthPrice : plan.yearPrice;
   const periodLabel = plan.isFree
     ? "para siempre"
@@ -634,7 +637,7 @@ function PlanCard({
       style={delay(280 + index * 100)}
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">{plan.name}</h3>
+        <h3 className="font-semibold">{translate(plan.name)}</h3>
         {isCurrent && (
           <span className="relative flex items-center gap-1.5 rounded-sm bg-primary/10 px-2 py-1 text-xs text-primary">
             <span className="relative flex h-2 w-2">
@@ -646,7 +649,7 @@ function PlanCard({
         )}
       </div>
       <p className="mt-3 min-h-10 text-sm text-muted-foreground">
-        {plan.description}
+        {translate(plan.description)}
       </p>
       <p
         key={`${plan.id}-${period}`}
@@ -654,7 +657,7 @@ function PlanCard({
       >
         ${numberFormat.format(price)}
         <span className="ml-1 text-sm font-normal text-muted-foreground">
-          {periodLabel}
+          {translate(periodLabel)}
         </span>
       </p>
       <p className="mt-1 h-4 text-xs text-muted-foreground">
@@ -680,7 +683,7 @@ function PlanCard({
             ) : (
               <X className="mt-0.5 h-4 w-4 shrink-0" />
             )}
-            {feature.label}
+            {translate(feature.label)}
           </li>
         ))}
       </ul>
@@ -691,7 +694,7 @@ function PlanCard({
         className={`flex h-10 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium transition-all duration-200 enabled:hover:brightness-110 enabled:active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none ${isPrimary ? "bg-primary text-primary-foreground" : "border enabled:hover:bg-muted"}`}
       >
         {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-        {isPending ? "Abriendo Stripe…" : buttonLabel}
+        {isPending ? translate("Abriendo Stripe…") : translate(buttonLabel)}
       </button>
     </article>
   );
@@ -713,7 +716,8 @@ function Usage({
       <Icon className="mb-2 h-4 w-4 text-primary" />
       <p className="text-xs text-muted-foreground">{translate(label)}</p>
       <p className="mt-1 text-sm font-medium tabular-nums">
-        {numberFormat.format(used)} <T text="de" /> {formatLimit(item.limit)}
+        {numberFormat.format(used)} <T text="de" />{" "}
+        {translate(formatLimit(item.limit))}
       </p>
     </div>
   );

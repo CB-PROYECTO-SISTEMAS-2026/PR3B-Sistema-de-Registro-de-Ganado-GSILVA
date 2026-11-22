@@ -65,7 +65,16 @@ export function NoveltyFilters({
               id="filter-type"
               className="border-border bg-background text-sm text-foreground"
             >
-              <SelectValue placeholder={translate("Todos")} />
+              <SelectValue placeholder={translate("Todos")}>
+                {(value: NoveltyType | "" | null) =>
+                  value
+                    ? translate(
+                        NOVELTY_TYPES.find((item) => item.value === value)
+                          ?.label ?? value,
+                      )
+                    : translate("Todos")
+                }
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="">

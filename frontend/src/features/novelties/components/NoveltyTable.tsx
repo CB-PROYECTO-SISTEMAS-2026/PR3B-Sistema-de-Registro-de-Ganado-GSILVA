@@ -195,7 +195,9 @@ export function NoveltyTable({
               onClick={() => void handleDelete()}
               disabled={deletingId !== null}
             >
-              {deletingId !== null ? "Eliminando..." : translate("Eliminar")}
+              {deletingId !== null
+                ? translate("Eliminando...")
+                : translate("Eliminar")}
             </Button>
           </DialogFooter>
         </DialogPopup>

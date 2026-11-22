@@ -107,13 +107,13 @@ function ResetPasswordForm() {
             autoComplete="new-password"
             minLength={8}
             pattern={STRONG_PASSWORD_PATTERN}
-            title={STRONG_PASSWORD_HINT}
+            title={translate(STRONG_PASSWORD_HINT)}
             required
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
           />
           <span className="text-xs text-muted-foreground">
-            {STRONG_PASSWORD_HINT}
+            {translate(STRONG_PASSWORD_HINT)}
           </span>
         </div>
 
@@ -151,7 +151,7 @@ function ResetPasswordForm() {
         className="mt-4 w-full text-muted-foreground"
       >
         {isCancelling
-          ? "Cancelando..."
+          ? translate("Cancelando...")
           : translate("No fui yo, cancelar este enlace")}
       </Button>
     </>

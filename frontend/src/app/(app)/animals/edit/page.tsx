@@ -286,23 +286,25 @@ function EditAnimalForm({ id }: { id: string }) {
                   <T text="Estado" />
                 </Label>
                 {animal?.status === "DEAD" ? (
-                  <Input value={STATUS_LABEL.DEAD} disabled />
+                  <Input value={translate(STATUS_LABEL.DEAD)} disabled />
                 ) : (
                   <Select
                     items={EDITABLE_STATUS_LABEL}
                     value={status === "DEAD" ? "ACTIVE" : status}
                     onValueChange={(value) => setStatus(value as AnimalStatus)}
                     itemToStringLabel={(item) =>
-                      EDITABLE_STATUS_LABEL[
-                        item as Exclude<AnimalStatus, "DEAD">
-                      ] ?? String(item ?? "")
+                      translate(
+                        EDITABLE_STATUS_LABEL[
+                          item as Exclude<AnimalStatus, "DEAD">
+                        ],
+                      ) || String(item ?? "")
                     }
                   >
                     <SelectTrigger>
                       <SelectValue>
                         {(value: Exclude<AnimalStatus, "DEAD"> | null) =>
                           value
-                            ? EDITABLE_STATUS_LABEL[value]
+                            ? translate(EDITABLE_STATUS_LABEL[value])
                             : translate("Seleccionar")
                         }
                       </SelectValue>

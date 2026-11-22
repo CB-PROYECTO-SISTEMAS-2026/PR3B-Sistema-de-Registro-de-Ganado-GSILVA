@@ -131,12 +131,21 @@ export function NoveltyDialog({
                 id="type"
                 className="border-border bg-background text-foreground"
               >
-                <SelectValue />
+                <SelectValue>
+                  {(value: NoveltyType | null) =>
+                    value
+                      ? translate(
+                          NOVELTY_TYPES.find((item) => item.value === value)
+                            ?.label ?? value,
+                        )
+                      : null
+                  }
+                </SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {NOVELTY_TYPES.map((t) => (
                   <SelectItem key={t.value} value={t.value}>
-                    {t.label}
+                    {translate(t.label)}
                   </SelectItem>
                 ))}
               </SelectContent>

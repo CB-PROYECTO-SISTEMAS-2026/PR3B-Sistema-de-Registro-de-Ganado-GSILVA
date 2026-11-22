@@ -4,6 +4,7 @@ import type { ComponentProps } from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { XIcon } from "lucide-react"
 import { cn } from "cn"
+import { T } from "@/i18n/LanguageProvider"
 
 const Dialog = DialogPrimitive.Root
 
@@ -54,7 +55,9 @@ function DialogPopup({
             className="absolute top-4 right-4 rounded-md p-1 text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:opacity-100 focus-visible:outline-1 focus-visible:outline-ring"
           >
             <XIcon className="h-4 w-4" />
-            <span className="sr-only">Cerrar</span>
+            <span className="sr-only">
+              <T text="Cerrar" />
+            </span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Popup>

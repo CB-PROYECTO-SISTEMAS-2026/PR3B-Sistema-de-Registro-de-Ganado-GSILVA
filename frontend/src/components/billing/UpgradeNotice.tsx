@@ -1,4 +1,6 @@
-import { T } from "@/i18n/LanguageProvider";
+"use client";
+
+import { T, useT } from "@/i18n/LanguageProvider";
 import Link from "next/link";
 import { ArrowRight, Lock } from "lucide-react";
 
@@ -13,6 +15,7 @@ export function UpgradeNotice({
   requiredPlan,
   compact = false,
 }: UpgradeNoticeProps) {
+  const translate = useT();
   const description = requiredPlan
     ? `Disponible desde el plan ${requiredPlan}.`
     : "Tu plan actual no incluye esta función.";
@@ -23,8 +26,10 @@ export function UpgradeNotice({
         <span className="flex items-center gap-2">
           <Lock className="h-4 w-4 text-primary" />
           <span>
-            <span className="font-medium">{title}</span>{" "}
-            <span className="text-muted-foreground">{description}</span>
+            <span className="font-medium">{translate(title)}</span>{" "}
+            <span className="text-muted-foreground">
+              {translate(description)}
+            </span>
           </span>
         </span>
         <Link
@@ -43,8 +48,10 @@ export function UpgradeNotice({
       <div className="rounded-full bg-primary/10 p-3 text-primary">
         <Lock className="h-6 w-6" />
       </div>
-      <h2 className="mt-4 text-lg font-semibold">{title}</h2>
-      <p className="mt-2 text-sm text-muted-foreground">{description}</p>
+      <h2 className="mt-4 text-lg font-semibold">{translate(title)}</h2>
+      <p className="mt-2 text-sm text-muted-foreground">
+        {translate(description)}
+      </p>
       <Link
         href="/subscription"
         className="mt-6 flex h-10 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-all hover:brightness-110 active:scale-[0.97]"

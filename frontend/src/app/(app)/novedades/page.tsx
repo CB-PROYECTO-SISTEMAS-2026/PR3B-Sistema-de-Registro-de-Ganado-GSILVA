@@ -81,7 +81,7 @@ export default function NovedadesPage() {
       await loadNovelties();
     } catch (err) {
       const apiError = err as ApiError;
-      alert(apiError?.message || "Error al crear la novedad");
+      alert(translate(apiError?.message || "Error al crear la novedad"));
     } finally {
       setSubmitting(false);
     }
@@ -97,7 +97,7 @@ export default function NovedadesPage() {
       await loadNovelties();
     } catch (err) {
       const apiError = err as ApiError;
-      alert(apiError?.message || "Error al actualizar la novedad");
+      alert(translate(apiError?.message || "Error al actualizar la novedad"));
     } finally {
       setSubmitting(false);
     }
@@ -121,7 +121,7 @@ export default function NovedadesPage() {
       await loadNovelties();
     } catch (err) {
       const apiError = err as ApiError;
-      alert(apiError?.message || "Error al eliminar la novedad");
+      alert(translate(apiError?.message || "Error al eliminar la novedad"));
     }
   };
 

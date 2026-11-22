@@ -247,7 +247,7 @@ export function EditSpecializedActivityDialog({
               {specializedType === "vaccination"
                 ? translate("vacunación")
                 : specializedType === "weighting"
-                  ? "pesaje"
+                  ? translate("pesaje")
                   : translate("inseminación")}
             </DialogTitle>
             <DialogDescription>{activity?.title}</DialogDescription>

@@ -121,7 +121,9 @@ export function StaffDashboard() {
                 className="rounded-lg border bg-card p-5"
               >
                 <metric.icon className="mb-4 h-5 w-5 text-primary" />
-                <p className="text-sm text-muted-foreground">{metric.title}</p>
+                <p className="text-sm text-muted-foreground">
+                  {translate(metric.title)}
+                </p>
                 <p className="mt-2 text-3xl font-semibold">{metric.value}</p>
               </article>
             ))}
@@ -163,7 +165,7 @@ export function StaffDashboard() {
                       className={`text-xs ${task.expirationDate && task.expirationDate.slice(0, 10) < activityToday() ? "font-medium text-destructive" : "text-muted-foreground"}`}
                     >
                       {task.expirationDate
-                        ? `${task.expirationDate.slice(0, 10) < activityToday() ? "Vencida" : "Vence"}: ${task.expirationDate.slice(0, 10)}`
+                        ? `${translate(task.expirationDate.slice(0, 10) < activityToday() ? "Vencida" : "Vence")}: ${task.expirationDate.slice(0, 10)}`
                         : translate("Sin fecha de expiración")}
                     </p>
                   </article>

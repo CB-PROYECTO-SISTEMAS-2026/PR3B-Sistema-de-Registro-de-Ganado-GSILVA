@@ -43,7 +43,7 @@ export function CorralListItem({
               <span>
                 {corral.animalesActuales}{" "}
                 {corral.animalesActuales === 1
-                  ? "animal"
+                  ? translate("animal")
                   : translate("animales")}
               </span>
               <span>
@@ -65,7 +65,7 @@ export function CorralListItem({
         >
           <DropdownMenu>
             <DropdownMenuTrigger
-              aria-label={`Opciones de ${corral.name}`}
+              aria-label={translate(`Opciones de ${corral.name}`)}
               className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
             >
               <EllipsisVertical className="size-4" />
