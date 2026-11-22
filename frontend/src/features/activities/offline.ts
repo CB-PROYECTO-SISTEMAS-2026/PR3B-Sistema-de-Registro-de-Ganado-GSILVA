@@ -181,6 +181,7 @@ export async function saveInseminationOffline(
     motherId: string;
     date: string;
     type?: "ARTIFICIAL_INSEMINATION" | "NATURAL_MATING";
+    batchId?: string;
     existingActivityId?: string;
   },
 ) {
@@ -195,8 +196,8 @@ export async function saveInseminationOffline(
   const due = new Date(input.date);
   due.setUTCDate(due.getUTCDate() + 283);
   await db.execute(
-    `INSERT INTO Breeding (id, type, pregnancyState, date, dueDate, status, registerDate, updateDate, userId, fatherId, motherId)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO Breeding (id, type, pregnancyState, date, dueDate, status, registerDate, updateDate, userId, fatherId, motherId, batchId)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.type ?? "ARTIFICIAL_INSEMINATION",
@@ -209,6 +210,7 @@ export async function saveInseminationOffline(
       ownerId,
       input.fatherId,
       input.motherId,
+      input.batchId ?? null,
     ],
   );
   return id;

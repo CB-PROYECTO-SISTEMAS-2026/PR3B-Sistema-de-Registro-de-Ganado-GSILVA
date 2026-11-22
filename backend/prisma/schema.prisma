@@ -308,6 +308,7 @@ model Breeding {
   userId          String           @db.Uuid
   fatherId        String?          @db.Uuid
   motherId        String           @db.Uuid
+  batchId         String?          @db.Uuid
   Activity        Activity         @relation(fields: [id], references: [id], onDelete: Cascade)
   User            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   Father          Animal?          @relation("BreedingFather", fields: [fatherId], references: [id], onDelete: SetNull)
@@ -319,6 +320,7 @@ model Breeding {
   @@index([userId, date])
   @@index([motherId, date])
   @@index([fatherId])
+  @@index([batchId])
 }
 
 model Calving {

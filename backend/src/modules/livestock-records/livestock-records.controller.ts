@@ -115,6 +115,14 @@ export class BreedingController {
     return this.service.createArtificialInsemination(user.id, dto);
   }
 
+  @Get(':id/batch')
+  getBatch(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+  ) {
+    return this.service.getBreedingBatch(user.id, id);
+  }
+
   @Patch(':id/artificial-insemination')
   updateArtificialInsemination(
     @CurrentUser() user: AuthenticatedUser,

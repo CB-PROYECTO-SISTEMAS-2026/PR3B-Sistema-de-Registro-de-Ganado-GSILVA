@@ -17,6 +17,7 @@ import {
   ArrowLeft,
   Baby,
   Dna,
+  Pencil,
   Plus,
   Stethoscope,
   TriangleAlert,
@@ -103,9 +104,14 @@ export function ReproductiveRegistrationDialog({
   );
   const [lossType, setLossType] = useState<keyof typeof lossLabels>("ABORTION");
   const [probableCause, setProbableCause] = useState("");
-  const [calves, setCalves] = useState<CalfInput[]>([
-    { tag: "", gender: "MALE", name: "" },
-  ]);
+  const emptyCalfDraft = (): CalfInput => ({
+    tag: "",
+    gender: "MALE",
+    name: "",
+  });
+  const [calfDraft, setCalfDraft] = useState<CalfInput>(emptyCalfDraft);
+  const [calves, setCalves] = useState<CalfInput[]>([]);
+  const [editingCalfIndex, setEditingCalfIndex] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -191,10 +197,69 @@ export function ReproductiveRegistrationDialog({
       setObservation("");
       setProbableCause("");
       setDate(activityToday());
-      setCalves([{ tag: "", gender: "MALE", name: "" }]);
+      setCalfDraft(emptyCalfDraft());
+      setCalves([]);
+      setEditingCalfIndex(null);
       setError(null);
     }
     onOpenChange(nextOpen);
+  }
+
+  function commitCalfDraft() {
+    const tag = calfDraft.tag.trim();
+    if (!tag) {
+      setError("Ingresa la identificación del ternero antes de agregarlo.");
+      return;
+    }
+    const duplicate = calves.some(
+      (calf, index) =>
+        calf.tag.trim().toLocaleUpperCase() === tag.toLocaleUpperCase() &&
+        index !== editingCalfIndex,
+    );
+    if (duplicate) {
+      setError("Ya agregaste un ternero con esa identificación.");
+      return;
+    }
+    const nextCalf: CalfInput = {
+      tag,
+      name: calfDraft.name?.trim() || "",
+      gender: calfDraft.gender,
+    };
+    setCalves((current) =>
+      editingCalfIndex == null
+        ? [...current, nextCalf]
+        : current.map((item, index) =>
+            index === editingCalfIndex ? nextCalf : item,
+          ),
+    );
+    setCalfDraft(emptyCalfDraft());
+    setEditingCalfIndex(null);
+    setError(null);
+  }
+
+  function editCalf(index: number) {
+    const calf = calves[index];
+    if (!calf) return;
+    setCalfDraft({
+      tag: calf.tag,
+      name: calf.name ?? "",
+      gender: calf.gender,
+    });
+    setEditingCalfIndex(index);
+    setError(null);
+  }
+
+  function removeCalf(index: number) {
+    setCalves((current) => current.filter((_, itemIndex) => itemIndex !== index));
+    if (editingCalfIndex == null) return;
+    if (editingCalfIndex === index) {
+      setCalfDraft(emptyCalfDraft());
+      setEditingCalfIndex(null);
+      return;
+    }
+    if (editingCalfIndex > index) {
+      setEditingCalfIndex(editingCalfIndex - 1);
+    }
   }
 
   function armConfirm() {
@@ -258,8 +323,17 @@ export function ReproductiveRegistrationDialog({
         return;
       }
       if (recordType === "calving") {
-        const normalized = calves.map((c) => ({ ...c, tag: c.tag.trim() }));
-        if (normalized.some((c) => !c.tag)) {
+        if (calfDraft.tag.trim()) {
+          setError(
+            'Pulsa "Agregar ternero" para guardar el ternero en edición antes de continuar.',
+          );
+          return;
+        }
+        if (!calves.length) {
+          setError("Agrega al menos un ternero al registro.");
+          return;
+        }
+        if (calves.some((c) => !c.tag.trim())) {
           setError("Cada ternero debe tener una identificación.");
           return;
         }
@@ -664,111 +738,130 @@ export function ReproductiveRegistrationDialog({
 
                 {recordType === "calving" && (
                   <>
-                    <div className="flex items-center justify-between">
+                    <div className="space-y-3">
                       <h3 className="text-sm font-semibold">
                         <T text="Terneros nacidos" />
                       </h3>
+                      <p className="text-xs text-muted-foreground">
+                        <T text="Completa los datos y pulsa Agregar ternero. Luego puedes editar o quitar los ya agregados." />
+                      </p>
+                      <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-3">
+                        <label className="text-xs font-medium">
+                          <T text="Identificación *" />
+                          <input
+                            value={calfDraft.tag}
+                            onChange={(event) =>
+                              setCalfDraft((current) => ({
+                                ...current,
+                                tag: event.target.value,
+                              }))
+                            }
+                            className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
+                            placeholder={translate("Caravana")}
+                          />
+                        </label>
+                        <label className="text-xs font-medium">
+                          <T text="Nombre" />
+                          <input
+                            value={calfDraft.name ?? ""}
+                            onChange={(event) =>
+                              setCalfDraft((current) => ({
+                                ...current,
+                                name: event.target.value,
+                              }))
+                            }
+                            className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
+                            placeholder={translate("Opcional")}
+                          />
+                        </label>
+                        <label className="text-xs font-medium">
+                          <T text="Sexo" />
+                          <select
+                            value={calfDraft.gender}
+                            onChange={(event) =>
+                              setCalfDraft((current) => ({
+                                ...current,
+                                gender: event.target
+                                  .value as CalfInput["gender"],
+                              }))
+                            }
+                            className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
+                          >
+                            <option value="MALE">
+                              <T text="Macho" />
+                            </option>
+                            <option value="FEMALE">
+                              <T text="Hembra" />
+                            </option>
+                          </select>
+                        </label>
+                      </div>
                       <Button
                         type="button"
                         variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          setCalves((items) => [
-                            ...items,
-                            { tag: "", gender: "MALE", name: "" },
-                          ])
-                        }
+                        className="h-11 w-full"
+                        onClick={commitCalfDraft}
                       >
                         <Plus className="h-4 w-4" />
-                        <T text="Agregar ternero" />
+                        {editingCalfIndex == null
+                          ? translate("Agregar ternero")
+                          : translate("Guardar cambios")}
                       </Button>
-                    </div>
-                    <div className="space-y-3">
-                      {calves.map((calf, index) => (
-                        <div
-                          key={index}
-                          className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_1fr_1fr_auto]"
-                        >
-                          <label className="text-xs font-medium">
-                            <T text="Identificación *" />
-                            <input
-                              required
-                              value={calf.tag}
-                              onChange={(event) =>
-                                setCalves((items) =>
-                                  items.map((item, itemIndex) =>
-                                    itemIndex === index
-                                      ? { ...item, tag: event.target.value }
-                                      : item,
-                                  ),
-                                )
-                              }
-                              className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
-                              placeholder={translate("Caravana")}
-                            />
-                          </label>
-                          <label className="text-xs font-medium">
-                            <T text="Nombre" />
-                            <input
-                              value={calf.name ?? ""}
-                              onChange={(event) =>
-                                setCalves((items) =>
-                                  items.map((item, itemIndex) =>
-                                    itemIndex === index
-                                      ? { ...item, name: event.target.value }
-                                      : item,
-                                  ),
-                                )
-                              }
-                              className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
-                              placeholder={translate("Opcional")}
-                            />
-                          </label>
-                          <label className="text-xs font-medium">
-                            <T text="Sexo" />
-                            <select
-                              value={calf.gender}
-                              onChange={(event) =>
-                                setCalves((items) =>
-                                  items.map((item, itemIndex) =>
-                                    itemIndex === index
-                                      ? {
-                                          ...item,
-                                          gender: event.target
-                                            .value as CalfInput["gender"],
-                                        }
-                                      : item,
-                                  ),
-                                )
-                              }
-                              className="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm font-normal"
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h4 className="text-sm font-medium">
+                          <T text="Terneros agregados" />
+                        </h4>
+                        <span className="text-xs text-muted-foreground">
+                          {calves.length} <T text="terneros" />
+                        </span>
+                      </div>
+                      <div className="max-h-56 divide-y overflow-y-auto rounded-md border">
+                        {calves.length === 0 ? (
+                          <p className="p-4 text-center text-sm text-muted-foreground">
+                            <T text="Todavía no agregaste terneros." />
+                          </p>
+                        ) : (
+                          calves.map((calf, index) => (
+                            <div
+                              key={`${calf.tag}-${index}`}
+                              className="flex items-center gap-3 p-3 text-sm"
                             >
-                              <option value="MALE">
-                                <T text="Macho" />
-                              </option>
-                              <option value="FEMALE">
-                                <T text="Hembra" />
-                              </option>
-                            </select>
-                          </label>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            title={translate("Quitar ternero")}
-                            disabled={calves.length === 1}
-                            onClick={() =>
-                              setCalves((items) =>
-                                items.filter(
-                                  (_, itemIndex) => itemIndex !== index,
-                                ),
-                              )
-                            }
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </div>
-                      ))}
+                              <span className="min-w-0 flex-1">
+                                <span className="block font-medium">
+                                  {calf.tag}
+                                </span>
+                                <span className="block truncate text-xs text-muted-foreground">
+                                  {calf.name || translate("Sin nombre")}
+                                  {" · "}
+                                  {calf.gender === "MALE"
+                                    ? translate("Macho")
+                                    : translate("Hembra")}
+                                </span>
+                              </span>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                title={translate("Editar ternero")}
+                                onClick={() => editCalf(index)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                className="text-destructive hover:text-destructive"
+                                title={translate("Quitar ternero")}
+                                onClick={() => removeCalf(index)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     </div>
                     <label className="block text-sm font-medium">
                       <T text="Corral para los terneros (opcional)" />
@@ -787,6 +880,9 @@ export function ReproductiveRegistrationDialog({
                           </option>
                         ))}
                       </select>
+                      <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                        <T text="Si quiere asignar los terneros a corrales distintos, lo puede hacer desde el módulo de corrales." />
+                      </span>
                     </label>
                   </>
                 )}

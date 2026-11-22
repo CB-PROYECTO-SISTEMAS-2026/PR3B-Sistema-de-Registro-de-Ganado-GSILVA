@@ -219,12 +219,30 @@ export function createArtificialInseminationRequest(
   );
 }
 
+export interface BreedingBatch {
+  id: string;
+  batchId: string | null;
+  date: string;
+  type: BreedingServiceType;
+  fatherId: string | null;
+  mothers: {
+    activityId: string;
+    animalId: string;
+    tag: string;
+    name: string | null;
+  }[];
+}
+
+export function getBreedingBatchRequest(token: string, id: string) {
+  return apiFetch<BreedingBatch>(`/breedings/${id}/batch`, { token });
+}
+
 export function updateArtificialInseminationRequest(
   token: string,
   id: string,
   payload: Partial<ActivityFieldsUpdate> & {
     fatherId: string;
-    motherId: string;
+    motherIds: string[];
     date: string;
     type?: BreedingServiceType;
     observation?: string;

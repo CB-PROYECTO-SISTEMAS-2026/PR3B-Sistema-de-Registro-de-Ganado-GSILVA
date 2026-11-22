@@ -701,12 +701,14 @@ export function ActivityRegistrationDialog({
         ...(completingId ? { id: completingId } : {}),
       };
       if ((!token || offline) && db && ownerId) {
+        const batchId = crypto.randomUUID();
         for (const [index, motherId] of selectedAnimalIds.entries()) {
           await saveInseminationOffline(db, ownerId, activityFields, {
             fatherId,
             motherId,
             date,
             type: breedingType,
+            batchId,
             existingActivityId:
               completingId && index === 0 ? completingId : undefined,
           });

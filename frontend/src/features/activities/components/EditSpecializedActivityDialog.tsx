@@ -32,6 +32,7 @@ import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
 import { type Activity } from "../api";
 import {
+  getBreedingBatchRequest,
   getVaccinationBatchRequest,
   listVaccinesRequest,
   listLivestockAnimalsRequest,
@@ -96,7 +97,7 @@ export function EditSpecializedActivityDialog({
     [],
   );
   const [fatherId, setFatherId] = useState("");
-  const [motherId, setMotherId] = useState("");
+  const [breedingMotherIds, setBreedingMotherIds] = useState<string[]>([]);
   const [breedingType, setBreedingType] =
     useState<BreedingServiceType>("ARTIFICIAL_INSEMINATION");
   const [weightRecords, setWeightRecords] = useState<WeightingRecordInput[]>(
@@ -146,7 +147,8 @@ export function EditSpecializedActivityDialog({
       vaccinationAnimal?.id ? [vaccinationAnimal.id] : [],
     );
     setFatherId(activity.Breeding?.Father?.id ?? "");
-    setMotherId(activity.Breeding?.Mother.id ?? "");
+    const breedingMother = activity.Breeding?.Mother;
+    setBreedingMotherIds(breedingMother?.id ? [breedingMother.id] : []);
     setBreedingType(
       activity.Breeding?.type === "NATURAL_MATING"
         ? "NATURAL_MATING"
@@ -157,6 +159,12 @@ export function EditSpecializedActivityDialog({
       labels[vaccinationAnimal.id] = {
         tag: vaccinationAnimal.tag,
         name: vaccinationAnimal.name,
+      };
+    }
+    if (breedingMother) {
+      labels[breedingMother.id] = {
+        tag: breedingMother.tag,
+        name: breedingMother.name,
       };
     }
     const records =
@@ -187,32 +195,36 @@ export function EditSpecializedActivityDialog({
           specializedType === "vaccination" ||
           specializedType === "weighting" ||
           specializedType === "breeding";
-        const [vaccineOptions, animalPages, batch] = await Promise.all([
-          specializedType === "vaccination"
-            ? listVaccinesRequest(token!)
-            : Promise.resolve([] as VaccineOption[]),
-          needsAnimals
-            ? (async () => {
-                const all: Animal[] = [];
-                let page = 1;
-                let total = 0;
-                do {
-                  const result = await listLivestockAnimalsRequest(token!, {
-                    page,
-                    limit: 100,
-                    status: "ACTIVE",
-                  });
-                  all.push(...result.items);
-                  total = result.total;
-                  page += 1;
-                } while (all.length < total);
-                return all;
-              })()
-            : Promise.resolve([] as Animal[]),
-          specializedType === "vaccination"
-            ? getVaccinationBatchRequest(token!, activity!.id)
-            : Promise.resolve(null),
-        ]);
+        const [vaccineOptions, animalPages, vaccinationBatch, breedingBatch] =
+          await Promise.all([
+            specializedType === "vaccination"
+              ? listVaccinesRequest(token!)
+              : Promise.resolve([] as VaccineOption[]),
+            needsAnimals
+              ? (async () => {
+                  const all: Animal[] = [];
+                  let page = 1;
+                  let total = 0;
+                  do {
+                    const result = await listLivestockAnimalsRequest(token!, {
+                      page,
+                      limit: 100,
+                      status: "ACTIVE",
+                    });
+                    all.push(...result.items);
+                    total = result.total;
+                    page += 1;
+                  } while (all.length < total);
+                  return all;
+                })()
+              : Promise.resolve([] as Animal[]),
+            specializedType === "vaccination"
+              ? getVaccinationBatchRequest(token!, activity!.id)
+              : Promise.resolve(null),
+            specializedType === "breeding"
+              ? getBreedingBatchRequest(token!, activity!.id)
+              : Promise.resolve(null),
+          ]);
         if (!cancelled) {
           setVaccines(vaccineOptions);
           setAnimals(animalPages);
@@ -225,16 +237,36 @@ export function EditSpecializedActivityDialog({
               return next;
             });
           }
-          if (batch) {
+          if (vaccinationBatch) {
             setVaccinationAnimalIds(
-              batch.animals.map((item) => item.animalId),
+              vaccinationBatch.animals.map((item) => item.animalId),
             );
-            setAdministrationRoute(batch.administrationRoute ?? "");
-            if (batch.vaccineId) setVaccineId(batch.vaccineId);
-            if (batch.doseAmount != null) setDoseAmount(String(batch.doseAmount));
+            setAdministrationRoute(vaccinationBatch.administrationRoute ?? "");
+            if (vaccinationBatch.vaccineId) setVaccineId(vaccinationBatch.vaccineId);
+            if (vaccinationBatch.doseAmount != null) {
+              setDoseAmount(String(vaccinationBatch.doseAmount));
+            }
             setAnimalLabels((current) => {
               const next = { ...current };
-              for (const item of batch.animals) {
+              for (const item of vaccinationBatch.animals) {
+                next[item.animalId] = { tag: item.tag, name: item.name };
+              }
+              return next;
+            });
+          }
+          if (breedingBatch) {
+            setFatherId(breedingBatch.fatherId ?? "");
+            setBreedingType(
+              breedingBatch.type === "NATURAL_MATING"
+                ? "NATURAL_MATING"
+                : "ARTIFICIAL_INSEMINATION",
+            );
+            setBreedingMotherIds(
+              breedingBatch.mothers.map((item) => item.animalId),
+            );
+            setAnimalLabels((current) => {
+              const next = { ...current };
+              for (const item of breedingBatch.mothers) {
                 next[item.animalId] = { tag: item.tag, name: item.name };
               }
               return next;
@@ -307,7 +339,7 @@ export function EditSpecializedActivityDialog({
       : specializedType === "weighting"
         ? weightRecords.map((record) => record.animalId)
         : specializedType === "breeding"
-          ? [fatherId, motherId]
+          ? [fatherId, ...breedingMotherIds]
           : [];
   const animalDateMin = animalDateMinimum(
     animals.filter((animal) => dateAnimalIds.includes(animal.id)),
@@ -322,6 +354,10 @@ export function EditSpecializedActivityDialog({
   );
   const availableToAddVaccination = animals.filter(
     (animal) => !vaccinationAnimalIds.includes(animal.id),
+  );
+  const availableToAddBreeding = animals.filter(
+    (animal) =>
+      animal.gender === "FEMALE" && !breedingMotherIds.includes(animal.id),
   );
 
   function rememberAnimal(animal: Animal) {
@@ -362,6 +398,23 @@ export function EditSpecializedActivityDialog({
 
   function removeVaccinationAnimal(animalId: string) {
     setVaccinationAnimalIds((current) =>
+      current.filter((id) => id !== animalId),
+    );
+  }
+
+  function addBreedingMother() {
+    if (!addAnimalId) return;
+    const animal = animals.find((item) => item.id === addAnimalId);
+    if (!animal) return;
+    setBreedingMotherIds((current) =>
+      current.includes(animal.id) ? current : [...current, animal.id],
+    );
+    rememberAnimal(animal);
+    setAddAnimalId("");
+  }
+
+  function removeBreedingMother(animalId: string) {
+    setBreedingMotherIds((current) =>
       current.filter((id) => id !== animalId),
     );
   }
@@ -419,11 +472,12 @@ export function EditSpecializedActivityDialog({
           records: weightRecords,
         });
       } else if (specializedType === "breeding") {
-        if (!fatherId || !motherId)
-          throw new Error("Selecciona el toro y la vaca.");
+        if (!fatherId || !breedingMotherIds.length) {
+          throw new Error("Selecciona el toro y al menos una vaca.");
+        }
         await updateArtificialInseminationRequest(token, activity.id, {
           fatherId,
-          motherId,
+          motherIds: breedingMotherIds,
           date,
           type: breedingType,
           observation: observation || undefined,
@@ -765,69 +819,126 @@ export function EditSpecializedActivityDialog({
             )}
 
             {specializedType === "breeding" && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="text-sm font-medium sm:col-span-2">
-                  <T text="Tipo de servicio" />
-                  <select
-                    required
-                    value={breedingType}
-                    onChange={(event) =>
-                      setBreedingType(
-                        event.target.value as BreedingServiceType,
-                      )
-                    }
-                    className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
-                  >
-                    <option value="ARTIFICIAL_INSEMINATION">
-                      <T text="Inseminación artificial" />
-                    </option>
-                    <option value="NATURAL_MATING">
-                      <T text="Monta natural" />
-                    </option>
-                  </select>
-                </label>
-                <label className="text-sm font-medium">
-                  <T text="Toro" />{" "}
-                  <select
-                    required
-                    value={fatherId}
-                    onChange={(event) => setFatherId(event.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
-                  >
-                    <option value="">
-                      <T text="Seleccionar toro" />
-                    </option>
-                    {animals
-                      .filter((animal) => animal.gender === "MALE")
-                      .map((animal) => (
+              <div className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="text-sm font-medium sm:col-span-2">
+                    <T text="Tipo de servicio" />
+                    <select
+                      required
+                      value={breedingType}
+                      onChange={(event) =>
+                        setBreedingType(
+                          event.target.value as BreedingServiceType,
+                        )
+                      }
+                      className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                    >
+                      <option value="ARTIFICIAL_INSEMINATION">
+                        <T text="Inseminación artificial" />
+                      </option>
+                      <option value="NATURAL_MATING">
+                        <T text="Monta natural" />
+                      </option>
+                    </select>
+                  </label>
+                  <label className="text-sm font-medium sm:col-span-2">
+                    <T text="Toro" />{" "}
+                    <select
+                      required
+                      value={fatherId}
+                      onChange={(event) => setFatherId(event.target.value)}
+                      className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
+                    >
+                      <option value="">
+                        <T text="Seleccionar toro" />
+                      </option>
+                      {animals
+                        .filter((animal) => animal.gender === "MALE")
+                        .map((animal) => (
+                          <option key={animal.id} value={animal.id}>
+                            {animal.tag}
+                            {animal.name ? ` · ${animal.name}` : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-semibold">
+                      <T text="Vacas del servicio" />
+                    </h3>
+                    <span className="text-xs text-muted-foreground">
+                      {breedingMotherIds.length} <T text="vacas" />
+                    </span>
+                  </div>
+                  <div className="max-h-56 divide-y overflow-y-auto rounded-md border">
+                    {breedingMotherIds.length === 0 ? (
+                      <p className="p-4 text-center text-sm text-muted-foreground">
+                        <T text="No hay vacas en este servicio. Agrega al menos una." />
+                      </p>
+                    ) : (
+                      breedingMotherIds.map((animalId) => {
+                        const label = animalLabels[animalId];
+                        return (
+                          <div
+                            key={animalId}
+                            className="flex items-center gap-3 p-3 text-sm"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block font-medium">
+                                {label?.tag ?? "Animal"}
+                              </span>
+                              {label?.name && (
+                                <span className="block truncate text-xs text-muted-foreground">
+                                  {label.name}
+                                </span>
+                              )}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-destructive hover:text-destructive"
+                              onClick={() => removeBreedingMother(animalId)}
+                              aria-label={translate("Quitar vaca")}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <select
+                      value={addAnimalId}
+                      onChange={(event) => setAddAnimalId(event.target.value)}
+                      className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+                    >
+                      <option value="">
+                        <T text="Agregar vaca..." />
+                      </option>
+                      {availableToAddBreeding.map((animal) => (
                         <option key={animal.id} value={animal.id}>
                           {animal.tag}
                           {animal.name ? ` · ${animal.name}` : ""}
                         </option>
                       ))}
-                  </select>
-                </label>
-                <label className="text-sm font-medium">
-                  <T text="Vaca" />{" "}
-                  <select
-                    required
-                    value={motherId}
-                    onChange={(event) => setMotherId(event.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-md border bg-background px-3 font-normal"
-                  >
-                    <option value="">
-                      <T text="Seleccionar vaca" />
-                    </option>
-                    {animals
-                      .filter((animal) => animal.gender === "FEMALE")
-                      .map((animal) => (
-                        <option key={animal.id} value={animal.id}>
-                          {animal.tag}
-                          {animal.name ? ` · ${animal.name}` : ""}
-                        </option>
-                      ))}
-                  </select>
-                </label>
+                    </select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11 w-full"
+                      disabled={!addAnimalId}
+                      onClick={addBreedingMother}
+                    >
+                      <Plus className="h-4 w-4" />
+                      <T text="Agregar" />
+                    </Button>
+                  </div>
+                </div>
               </div>
             )}
 

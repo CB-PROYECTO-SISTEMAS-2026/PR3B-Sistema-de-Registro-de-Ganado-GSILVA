@@ -158,8 +158,9 @@ const Breeding = new Table(
     userId: column.text,
     fatherId: column.text,
     motherId: column.text,
+    batchId: column.text,
   },
-  { indexes: { user: ["userId"], mother: ["motherId"] } },
+  { indexes: { user: ["userId"], mother: ["motherId"], batch: ["batchId"] } },
 );
 
 const Calving = new Table(
