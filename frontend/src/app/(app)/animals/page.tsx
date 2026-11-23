@@ -30,6 +30,8 @@ import { DataTable } from "@/components/data-table/DataTable";
 import { DataTablePagination } from "@/components/data-table/DataTablePagination";
 import { DataTableToolbar } from "@/components/data-table/DataTableToolbar";
 import { PowerSyncContext } from "@powersync/react";
+import { AnimalProfileView } from "@/features/herd/components/AnimalProfileView";
+import { EditAnimalForm } from "@/features/herd/components/EditAnimalForm";
 import { BulkImportDialog } from "@/features/herd/components/BulkImportDialog";
 import { LabeledSelect } from "@/features/herd/components/LabeledSelect";
 import { RegisterDeathDialog } from "@/features/herd/components/RegisterDeathDialog";
@@ -49,6 +51,8 @@ import type {
 import { formatCalendarDate } from "@/lib/utils";
 
 const PAGE_SIZE = 10;
+
+type AnimalSelection = { id: string; mode: "detail" | "edit" };
 
 const STATUS_BADGE_CLASS: Record<AnimalStatus, string> = {
   ACTIVE: "border-transparent bg-success text-success-foreground",
@@ -74,6 +78,7 @@ export default function AnimalsPage() {
 function AnimalsLocalView() {
   const translate = useT();
   const db = useContext(PowerSyncContext);
+  const [selected, setSelected] = useState<AnimalSelection | null>(null);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<AnimalCategory | "">("");
   const [breed, setBreed] = useState<AnimalBreed | "">("");
@@ -175,6 +180,7 @@ function AnimalsLocalView() {
           <div className="flex justify-end">
             <AnimalActionsMenu
               animal={row.original}
+              onSelect={setSelected}
               onRegisterDeath={setDeathAnimal}
               onDeactivate={handleDeactivate}
             />
@@ -197,6 +203,20 @@ function AnimalsLocalView() {
       : 0;
 
   const animals = list?.items ?? [];
+
+  if (selected?.mode === "detail") {
+    return (
+      <AnimalProfileView
+        id={selected.id}
+        onBack={() => setSelected(null)}
+        onEdit={() => setSelected({ id: selected.id, mode: "edit" })}
+      />
+    );
+  }
+
+  if (selected?.mode === "edit") {
+    return <EditAnimalForm id={selected.id} onBack={() => setSelected(null)} />;
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
@@ -361,6 +381,7 @@ function AnimalsLocalView() {
                       </Badge>
                       <AnimalActionsMenu
                         animal={animal}
+                        onSelect={setSelected}
                         onRegisterDeath={setDeathAnimal}
                         onDeactivate={handleDeactivate}
                       />
@@ -433,10 +454,12 @@ function AnimalsLocalView() {
 
 function AnimalActionsMenu({
   animal,
+  onSelect,
   onRegisterDeath,
   onDeactivate,
 }: {
   animal: Animal;
+  onSelect: (selection: AnimalSelection) => void;
   onRegisterDeath: (animal: Animal) => void;
   onDeactivate: (animal: Animal) => void | Promise<void>;
 }) {
@@ -454,13 +477,13 @@ function AnimalActionsMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
         <DropdownMenuItem
-          render={<Link href={`/animals/detail?id=${animal.id}`} />}
+          onClick={() => onSelect({ id: animal.id, mode: "detail" })}
         >
           <Eye />
           <T text="Ver" />
         </DropdownMenuItem>
         <DropdownMenuItem
-          render={<Link href={`/animals/edit?id=${animal.id}`} />}
+          onClick={() => onSelect({ id: animal.id, mode: "edit" })}
         >
           <Pencil />
           <T text="Editar" />
