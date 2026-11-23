@@ -1,7 +1,6 @@
 FROM journeyapps/powersync-service:latest
 
-WORKDIR /config
-COPY service.yaml sync-config.yaml ./
+COPY service.yaml sync-config.yaml /config/
 ENV POWERSYNC_CONFIG_PATH=/config/service.yaml PS_PORT=8080
 EXPOSE 8080
 
