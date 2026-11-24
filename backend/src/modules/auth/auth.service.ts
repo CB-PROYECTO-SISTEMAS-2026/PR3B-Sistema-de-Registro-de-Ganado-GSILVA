@@ -154,7 +154,11 @@ export class AuthService {
     });
 
     const resetUrl = `${env.frontendUrl}/reset-password?token=${rawToken}`;
-    await this.mailService.sendPasswordResetEmail(user.email, resetUrl);
+    await this.mailService.sendPasswordResetEmail(
+      user.email,
+      resetUrl,
+      user.firstName,
+    );
   }
 
   async resetPassword(rawToken: string, newPassword: string): Promise<void> {

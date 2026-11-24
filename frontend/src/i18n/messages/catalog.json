@@ -1164,5 +1164,11 @@
   "Límite:": "Deadline:",
   "Animal:": "Animal:",
   "Padre:": "Sire:",
-  "Activar": "Enable"
+  "Activar": "Enable",
+  "Generando...": "Generating...",
+  "Ingrese un rango válido (Desde debe ser mayor o igual a 1 y menor o igual a Hasta).": "Enter a valid range (From must be at least 1 and less than or equal to To).",
+  "Puedes generar hasta 500 animales a la vez.": "You can generate up to 500 animals at a time.",
+  "Superaste el límite de animales de tu plan actual.": "You exceeded the animal limit for your current plan.",
+  "Los aretes de ese rango ya estaban registrados.": "The ear tags in that range were already registered.",
+  "No se pudieron generar los registros de animales.": "Could not generate the animal records."
 }

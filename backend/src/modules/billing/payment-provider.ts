@@ -1,10 +1,19 @@
 import type { BillingPeriod, PaymentStatus, SubscriptionStatus } from '../../generated/prisma/enums';
 
+export interface PriceSpec {
+  priceKey: string;
+  planKey: string;
+  planName: string;
+  unitAmountCents: number;
+  interval: 'month' | 'year';
+}
+
 export interface CheckoutRequest {
   ownerId: string;
   email: string;
   customerId: string | null;
   priceKey: string;
+  priceSpec?: PriceSpec;
   billingPeriod: BillingPeriod;
   successUrl: string;
   cancelUrl: string;
@@ -14,7 +23,8 @@ export interface PortalRequest {
   customerId: string;
   returnUrl: string;
   availablePriceKeys: string[];
-  change?: { subscriptionId: string; priceKey: string };
+  availablePriceSpecs?: PriceSpec[];
+  change?: { subscriptionId: string; priceKey: string; priceSpec?: PriceSpec };
 }
 
 export interface ProviderSubscription {
@@ -39,4 +49,12 @@ export abstract class PaymentProvider {
   abstract createPortal(request: PortalRequest): Promise<string>;
   abstract parseWebhook(rawBody: Buffer, signature: string): ProviderEvent;
   abstract getSubscription(subscriptionId: string): Promise<ProviderSubscription>;
+
+  async findLatestCustomerSubscription(_params: {
+    customerId: string | null;
+    email: string;
+    ownerId: string;
+  }): Promise<ProviderSubscription | null> {
+    return null;
+  }
 }

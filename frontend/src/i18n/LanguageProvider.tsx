@@ -357,6 +357,18 @@ function translateDynamicPattern(
   if ((m = text.match(/^Consultando datos \((.+)\)…$/))) {
     return `Querying data (${m[1]})…`;
   }
+  if ((m = text.match(/^Se generaron (\d+) animales correctamente\.$/))) {
+    return `${m[1]} ${m[1] === "1" ? "animal generated" : "animals generated"} successfully.`;
+  }
+  if ((m = text.match(/^Se importaron (\d+) animales correctamente\.$/))) {
+    return `${m[1]} ${m[1] === "1" ? "animal imported" : "animals imported"} successfully.`;
+  }
+  if ((m = text.match(/^No existe el precio (.+) en Stripe$/))) {
+    return `Price ${m[1]} does not exist in Stripe`;
+  }
+  if ((m = text.match(/^Caravana repetida en las filas (.+)$/))) {
+    return `Duplicate ear tag in rows ${m[1]}`;
+  }
 
   return null;
 }
