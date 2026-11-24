@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { farmIdOf } from "@/features/auth/farm";
 import { ApiError } from "@/lib/api/client";
 import { listCorralsRequest } from "@/features/corrals/api";
 import type { Corral } from "@/features/corrals/types";
@@ -49,6 +50,102 @@ import {
   savePregnancyCheckOffline,
   savePregnancyLossOffline,
 } from "../offline";
+import type { CommonPowerSyncDatabase } from "@powersync/web";
+
+async function listBreedingsLocal(
+  db: CommonPowerSyncDatabase,
+): Promise<BreedingRecord[]> {
+  const rows = await db.getAll<{
+    id: string;
+    type: string | null;
+    date: string | null;
+    dueDate: string | null;
+    pregnancyState: string | null;
+    motherId: string | null;
+    motherTag: string | null;
+    motherName: string | null;
+    fatherId: string | null;
+    fatherTag: string | null;
+    fatherName: string | null;
+  }>(
+    `SELECT
+       b.id,
+       b.type,
+       b.date,
+       b.dueDate,
+       b.pregnancyState,
+       b.motherId,
+       m.tag AS motherTag,
+       m.name AS motherName,
+       b.fatherId,
+       f.tag AS fatherTag,
+       f.name AS fatherName
+     FROM Breeding b
+     LEFT JOIN Animal m ON m.id = b.motherId
+     LEFT JOIN Animal f ON f.id = b.fatherId
+     ORDER BY b.date DESC`,
+  );
+  return rows
+    .filter((row) => row.motherId)
+    .map((row) => ({
+      id: row.id,
+      type:
+        row.type === "NATURAL_MATING"
+          ? "NATURAL_MATING"
+          : "ARTIFICIAL_INSEMINATION",
+      date: (row.date ?? "").slice(0, 10),
+      dueDate: row.dueDate ? row.dueDate.slice(0, 10) : null,
+      pregnancyState: (row.pregnancyState as BreedingRecord["pregnancyState"]) ||
+        "SERVICE_RECORDED",
+      Mother: {
+        id: row.motherId!,
+        tag: row.motherTag ?? "—",
+        name: row.motherName,
+      },
+      Father: row.fatherId
+        ? {
+            id: row.fatherId,
+            tag: row.fatherTag ?? "—",
+            name: row.fatherName,
+          }
+        : null,
+    }));
+}
+
+async function listCorralsLocal(
+  db: CommonPowerSyncDatabase,
+): Promise<Corral[]> {
+  const rows = await db.getAll<{
+    id: string;
+    name: string;
+    size: number | null;
+    capacity: number | null;
+    status: string | null;
+    registerDate: string | null;
+    lastUpdate: string | null;
+    userId: string | null;
+  }>(
+    `SELECT id, name, size, capacity, status, registerDate, lastUpdate, userId
+     FROM Corral
+     WHERE status IS NULL OR status = 'ACTIVE'
+     ORDER BY name COLLATE NOCASE`,
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    size: Number(row.size ?? 0),
+    capacity: Number(row.capacity ?? 0),
+    status: row.status === "INACTIVE" ? "INACTIVE" : "ACTIVE",
+    registerDate: row.registerDate ?? "",
+    lastUpdate: row.lastUpdate ?? row.registerDate ?? "",
+    userId: row.userId ?? undefined,
+    animalesActuales: 0,
+    males: 0,
+    females: 0,
+    capacidadDisponible: Number(row.capacity ?? 0),
+    ocupacionPorcentaje: 0,
+  }));
+}
 
 interface ReproductiveRegistrationDialogProps {
   open: boolean;
@@ -69,6 +166,7 @@ const lossLabels = {
 
 function categoryForRecordType(type: RecordType): ActivityCategory {
   if (type === "calving") return "CALVING";
+  if (type === "loss") return "PREGNANCY_LOSS";
   return "PREGNANCY_CHECK";
 }
 
@@ -129,6 +227,12 @@ export function ReproductiveRegistrationDialog({
     if (pendingActivity.category === "CALVING") {
       setRecordType("calving");
       setWizardStep("specific");
+    } else if (pendingActivity.category === "PREGNANCY_LOSS") {
+      setRecordType("loss");
+      setWizardStep("specific");
+    } else if (pendingActivity.category === "PREGNANCY_CHECK") {
+      setRecordType("check");
+      setWizardStep("specific");
     } else {
       setRecordType(null);
       setWizardStep("common");
@@ -136,26 +240,66 @@ export function ReproductiveRegistrationDialog({
   }, [open, pendingActivity]);
 
   useEffect(() => {
-    if (!open || !token) return;
+    if (!open) return;
     let cancelled = false;
     async function loadOptions() {
       setIsLoading(true);
       setError(null);
       try {
-        const [breedingList, corralList] = await Promise.all([
-          listBreedingsRequest(token!),
-          listCorralsRequest(token!),
-        ]);
+        let breedingList: BreedingRecord[] = [];
+        let corralList: Corral[] = [];
+
+        // Local-first: SQLite funciona online y offline.
+        if (db) {
+          [breedingList, corralList] = await Promise.all([
+            listBreedingsLocal(db),
+            listCorralsLocal(db),
+          ]);
+        }
+
+        if (
+          token &&
+          !offline &&
+          (breedingList.length === 0 || corralList.length === 0)
+        ) {
+          const [apiBreedings, apiCorrals] = await Promise.all([
+            breedingList.length === 0
+              ? listBreedingsRequest(token)
+              : Promise.resolve(breedingList),
+            corralList.length === 0
+              ? listCorralsRequest(token).then((response) => response.items)
+              : Promise.resolve(corralList),
+          ]);
+          breedingList = apiBreedings;
+          corralList = apiCorrals;
+        }
+
+        if (!db && !token) {
+          throw new Error(
+            "No hay sesión ni base local para cargar servicios reproductivos.",
+          );
+        }
+
         if (!cancelled) {
           setBreedings(breedingList);
-          setCorrals(corralList.items);
+          setCorrals(corralList);
+          if (
+            breedingList.length === 0 &&
+            (offline || !token) &&
+            db
+          ) {
+            // Sin error rojo: el mensaje del grid ya indica registrar inseminación.
+            setError(null);
+          }
         }
       } catch (err) {
         if (!cancelled) {
           setError(
             err instanceof ApiError
               ? err.message
-              : "No se pudieron cargar los servicios reproductivos.",
+              : err instanceof Error
+                ? err.message
+                : "No se pudieron cargar los servicios reproductivos.",
           );
         }
       } finally {
@@ -166,7 +310,7 @@ export function ReproductiveRegistrationDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, token]);
+  }, [open, token, offline, db]);
 
   const selectedBreeding = breedings.find(
     (breeding) => breeding.id === breedingId,
@@ -346,7 +490,7 @@ export function ReproductiveRegistrationDialog({
     setError(null);
     try {
       const category = categoryForRecordType(recordType);
-      const ownerId = user?.id;
+      const farmId = user ? farmIdOf(user) : undefined;
       const fields = {
         ...activityFields,
         responsibleId:
@@ -356,8 +500,8 @@ export function ReproductiveRegistrationDialog({
           user?.id ||
           "",
       };
-      if (db && ownerId) {
-        await savePendingActivityOffline(db, ownerId, category, fields);
+      if (db && farmId) {
+        await savePendingActivityOffline(db, farmId, category, fields);
       } else if (token && !offline) {
         await createActivity(token, {
           ...activityFieldsPayload(fields),
@@ -405,12 +549,13 @@ export function ReproductiveRegistrationDialog({
     setIsSubmitting(true);
     setError(null);
     try {
-      const ownerId = user?.id;
+      const farmId = user ? farmIdOf(user) : undefined;
       const motherId = selectedBreeding?.Mother.id;
       const activityPayload = {
         ...activityFieldsPayload(activityFields),
         ...(completingId ? { id: completingId } : {}),
       };
+      const useLocal = Boolean(db && farmId && motherId);
 
       if (recordType === "calving") {
         const normalizedCalves = calves.map((calf) => ({
@@ -421,8 +566,8 @@ export function ReproductiveRegistrationDialog({
         if (normalizedCalves.some((calf) => !calf.tag)) {
           throw new Error("Cada ternero debe tener una identificación.");
         }
-        if ((!token || offline) && db && ownerId && motherId) {
-          await saveCalvingOffline(db, ownerId, activityFields, {
+        if (useLocal && db && farmId && motherId) {
+          await saveCalvingOffline(db, farmId, activityFields, {
             breedingId,
             motherId,
             date,
@@ -431,7 +576,7 @@ export function ReproductiveRegistrationDialog({
             calves: normalizedCalves,
             existingActivityId: completingId,
           });
-        } else if (token) {
+        } else if (token && !offline) {
           await createCalvingRequest(token, {
             ...activityPayload,
             breedingId,
@@ -444,8 +589,8 @@ export function ReproductiveRegistrationDialog({
           throw new Error("No hay sesión ni base local para guardar offline.");
         }
       } else if (recordType === "check") {
-        if ((!token || offline) && db && ownerId && motherId) {
-          await savePregnancyCheckOffline(db, ownerId, activityFields, {
+        if (useLocal && db && farmId && motherId) {
+          await savePregnancyCheckOffline(db, farmId, activityFields, {
             breedingId,
             motherId,
             date,
@@ -454,7 +599,7 @@ export function ReproductiveRegistrationDialog({
             observation: observation || undefined,
             existingActivityId: completingId,
           });
-        } else if (token) {
+        } else if (token && !offline) {
           await createPregnancyCheckRequest(token, {
             ...activityPayload,
             breedingId,
@@ -467,8 +612,8 @@ export function ReproductiveRegistrationDialog({
           throw new Error("No hay sesión ni base local para guardar offline.");
         }
       } else {
-        if ((!token || offline) && db && ownerId && motherId) {
-          await savePregnancyLossOffline(db, ownerId, activityFields, {
+        if (useLocal && db && farmId && motherId) {
+          await savePregnancyLossOffline(db, farmId, activityFields, {
             breedingId,
             motherId,
             date,
@@ -477,7 +622,7 @@ export function ReproductiveRegistrationDialog({
             observation: observation || undefined,
             existingActivityId: completingId,
           });
-        } else if (token) {
+        } else if (token && !offline) {
           await createPregnancyLossRequest(token, {
             ...activityPayload,
             breedingId,
@@ -491,7 +636,11 @@ export function ReproductiveRegistrationDialog({
         }
       }
       window.dispatchEvent(new Event("arreo:activities-changed"));
-      await onSuccess();
+      try {
+        await onSuccess();
+      } catch {
+        /* el listado puede fallar sin red */
+      }
       close(false);
     } catch (err) {
       setError(
@@ -729,7 +878,15 @@ export function ReproductiveRegistrationDialog({
                   </p>
                 )}
                 <label className="block text-sm font-medium">
-                  <T text="Fecha" />
+                  <T
+                    text={
+                      recordType === "calving"
+                        ? "Fecha de parto"
+                        : recordType === "check"
+                          ? "Fecha de detección"
+                          : "Fecha de pérdida"
+                    }
+                  />
                   <span className="text-destructive">*</span>
                   <input
                     required

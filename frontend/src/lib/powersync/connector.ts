@@ -4,7 +4,7 @@ import {
   type PowerSyncBackendConnector,
   UpdateType,
 } from "@powersync/web";
-import { API_URL } from "@/lib/api/client";
+import { API_URL, ApiError, apiFetch } from "@/lib/api/client";
 import { resolveCorralForUpload } from "@/features/corrals/capacity";
 import { getPowerSyncAccessToken } from "./access-token";
 
@@ -15,25 +15,37 @@ export class BackendConnector implements PowerSyncBackendConnector {
       return null;
     }
 
-    const response = await fetch(`${API_URL}/auth/powersync-token`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      credentials: "include",
-    });
-    if (!response.ok) {
-      throw new Error(`API GET /auth/powersync-token → ${response.status}`);
+    try {
+      // apiFetch renueva la sesión ante 401 (mismo camino que el resto de la app).
+      const { endpoint, token } = await apiFetch<{
+        endpoint: string;
+        token: string;
+      }>("/auth/powersync-token", { token: accessToken });
+      return { endpoint, token };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        // Sesión inválida: PowerSync espera a un nuevo access token.
+        return null;
+      }
+      if (error instanceof ApiError && error.status === 0) {
+        throw new Error(
+          `No se pudo conectar con ${API_URL} para obtener credenciales PowerSync.`,
+        );
+      }
+      throw error;
     }
-
-    const { endpoint, token } = (await response.json()) as {
-      endpoint: string;
-      token: string;
-    };
-    return { endpoint, token };
   }
 
   async uploadData(database: CommonPowerSyncDatabase): Promise<void> {
     const transaction = await database.getNextCrudTransaction();
     if (!transaction) {
       return;
+    }
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      throw new Error(
+        "Sin conexión: la vacuna y demás cambios quedan locales hasta recuperar red.",
+      );
     }
 
     const apiUrl = API_URL;
@@ -73,10 +85,16 @@ export class BackendConnector implements PowerSyncBackendConnector {
             // User es solo lectura (sync); detalles clínicos van con el padre.
             continue;
           }
+          // Terneros del parto: van en POST/PATCH de Calving (opData a veces no trae calvingId).
+          if (op.table === "Animal" && (await animalBelongsToCalving(database, op.id, record))) {
+            continue;
+          }
 
           // Activity cubierta por el registro clínico 1:1 (mismo id).
           if (op.table === "Activity") {
-            const covered = await hasClinicalChild(database, op.id);
+            const covered =
+              (await hasClinicalChild(database, op.id)) ||
+              clinicalPutInCrud(transaction.crud, op.id);
             if (covered) continue;
           }
 
@@ -127,13 +145,26 @@ export class BackendConnector implements PowerSyncBackendConnector {
             continue;
           }
           if (op.table === "Vaccine") {
-            await request(apiUrl, accessToken, "POST", "/vaccinations/vaccines", {
-              id: op.id,
-              name: record.name,
-              dose: record.dose,
-              administrationRoute: record.administrationRoute,
-              type: record.type,
-            });
+            try {
+              await request(apiUrl, accessToken, "POST", "/vaccinations/vaccines", {
+                id: op.id,
+                name: record.name,
+                dose: record.dose,
+                administrationRoute: record.administrationRoute,
+                description:
+                  typeof record.type === "string" ? record.type : undefined,
+              });
+            } catch (error) {
+              const message = error instanceof Error ? error.message : "";
+              // Nombre duplicado: la vacuna ya está en el servidor.
+              if (message.includes("→ 409")) {
+                console.warn(
+                  `Vaccine ${op.id} ya existe en el servidor; se omite el alta local.`,
+                );
+                continue;
+              }
+              throw error;
+            }
             continue;
           }
           // Calving / PregnancyCheck / PregnancyLoss: subir vía Activity genérica ya hecha
@@ -150,26 +181,48 @@ export class BackendConnector implements PowerSyncBackendConnector {
           if (op.table === "Death") {
             await ensureAnimalExists(database, apiUrl, accessToken, String(record.animalId ?? ""));
           }
-          const status = await request(
-            apiUrl,
-            accessToken,
-            "POST",
-            tableToPath(op.table),
-            toCreateBody(op.table, record),
-          );
-          if (status === 409 && op.table === "Animal") {
-            console.warn(`Animal ${op.id} rechazado por identificación duplicada; se descarta la copia local`);
-            await database.execute("DELETE FROM Animal WHERE id = ?", [op.id]);
-          }
-          if (status === 404 && op.table === "Death") {
-            await ensureAnimalExists(database, apiUrl, accessToken, String(record.animalId ?? ""));
-            await request(
+          try {
+            const status = await request(
               apiUrl,
               accessToken,
               "POST",
-              "/deaths",
-              toCreateBody("Death", record),
+              tableToPath(op.table),
+              toCreateBody(op.table, record),
             );
+            if (status === 409 && op.table === "Animal") {
+              console.warn(`Animal ${op.id} rechazado por identificación duplicada; se descarta la copia local`);
+              await database.execute("DELETE FROM Animal WHERE id = ?", [op.id]);
+            }
+            if (status === 404 && op.table === "Death") {
+              await ensureAnimalExists(database, apiUrl, accessToken, String(record.animalId ?? ""));
+              await request(
+                apiUrl,
+                accessToken,
+                "POST",
+                "/deaths",
+                toCreateBody("Death", record),
+              );
+            }
+          } catch (error) {
+            // Cola vieja: Activity genérica falló pero el clínico ya existe / se sube aparte.
+            if (
+              op.table === "Activity" &&
+              ((await hasClinicalChild(database, op.id)) ||
+                clinicalPutInCrud(transaction.crud, op.id))
+            ) {
+              console.warn(
+                `Activity ${op.id} POST omitido tras error; queda cubierta por registro clínico.`,
+                error,
+              );
+              continue;
+            }
+            const message = error instanceof Error ? error.message : String(error);
+            // Ternero/animal con fecha futura u otra regla: no bloquear la cola.
+            if (op.table === "Animal" && message.includes("→ 400")) {
+              console.warn(`Animal ${op.id} POST omitido (validación):`, message);
+              continue;
+            }
+            throw error;
           }
         } else if (op.op === UpdateType.PATCH) {
           if (
@@ -250,6 +303,12 @@ export class BackendConnector implements PowerSyncBackendConnector {
             );
             continue;
           }
+          if (
+            op.table === "Animal" &&
+            (await animalBelongsToCalving(database, op.id, record))
+          ) {
+            continue;
+          }
           const status = await request(
             apiUrl,
             accessToken,
@@ -268,6 +327,7 @@ export class BackendConnector implements PowerSyncBackendConnector {
             continue;
           }
           if (op.table === "Animal") {
+            if (record.calvingId) continue;
             const status = await request(apiUrl, accessToken, "PATCH", `/animals/${op.id}`, {
               status: "INACTIVE",
             });
@@ -322,7 +382,17 @@ export class BackendConnector implements PowerSyncBackendConnector {
 
       await transaction.complete();
     } catch (error) {
-      console.error("PowerSync upload falló; se reintenta", error);
+      const message = error instanceof Error ? error.message : String(error);
+      const waitingForNetwork =
+        (typeof navigator !== "undefined" && !navigator.onLine) ||
+        /Sin conexión|no disponible|Failed to fetch|NetworkError|→ 503|→ 502/i.test(
+          message,
+        );
+      if (waitingForNetwork) {
+        console.warn("PowerSync: sync en espera de red.", message);
+      } else {
+        console.error("PowerSync upload falló; se reintenta", error);
+      }
       throw error;
     }
   }
@@ -361,6 +431,39 @@ function crudDeletesId(
       entry.op === UpdateType.DELETE &&
       entry.id === id,
   );
+}
+
+const CLINICAL_PUT_TABLES = new Set([
+  "Vaccination",
+  "Weighting",
+  "Breeding",
+  "Calving",
+  "PregnancyCheck",
+  "PregnancyLoss",
+]);
+
+/** Evita POST /activities cuando el clínico viaja en la misma cola CRUD. */
+function clinicalPutInCrud(crud: CrudEntry[], activityId: string) {
+  return crud.some((entry) => {
+    if (entry.op !== UpdateType.PUT) return false;
+    if (entry.table === "PregnancyLoss") {
+      return String(entry.opData?.activityId ?? "") === activityId;
+    }
+    return CLINICAL_PUT_TABLES.has(entry.table) && entry.id === activityId;
+  });
+}
+
+async function animalBelongsToCalving(
+  database: CommonPowerSyncDatabase,
+  animalId: string,
+  record: Record<string, unknown>,
+) {
+  if (typeof record.calvingId === "string" && record.calvingId) return true;
+  const row = await database.getOptional<{ calvingId: string | null }>(
+    "SELECT calvingId FROM Animal WHERE id = ?",
+    [animalId],
+  );
+  return Boolean(row?.calvingId);
 }
 
 async function hasClinicalChild(database: CommonPowerSyncDatabase, activityId: string) {
@@ -451,11 +554,15 @@ async function uploadVaccination(
   );
   await request(apiUrl, accessToken, "POST", "/vaccinations", {
     ...fields,
-    animalIds: [record.animalId],
     vaccineId: detail?.vaccineId,
     date: toDateOnly(record.date) ?? record.date,
-    doseAmount: detail?.doseAmount ?? undefined,
     observation: record.observation || undefined,
+    records: [
+      {
+        animalId: record.animalId,
+        doseAmount: detail?.doseAmount ?? undefined,
+      },
+    ],
   });
 }
 
@@ -707,9 +814,21 @@ async function uploadReproductiveUpdate(
       [id],
     );
     if (!calving) return;
+    const calves = await database.getAll<{
+      id: string;
+      tag: string;
+      name: string | null;
+      gender: string | null;
+    }>("SELECT id, tag, name, gender FROM Animal WHERE calvingId = ?", [id]);
     await request(apiUrl, accessToken, "PATCH", `/reproductive-records/calvings/${id}`, {
       date: toDateOnly(calving.date) ?? calving.date,
       observation: calving.observation || undefined,
+      calves: calves.map((calf) => ({
+        id: calf.id,
+        tag: calf.tag,
+        name: calf.name || undefined,
+        gender: calf.gender === "FEMALE" ? "FEMALE" : "MALE",
+      })),
     });
     return;
   }
@@ -1032,12 +1151,19 @@ async function request(
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`${apiUrl}${path}`, {
-    method,
-    headers,
-    credentials: "include",
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${apiUrl}${path}`, {
+      method,
+      headers,
+      credentials: "include",
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new Error(
+      `Sin conexión con ${apiUrl}${path}; se reintentará al recuperar red.`,
+    );
+  }
 
   if (
     response.ok ||
@@ -1049,6 +1175,17 @@ async function request(
   }
 
   const details = await response.text().catch(() => "");
+  const unavailable =
+    response.status === 502 ||
+    response.status === 503 ||
+    /Base de datos no disponible|Can't reach database server/i.test(details);
+
+  if (unavailable) {
+    throw new Error(
+      `API temporalmente no disponible (${method} ${path}); se reintentará.`,
+    );
+  }
+
   // Incluir status en el mensaje para que uploadClinicalPatch pueda filtrar 400.
   throw new Error(
     `API ${method} ${path} → ${response.status}${details ? `: ${details}` : ""}`,

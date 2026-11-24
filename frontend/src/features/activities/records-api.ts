@@ -37,7 +37,20 @@ export function createCalvingRequest(token: string, payload: ActivityFieldsValue
   return apiFetch<{ id: string }>("/reproductive-records/calvings", { method: "POST", body: payload, token });
 }
 
-export function updateCalvingRequest(token: string, id: string, payload: { date: string; observation?: string }) {
+export function updateCalvingRequest(
+  token: string,
+  id: string,
+  payload: {
+    date: string;
+    observation?: string;
+    calves?: Array<{
+      id?: string;
+      tag: string;
+      name?: string;
+      gender: "MALE" | "FEMALE";
+    }>;
+  },
+) {
   return apiFetch(`/reproductive-records/calvings/${id}`, { method: "PATCH", body: payload, token });
 }
 
@@ -137,11 +150,10 @@ export function createVaccineRequest(
 export function createVaccinationRequest(
   token: string,
   payload: ActivityFieldsValue & {
-    animalIds: string[];
     vaccineId: string;
     date: string;
-    doseAmount?: number;
     observation?: string;
+    records: Array<{ animalId: string; doseAmount?: number }>;
   },
 ) {
   return apiFetch<{ successCount: number }>("/vaccinations", {

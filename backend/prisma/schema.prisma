@@ -574,6 +574,7 @@ enum ActivityCategory {
   VACCINATION
   CALVING
   INSEMINATION
+  PREGNANCY_LOSS
 }
 
 enum BreedingType {

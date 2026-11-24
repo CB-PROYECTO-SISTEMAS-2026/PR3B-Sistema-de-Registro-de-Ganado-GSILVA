@@ -6,7 +6,8 @@ export type ActivityCategory =
   | "PREGNANCY_CHECK"
   | "VACCINATION"
   | "CALVING"
-  | "INSEMINATION";
+  | "INSEMINATION"
+  | "PREGNANCY_LOSS";
 export type ActivityStatus = "PENDING" | "COMPLETED" | "CANCELLED";
 
 export interface Activity {

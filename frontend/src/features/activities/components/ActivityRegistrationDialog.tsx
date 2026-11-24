@@ -11,7 +11,6 @@ import {
 
 import {
   ArrowLeft,
-  CalendarDays,
   Check,
   Dna,
   FileSpreadsheet,
@@ -19,7 +18,9 @@ import {
   Plus,
   Scale,
   Syringe,
+  Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { PowerSyncContext } from "@powersync/react";
@@ -38,6 +39,7 @@ import { isAssigningToOther } from "../assign";
 import {
   saveInseminationOffline,
   savePendingActivityOffline,
+  saveVaccineOffline,
   saveVaccinationOffline,
   saveWeightingOffline,
 } from "../offline";
@@ -93,6 +95,12 @@ function categoryFromStage(stage: Stage): ActivityCategory | null {
   return null;
 }
 
+function suggestedDoseOf(vaccine?: VaccineOption | null): string {
+  if (!vaccine?.dose) return "";
+  const numeric = Number.parseFloat(String(vaccine.dose).replace(",", "."));
+  return Number.isFinite(numeric) && numeric > 0 ? String(numeric) : "";
+}
+
 export function ActivityRegistrationDialog({
   open,
   onOpenChange,
@@ -123,7 +131,8 @@ export function ActivityRegistrationDialog({
   const [breedingType, setBreedingType] =
     useState<BreedingServiceType>("ARTIFICIAL_INSEMINATION");
   const [date, setDate] = useState(() => activityToday());
-  const [doseAmount, setDoseAmount] = useState("");
+  const [doses, setDoses] = useState<Record<string, string>>({});
+  const [addVaccinationAnimalId, setAddVaccinationAnimalId] = useState("");
   const [observation, setObservation] = useState("");
   const [search, setSearch] = useState("");
   const [showVaccineForm, setShowVaccineForm] = useState(false);
@@ -155,6 +164,13 @@ export function ActivityRegistrationDialog({
       expirationDate: pendingActivity.expirationDate?.slice(0, 10) ?? "",
       responsibleId: pendingActivity.responsibleId ?? "",
     });
+    if (pendingActivity.Animal?.id) {
+      const animalId = pendingActivity.Animal.id;
+      setSelectedAnimalIds([animalId]);
+      setDoses((current) =>
+        current[animalId] !== undefined ? current : { ...current, [animalId]: "" },
+      );
+    }
   }, [open, pendingActivity]);
 
   useEffect(() => {
@@ -353,6 +369,8 @@ export function ActivityRegistrationDialog({
       setFatherId("");
       setBreedingType("ARTIFICIAL_INSEMINATION");
       setWeights({});
+      setDoses({});
+      setAddVaccinationAnimalId("");
       setObservation("");
       setSearch("");
       setError(null);
@@ -411,20 +429,26 @@ export function ActivityRegistrationDialog({
       return;
     }
     if (wizardStep === "specific") {
-      if (
-        stage === "vaccination" &&
-        (!selectedVaccineId || !selectedAnimalIds.length)
-      ) {
-        setError("Selecciona una vacuna y al menos un animal.");
-        return;
-      }
-      if (
-        completingId &&
-        stage === "vaccination" &&
-        selectedAnimalIds.length !== 1
-      ) {
-        setError("Al completar una tarea asignada, selecciona un solo animal.");
-        return;
+      if (stage === "vaccination") {
+        if (!selectedVaccineId || !selectedAnimalIds.length) {
+          setError("Selecciona una vacuna y al menos un animal.");
+          return;
+        }
+        const doseRecords = selectedAnimalIds.map((animalId) => ({
+          animalId,
+          doseAmount: Number(doses[animalId]),
+        }));
+        if (
+          doseRecords.some(
+            (record) =>
+              !Number.isFinite(record.doseAmount) || record.doseAmount <= 0,
+          )
+        ) {
+          setError(
+            "Ingresa una dosis mayor a cero para cada animal seleccionado.",
+          );
+          return;
+        }
       }
       if (
         stage === "insemination" &&
@@ -548,6 +572,28 @@ export function ActivityRegistrationDialog({
     );
   }
 
+  const selectedVaccine = vaccines.find(
+    (vaccine) => vaccine.id === selectedVaccineId,
+  );
+  const availableVaccinationAnimals = animals.filter(
+    (animal) => !selectedAnimalIds.includes(animal.id),
+  );
+
+  function defaultDoseForAnimal() {
+    return suggestedDoseOf(selectedVaccine);
+  }
+
+  function removeVaccinationAnimal(animalId: string) {
+    setSelectedAnimalIds((current) =>
+      current.filter((id) => id !== animalId),
+    );
+    setDoses((current) => {
+      const next = { ...current };
+      delete next[animalId];
+      return next;
+    });
+  }
+
   function openInsemination() {
     setReproductiveOpen(false);
     pickStage("insemination");
@@ -556,7 +602,6 @@ export function ActivityRegistrationDialog({
   }
 
   async function handleCreateVaccine() {
-    if (!token) return;
     if (!customVaccine.name.trim()) {
       setError("El nombre de la vacuna es obligatorio.");
       return;
@@ -564,13 +609,25 @@ export function ActivityRegistrationDialog({
     setIsSubmitting(true);
     setError(null);
     try {
-      const vaccine = await createVaccineRequest(token, {
-        name: customVaccine.name,
-        lot: null,
-        dose: customVaccine.dose || null,
-        administrationRoute: customVaccine.administrationRoute || null,
-        description: null,
-      });
+      const farmId = user ? farmIdOf(user) : undefined;
+      let vaccine: VaccineOption;
+      if (db && farmId) {
+        vaccine = await saveVaccineOffline(db, farmId, {
+          name: customVaccine.name,
+          dose: customVaccine.dose || null,
+          administrationRoute: customVaccine.administrationRoute || null,
+        });
+      } else if (token && !offline) {
+        vaccine = await createVaccineRequest(token, {
+          name: customVaccine.name,
+          lot: null,
+          dose: customVaccine.dose || null,
+          administrationRoute: customVaccine.administrationRoute || null,
+          description: null,
+        });
+      } else {
+        throw new Error("No hay sesión ni base local para guardar la vacuna.");
+      }
       setVaccines((current) =>
         [...current, vaccine].sort((left, right) =>
           left.name.localeCompare(right.name),
@@ -585,7 +642,11 @@ export function ActivityRegistrationDialog({
       setShowVaccineForm(false);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "No se pudo guardar la vacuna.",
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "No se pudo guardar la vacuna.",
       );
     } finally {
       setIsSubmitting(false);
@@ -607,6 +668,19 @@ export function ActivityRegistrationDialog({
       setError("Selecciona una vacuna y al menos un animal.");
       return;
     }
+    const doseRecords = selectedAnimalIds.map((animalId) => ({
+      animalId,
+      doseAmount: Number(doses[animalId]),
+    }));
+    if (
+      doseRecords.some(
+        (record) =>
+          !Number.isFinite(record.doseAmount) || record.doseAmount <= 0,
+      )
+    ) {
+      setError("Ingresa una dosis mayor a cero para cada animal seleccionado.");
+      return;
+    }
     setIsSubmitting(true);
     setError(null);
     try {
@@ -617,12 +691,12 @@ export function ActivityRegistrationDialog({
       };
       if (db && farmId) {
         const batchId = crypto.randomUUID();
-        for (const [index, animalId] of selectedAnimalIds.entries()) {
+        for (const [index, record] of doseRecords.entries()) {
           await saveVaccinationOffline(db, farmId, activityFields, {
-            animalId,
+            animalId: record.animalId,
             vaccineId: selectedVaccineId,
             date,
-            doseAmount: doseAmount ? Number(doseAmount) : undefined,
+            doseAmount: record.doseAmount,
             observation: observation || undefined,
             existingActivityId:
               completingId && index === 0 ? completingId : undefined,
@@ -632,11 +706,10 @@ export function ActivityRegistrationDialog({
       } else if (token && !offline) {
         await createVaccinationRequest(token, {
           ...activityPayload,
-          animalIds: selectedAnimalIds,
           vaccineId: selectedVaccineId,
           date,
-          doseAmount: doseAmount ? Number(doseAmount) : undefined,
           observation: observation || undefined,
+          records: doseRecords,
         });
       } else {
         setError("No hay sesión ni base local para guardar offline.");
@@ -1250,18 +1323,35 @@ export function ActivityRegistrationDialog({
                     <h3 className="text-sm font-semibold">
                       <T text="Datos específicos del registro" />
                     </h3>
-                    <div className="grid gap-4 md:grid-cols-2">
-                      <label className="space-y-1.5 text-sm font-medium">
+                    <p className="text-xs text-muted-foreground">
+                      <T text="Una vacuna y fecha para uno o varios animales." />
+                    </p>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <label className="space-y-1.5 text-sm font-medium sm:col-span-2">
                         <T text="Vacuna" />
                         <span className="text-destructive">*</span>
                         <span className="flex gap-2">
                           <select
                             required
                             value={selectedVaccineId}
-                            onChange={(event) =>
-                              setSelectedVaccineId(event.target.value)
-                            }
-                            className="h-11 min-w-0 flex-1 rounded-md border bg-background px-3 font-normal"
+                            onChange={(event) => {
+                              const nextId = event.target.value;
+                              setSelectedVaccineId(nextId);
+                              const suggested = suggestedDoseOf(
+                                vaccines.find((item) => item.id === nextId),
+                              );
+                              if (!suggested) return;
+                              setDoses((current) => {
+                                const next = { ...current };
+                                for (const animalId of selectedAnimalIds) {
+                                  if (!next[animalId]?.trim()) {
+                                    next[animalId] = suggested;
+                                  }
+                                }
+                                return next;
+                              });
+                            }}
+                            className="mt-0 h-11 min-w-0 flex-1 rounded-md border bg-background px-3 font-normal"
                           >
                             <option value="">
                               <T text="Seleccionar vacuna" />
@@ -1269,88 +1359,133 @@ export function ActivityRegistrationDialog({
                             {vaccines.map((vaccine) => (
                               <option key={vaccine.id} value={vaccine.id}>
                                 {vaccine.name}
+                                {vaccine.dose ? ` · ${vaccine.dose}` : ""}
                               </option>
                             ))}
                           </select>
                           <Button
                             type="button"
-                            variant="outline"
+                            variant={showVaccineForm ? "secondary" : "outline"}
                             size="icon"
+                            className="h-11 w-11 shrink-0"
                             title={translate("Agregar vacuna personalizada")}
+                            aria-pressed={showVaccineForm}
                             onClick={() =>
                               setShowVaccineForm((current) => !current)
                             }
                           >
-                            <Plus className="h-4 w-4" />
+                            {showVaccineForm ? (
+                              <X className="h-4 w-4" />
+                            ) : (
+                              <Plus className="h-4 w-4" />
+                            )}
                           </Button>
-                        </span>
-                        <span className="block text-xs font-normal text-muted-foreground">
-                          <T text="Vacunas configuradas para tu granja." />
                         </span>
                       </label>
                       <label className="space-y-1.5 text-sm font-medium">
                         <T text="Fecha de Vacunación" />{" "}
                         <span className="text-destructive">*</span>
-                        <span className="relative block">
-                          <CalendarDays className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                          <input
-                            required
-                            type="date"
-                            min={dateMinimum}
-                            max={deadlineMaximum()}
-                            value={date}
-                            onChange={(event) => setDate(event.target.value)}
-                            className="h-11 w-full rounded-md border bg-background pl-10 pr-3 font-normal"
-                          />
-                        </span>
+                        <input
+                          required
+                          type="date"
+                          min={dateMinimum}
+                          max={deadlineMaximum()}
+                          value={date}
+                          onChange={(event) => setDate(event.target.value)}
+                          className="h-11 w-full rounded-md border bg-background px-3 font-normal"
+                        />
+                      </label>
+                      <label className="space-y-1.5 text-sm font-medium">
+                        <T text="Observaciones" />
+                        <input
+                          value={observation}
+                          onChange={(event) => setObservation(event.target.value)}
+                          className="h-11 w-full rounded-md border bg-background px-3 font-normal"
+                          placeholder={translate("Opcional")}
+                        />
                       </label>
                     </div>
+                    {selectedVaccine &&
+                      (selectedVaccine.administrationRoute ||
+                        selectedVaccine.dose) && (
+                        <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+                          {selectedVaccine.administrationRoute && (
+                            <span className="rounded-md border px-2 py-1">
+                              <T text="Vía:" />{" "}
+                              {selectedVaccine.administrationRoute}
+                            </span>
+                          )}
+                          {selectedVaccine.dose && (
+                            <span className="rounded-md border px-2 py-1">
+                              <T text="Dosis sugerida:" /> {selectedVaccine.dose}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     {showVaccineForm && (
-                      <div className="grid gap-3 rounded-md border bg-muted/20 p-4 sm:grid-cols-2">
-                        <label className="text-sm font-medium">
-                          <T text="Nombre *" />
-                          <input
-                            required
-                            maxLength={80}
-                            value={customVaccine.name}
-                            onChange={(event) =>
-                              setCustomVaccine({
-                                ...customVaccine,
-                                name: event.target.value,
-                              })
-                            }
-                            className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                          />
-                        </label>
-                        <label className="text-sm font-medium">
-                          <T text="Dosis" />
-                          <input
-                            value={customVaccine.dose}
-                            onChange={(event) =>
-                              setCustomVaccine({
-                                ...customVaccine,
-                                dose: event.target.value,
-                              })
-                            }
-                            className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                            placeholder={translate("1 dosis")}
-                          />
-                        </label>
-                        <label className="text-sm font-medium">
-                          <T text="Vía de administración" />
-                          <input
-                            value={customVaccine.administrationRoute}
-                            onChange={(event) =>
-                              setCustomVaccine({
-                                ...customVaccine,
-                                administrationRoute: event.target.value,
-                              })
-                            }
-                            className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                            placeholder={translate("Intramuscular")}
-                          />
-                        </label>
-                        <div className="flex justify-end gap-2 sm:col-span-2">
+                      <div className="space-y-3 rounded-md border border-dashed bg-muted/15 p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-sm font-medium">
+                            <T text="Nueva vacuna de la granja" />
+                          </p>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 px-2"
+                            onClick={() => setShowVaccineForm(false)}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <label className="text-sm font-medium sm:col-span-2">
+                            <T text="Nombre" />
+                            <span className="text-destructive">*</span>
+                            <input
+                              required
+                              maxLength={80}
+                              value={customVaccine.name}
+                              onChange={(event) =>
+                                setCustomVaccine({
+                                  ...customVaccine,
+                                  name: event.target.value,
+                                })
+                              }
+                              className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                              placeholder={translate("Ej. Brucelosis")}
+                            />
+                          </label>
+                          <label className="text-sm font-medium">
+                            <T text="Dosis" />
+                            <input
+                              value={customVaccine.dose}
+                              onChange={(event) =>
+                                setCustomVaccine({
+                                  ...customVaccine,
+                                  dose: event.target.value,
+                                })
+                              }
+                              className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                              placeholder={translate("1 dosis")}
+                            />
+                          </label>
+                          <label className="text-sm font-medium">
+                            <T text="Vía de administración" />
+                            <input
+                              value={customVaccine.administrationRoute}
+                              onChange={(event) =>
+                                setCustomVaccine({
+                                  ...customVaccine,
+                                  administrationRoute: event.target.value,
+                                })
+                              }
+                              className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+                              placeholder={translate("Intramuscular")}
+                            />
+                          </label>
+                        </div>
+                        <div className="flex justify-end gap-2">
                           <Button
                             type="button"
                             variant="outline"
@@ -1370,53 +1505,112 @@ export function ActivityRegistrationDialog({
                         </div>
                       </div>
                     )}
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <label className="text-sm font-medium">
-                        <T text="Dosis aplicada" />
-                        <input
-                          type="number"
-                          min="0.001"
-                          step="0.001"
-                          value={doseAmount}
-                          onChange={(event) =>
-                            setDoseAmount(event.target.value)
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold">
+                          <T text="Dosis por animal" />
+                        </h3>
+                        <span className="text-xs text-muted-foreground">
+                          {selectedAnimalIds.length} <T text="líneas" />
+                        </span>
+                      </div>
+                      <div className="max-h-56 divide-y overflow-y-auto rounded-md border">
+                        {selectedAnimalIds.length === 0 ? (
+                          <p className="p-4 text-center text-sm text-muted-foreground">
+                            <T text="Agrega animales y define la dosis de cada uno." />
+                          </p>
+                        ) : (
+                          selectedAnimalIds.map((animalId) => {
+                            const animal = animals.find(
+                              (item) => item.id === animalId,
+                            );
+                            return (
+                              <div
+                                key={animalId}
+                                className="flex items-center gap-3 p-3 text-sm"
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className="block font-medium">
+                                    {animal?.tag ?? "Animal"}
+                                  </span>
+                                  {animal?.name && (
+                                    <span className="block truncate text-xs text-muted-foreground">
+                                      {animal.name}
+                                    </span>
+                                  )}
+                                </span>
+                                <input
+                                  required
+                                  type="number"
+                                  min="0.001"
+                                  step="0.001"
+                                  value={doses[animalId] ?? ""}
+                                  onChange={(event) =>
+                                    setDoses((current) => ({
+                                      ...current,
+                                      [animalId]: event.target.value,
+                                    }))
+                                  }
+                                  className="h-9 w-24 rounded-md border bg-background px-2 text-right sm:w-28"
+                                  aria-label={translate(
+                                    `Dosis de ${animal?.tag ?? "animal"}`,
+                                  )}
+                                  placeholder={
+                                    suggestedDoseOf(selectedVaccine) || "0"
+                                  }
+                                />
+                                <span className="text-muted-foreground">
+                                  <T text="dosis" />
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  className="text-destructive hover:text-destructive"
+                                  onClick={() =>
+                                    removeVaccinationAnimal(animalId)
+                                  }
+                                  aria-label={translate("Quitar animal")}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                      <select
+                        value={addVaccinationAnimalId}
+                        onChange={(event) => {
+                          setAddVaccinationAnimalId(event.target.value);
+                          if (event.target.value) {
+                            const animalId = event.target.value;
+                            setSelectedAnimalIds((current) =>
+                              current.includes(animalId)
+                                ? current
+                                : [...current, animalId],
+                            );
+                            setDoses((current) => ({
+                              ...current,
+                              [animalId]:
+                                current[animalId] || defaultDoseForAnimal(),
+                            }));
+                            setAddVaccinationAnimalId("");
                           }
-                          className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
-                          placeholder={translate("Cantidad")}
-                        />
-                      </label>
-                      <label className="text-sm font-medium">
-                        <T text="Vía de Administración" />
-                        <input
-                          readOnly
-                          value={
-                            vaccines.find(
-                              (vaccine) => vaccine.id === selectedVaccineId,
-                            )?.administrationRoute ?? ""
-                          }
-                          className="mt-1.5 h-10 w-full rounded-md border bg-muted/50 px-3 font-normal"
-                          placeholder={translate("Según vacuna")}
-                        />
-                      </label>
+                        }}
+                        className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+                      >
+                        <option value="">
+                          <T text="Agregar animal..." />
+                        </option>
+                        {availableVaccinationAnimals.map((animal) => (
+                          <option key={animal.id} value={animal.id}>
+                            {animal.tag}
+                            {animal.name ? ` · ${animal.name}` : ""}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <label className="block text-sm font-medium">
-                      <T text="Observaciones" />
-                      <textarea
-                        value={observation}
-                        onChange={(event) => setObservation(event.target.value)}
-                        className="mt-1.5 min-h-24 w-full rounded-md border bg-background p-3 font-normal"
-                        placeholder={translate("Observaciones adicionales...")}
-                      />
-                    </label>
-                    <AnimalPicker
-                      animals={visibleAnimals}
-                      total={animals.length}
-                      selectedIds={selectedAnimalIds}
-                      search={search}
-                      onSearch={setSearch}
-                      onToggle={toggleAnimal}
-                      onToggleVisible={toggleVisibleAnimals}
-                    />
                   </>
                 )}
                 <div className="flex justify-end gap-2 border-t pt-4">

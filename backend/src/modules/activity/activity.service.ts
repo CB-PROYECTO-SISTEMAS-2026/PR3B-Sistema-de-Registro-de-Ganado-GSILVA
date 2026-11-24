@@ -274,7 +274,17 @@ export class ActivityService {
     if (actor.role !== 'OWNER' && activity.userId !== userId) {
       throw new ForbiddenException('Solo puedes eliminar actividades que creaste');
     }
-    await this.prisma.activity.delete({ where: { id } });
+    await this.prisma.$transaction(async (tx) => {
+      // Parto: los terneros nacidos se crearon con este registro; se eliminan juntos.
+      const calving = await tx.calving.findFirst({
+        where: { id, userId: ownerId },
+        select: { id: true },
+      });
+      if (calving) {
+        await tx.animal.deleteMany({ where: { calvingId: id, userId: ownerId } });
+      }
+      await tx.activity.delete({ where: { id } });
+    });
     return { message: 'Actividad eliminada correctamente' };
   }
 

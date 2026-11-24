@@ -71,6 +71,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userRef.current = nextUser;
       setToken(accessToken);
       setUser(nextUser);
+      // Sincrónico: PowerSync no debe esperar al useEffect para reintentar sync.
+      setPowerSyncAccessToken(accessToken);
       persistSession(accessToken, nextUser);
     },
     [persistSession],

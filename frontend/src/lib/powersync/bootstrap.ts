@@ -2,13 +2,51 @@ import {
   LogLevels,
   PowerSyncDatabase,
   createConsoleLogger,
+  type PowerSyncLogger,
 } from "@powersync/web";
 import { getPowerSyncAccessToken, onPowerSyncAccessTokenChange } from "./access-token";
 import { BackendConnector } from "./connector";
 import { startDirectUpload } from "./direct-upload";
 import { AppSchema } from "./schema";
 
-const logger = createConsoleLogger({ minLevel: LogLevels.debug });
+function errorText(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === "string") return error;
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return String(error);
+  }
+}
+
+function isTransientNetworkError(error: unknown): boolean {
+  return /Sin conexión|no disponible|Failed to fetch|NetworkError|Base de datos no disponible|→\s*50[023]|reintentará|ECONNREFUSED|ETIMEDOUT/i.test(
+    errorText(error),
+  );
+}
+
+const consoleLogger = createConsoleLogger({ minLevel: LogLevels.warn });
+
+/** Baja a warn los fallos de sync esperados sin red / DB caída (evita overlay rojo). */
+const logger: PowerSyncLogger = {
+  log(record) {
+    if (
+      record.level >= LogLevels.error &&
+      isTransientNetworkError(record.error ?? record.message)
+    ) {
+      consoleLogger.log({
+        ...record,
+        level: LogLevels.warn,
+        message:
+          record.message === "Sync error"
+            ? "Sync en espera de red"
+            : record.message,
+      });
+      return;
+    }
+    consoleLogger.log(record);
+  },
+};
 
 let dbInstance: PowerSyncDatabase | null = null;
 

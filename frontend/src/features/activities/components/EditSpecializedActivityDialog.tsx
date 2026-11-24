@@ -29,9 +29,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { farmIdOf } from "@/features/auth/farm";
 import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
 import { type Activity } from "../api";
+type EditableCalf = CalfInput & { id?: string };
 import {
   updateCalvingOffline,
   updateInseminationOffline,
@@ -52,6 +54,7 @@ import {
   updateVaccinationRequest,
   updateWeightingRequest,
   type BreedingServiceType,
+  type CalfInput,
   type VaccineOption,
   type WeightingRecordInput,
 } from "../records-api";
@@ -125,6 +128,12 @@ export function EditSpecializedActivityDialog({
   const [lossType, setLossType] =
     useState<(typeof LOSS_TYPES)[number]["value"]>("ABORTION");
   const [probableCause, setProbableCause] = useState("");
+  const [calfRows, setCalfRows] = useState<EditableCalf[]>([]);
+  const [calfDraft, setCalfDraft] = useState<CalfInput>({
+    tag: "",
+    name: "",
+    gender: "MALE",
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -193,6 +202,15 @@ export function EditSpecializedActivityDialog({
     setDiagnosis(activity.PregnancyCheck?.diagnosis ?? "PREGNANT");
     setLossType(activity.PregnancyLoss?.type ?? "ABORTION");
     setProbableCause(activity.PregnancyLoss?.probableCause ?? "");
+    setCalfRows(
+      (activity.Calving?.Animals ?? []).map((animal) => ({
+        id: animal.id,
+        tag: animal.tag,
+        name: animal.name ?? "",
+        gender: animal.gender === "FEMALE" ? "FEMALE" : "MALE",
+      })),
+    );
+    setCalfDraft({ tag: "", name: "", gender: "MALE" });
     setError(null);
   }, [activity, specializedType]);
 
@@ -566,7 +584,7 @@ export function EditSpecializedActivityDialog({
         : specializedType === "breeding"
           ? translate("Fecha de servicio")
           : specializedType === "calving"
-            ? translate("Fecha del parto")
+            ? translate("Fecha de parto")
             : specializedType === "check"
               ? translate("Fecha del chequeo")
               : translate("Fecha de la pérdida");
@@ -759,15 +777,35 @@ export function EditSpecializedActivityDialog({
           throw new Error("No hay sesión ni base local para guardar offline.");
         }
       } else if (specializedType === "calving") {
+        const calves = calfRows.map((calf) => ({
+          id: calf.id,
+          tag: calf.tag.trim(),
+          name: calf.name?.trim() || undefined,
+          gender: calf.gender,
+        }));
+        if (!calves.length) {
+          throw new Error("Agrega al menos un ternero al parto.");
+        }
+        if (calves.some((calf) => !calf.tag)) {
+          throw new Error("Cada ternero debe tener una identificación.");
+        }
+        const tags = calves.map((calf) => calf.tag.toLocaleUpperCase());
+        if (new Set(tags).size !== tags.length) {
+          throw new Error("Las identificaciones de los terneros deben ser únicas.");
+        }
+        const farmId = user ? farmIdOf(user) : undefined;
         if (useLocal && db) {
           await updateCalvingOffline(db, activity.id, {
             date,
             observation: observation || undefined,
+            calves,
+            ownerId: farmId,
           });
         } else if (token && !offline) {
           await updateCalvingRequest(token, activity.id, {
             date,
             observation: observation || undefined,
+            calves,
           });
         } else {
           throw new Error("No hay sesión ni base local para guardar offline.");
@@ -1253,14 +1291,195 @@ export function EditSpecializedActivityDialog({
             )}
 
             {specializedType === "calving" && (
-              <p className="text-sm text-muted-foreground">
-                <T text="Madre:" />{" "}
-                {activity?.Calving?.Breeding?.Mother?.tag ??
-                  translate("No disponible")}
-                {activity?.Calving?.Animals?.length
-                  ? ` · ${activity.Calving.Animals.length} ternero(s)`
-                  : ""}
-              </p>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  <T text="Madre:" />{" "}
+                  {activity?.Calving?.Breeding?.Mother?.tag ??
+                    activity?.Animal?.tag ??
+                    translate("No disponible")}
+                  {(activity?.Calving?.Breeding?.Mother?.name ??
+                    activity?.Animal?.name) &&
+                    ` · ${
+                      activity?.Calving?.Breeding?.Mother?.name ??
+                      activity?.Animal?.name
+                    }`}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">
+                    <T text="Terneros nacidos" />
+                  </h3>
+                  <span className="text-xs text-muted-foreground">
+                    {calfRows.length} <T text="líneas" />
+                  </span>
+                </div>
+                <div className="max-h-56 divide-y overflow-y-auto rounded-md border">
+                  {calfRows.length === 0 ? (
+                    <p className="p-4 text-center text-sm text-muted-foreground">
+                      <T text="Agrega al menos un ternero al parto." />
+                    </p>
+                  ) : (
+                    calfRows.map((calf, index) => (
+                      <div
+                        key={calf.id ?? `new-${index}`}
+                        className="flex flex-wrap items-center gap-2 p-3 text-sm sm:flex-nowrap sm:gap-3"
+                      >
+                        <input
+                          required
+                          value={calf.tag}
+                          onChange={(event) =>
+                            setCalfRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, tag: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2"
+                          placeholder={translate("Caravana")}
+                          aria-label={translate("Identificación del ternero")}
+                        />
+                        <input
+                          value={calf.name ?? ""}
+                          onChange={(event) =>
+                            setCalfRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, name: event.target.value }
+                                  : item,
+                              ),
+                            )
+                          }
+                          className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2"
+                          placeholder={translate("Nombre")}
+                          aria-label={translate("Nombre del ternero")}
+                        />
+                        <select
+                          value={calf.gender}
+                          onChange={(event) =>
+                            setCalfRows((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? {
+                                      ...item,
+                                      gender: event.target.value as
+                                        | "MALE"
+                                        | "FEMALE",
+                                    }
+                                  : item,
+                              ),
+                            )
+                          }
+                          className="h-9 w-28 rounded-md border bg-background px-2"
+                          aria-label={translate("Sexo del ternero")}
+                        >
+                          <option value="MALE">
+                            <T text="Macho" />
+                          </option>
+                          <option value="FEMALE">
+                            <T text="Hembra" />
+                          </option>
+                        </select>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-destructive hover:text-destructive"
+                          onClick={() =>
+                            setCalfRows((current) =>
+                              current.filter((_, itemIndex) => itemIndex !== index),
+                            )
+                          }
+                          aria-label={translate("Quitar ternero")}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <div className="space-y-2 rounded-md border border-dashed p-3">
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <input
+                      value={calfDraft.tag}
+                      onChange={(event) =>
+                        setCalfDraft((current) => ({
+                          ...current,
+                          tag: event.target.value,
+                        }))
+                      }
+                      className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+                      placeholder={translate("Caravana")}
+                    />
+                    <input
+                      value={calfDraft.name ?? ""}
+                      onChange={(event) =>
+                        setCalfDraft((current) => ({
+                          ...current,
+                          name: event.target.value,
+                        }))
+                      }
+                      className="h-10 w-full rounded-md border bg-background px-3 text-sm"
+                      placeholder={translate("Nombre opcional")}
+                    />
+                    <select
+                      value={calfDraft.gender}
+                      onChange={(event) =>
+                        setCalfDraft((current) => ({
+                          ...current,
+                          gender: event.target.value as "MALE" | "FEMALE",
+                        }))
+                      }
+                      className="h-10 w-full rounded-md border bg-background px-2 text-sm"
+                    >
+                      <option value="MALE">
+                        <T text="Macho" />
+                      </option>
+                      <option value="FEMALE">
+                        <T text="Hembra" />
+                      </option>
+                    </select>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 w-full"
+                    onClick={() => {
+                      const tag = calfDraft.tag.trim();
+                      if (!tag) {
+                        setError(
+                          "Ingresa la identificación del ternero antes de agregarlo.",
+                        );
+                        return;
+                      }
+                      const duplicate = calfRows.some(
+                        (calf) =>
+                          calf.tag.trim().toLocaleUpperCase() ===
+                          tag.toLocaleUpperCase(),
+                      );
+                      if (duplicate) {
+                        setError(
+                          "Ya agregaste un ternero con esa identificación.",
+                        );
+                        return;
+                      }
+                      setError(null);
+                      setCalfRows((current) => [
+                        ...current,
+                        {
+                          tag,
+                          name: calfDraft.name?.trim() || "",
+                          gender: calfDraft.gender,
+                        },
+                      ]);
+                      setCalfDraft({ tag: "", name: "", gender: "MALE" });
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                    <T text="Agregar" />
+                  </Button>
+                </div>
+              </div>
             )}
 
             {specializedType === "check" && (

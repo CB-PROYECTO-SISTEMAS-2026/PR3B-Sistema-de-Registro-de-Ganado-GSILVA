@@ -148,8 +148,19 @@ export function useActivities(filters: {
           }
         }
         if (filters.priority && row.priority !== filters.priority) return false;
-        if (filters.category && row.category !== filters.category) return false;
         if (filters.mine === "true" && row.responsibleId !== user?.id) return false;
+        if (filters.category) {
+          const isLoss =
+            lossesByActivity.has(row.id) ||
+            row.category === "PREGNANCY_LOSS";
+          if (filters.category === "PREGNANCY_LOSS") {
+            if (!isLoss) return false;
+          } else if (filters.category === "PREGNANCY_CHECK") {
+            if (isLoss || row.category !== "PREGNANCY_CHECK") return false;
+          } else if (row.category !== filters.category) {
+            return false;
+          }
+        }
         return true;
       })
       .map((row): Activity => {
@@ -195,7 +206,9 @@ export function useActivities(filters: {
           title: row.title ?? "",
           description: row.description,
           priority: (row.priority as ActivityPriority) || "MEDIUM",
-          category: (row.category as ActivityCategory) || "VACCINATION",
+          category: loss
+            ? "PREGNANCY_LOSS"
+            : (row.category as ActivityCategory) || "VACCINATION",
           status,
           expirationDate: row.expirationDate,
           registerDate: row.registerDate ?? undefined,

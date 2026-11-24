@@ -289,10 +289,8 @@ export async function deleteActivityRecord(db: CommonPowerSyncDatabase, id: stri
   await db.execute("DELETE FROM WeightingDetail WHERE weightingId = ?", [id]);
   await db.execute("DELETE FROM Weighting WHERE id = ?", [id]);
   await db.execute("DELETE FROM Breeding WHERE id = ?", [id]);
-  await db.execute(
-    "UPDATE Animal SET calvingId = NULL, updateDate = ? WHERE calvingId = ?",
-    [new Date().toISOString(), id],
-  );
+  // Parto: eliminar terneros nacidos asociados (mismo criterio que el backend).
+  await db.execute("DELETE FROM Animal WHERE calvingId = ?", [id]);
   await db.execute("DELETE FROM Calving WHERE id = ?", [id]);
   await db.execute("DELETE FROM PregnancyCheck WHERE id = ?", [id]);
   if (loss) {

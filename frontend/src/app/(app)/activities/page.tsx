@@ -79,7 +79,24 @@ const categoryLabels: Record<ActivityCategory, string> = {
   VACCINATION: "Vacunacion",
   CALVING: "Parto",
   INSEMINATION: "Inseminacion",
+  PREGNANCY_LOSS: "Perdida",
 };
+
+function displayCategory(item: Activity): ActivityCategory {
+  if (item.PregnancyLoss || item.category === "PREGNANCY_LOSS") {
+    return "PREGNANCY_LOSS";
+  }
+  return item.category;
+}
+
+function matchesCategoryFilter(item: Activity, category: string) {
+  if (!category) return true;
+  const shown = displayCategory(item);
+  if (category === "PREGNANCY_CHECK") {
+    return shown === "PREGNANCY_CHECK";
+  }
+  return shown === category;
+}
 const priorityLabels: Record<ActivityPriority, string> = {
   LOW: "Baja",
   MEDIUM: "Media",
@@ -126,7 +143,7 @@ function applyActivityFilters(
 ) {
   return items.filter((item) => {
     if (filters.priority && item.priority !== filters.priority) return false;
-    if (filters.category && item.category !== filters.category) return false;
+    if (!matchesCategoryFilter(item, filters.category)) return false;
     if (filters.mine === "true" && item.responsibleId !== userId) return false;
     return true;
   });
@@ -536,7 +553,11 @@ export default function ActivitiesPage() {
       return;
     }
     setCompletingActivity(item);
-    if (item.category === "CALVING" || item.category === "PREGNANCY_CHECK") {
+    if (
+      item.category === "CALVING" ||
+      item.category === "PREGNANCY_CHECK" ||
+      item.category === "PREGNANCY_LOSS"
+    ) {
       setReproductiveOpen(true);
     } else {
       setRegistrationOpen(true);
@@ -737,7 +758,9 @@ export default function ActivitiesPage() {
   const reproductiveThisMonth = activities.filter(
     (item) =>
       (item.category === "PREGNANCY_CHECK" ||
-        item.category === "INSEMINATION") &&
+        item.category === "INSEMINATION" ||
+        item.category === "PREGNANCY_LOSS" ||
+        item.category === "CALVING") &&
       item.registerDate &&
       new Date(item.registerDate) >= monthStart,
   ).length;
@@ -781,7 +804,8 @@ export default function ActivitiesPage() {
         pendingActivity={
           completingActivity &&
           completingActivity.category !== "CALVING" &&
-          completingActivity.category !== "PREGNANCY_CHECK"
+          completingActivity.category !== "PREGNANCY_CHECK" &&
+          completingActivity.category !== "PREGNANCY_LOSS"
             ? completingActivity
             : null
         }
@@ -801,7 +825,8 @@ export default function ActivitiesPage() {
         pendingActivity={
           completingActivity &&
           (completingActivity.category === "CALVING" ||
-            completingActivity.category === "PREGNANCY_CHECK")
+            completingActivity.category === "PREGNANCY_CHECK" ||
+            completingActivity.category === "PREGNANCY_LOSS")
             ? completingActivity
             : null
         }
@@ -1152,7 +1177,7 @@ export default function ActivitiesPage() {
                               : translate("Cancelada")}
                         </span>
                         <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] sm:text-xs">
-                          {translate(categoryLabels[item.category])}
+                          {translate(categoryLabels[displayCategory(item)])}
                         </span>
                         <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] sm:text-xs">
                           {translate(priorityLabels[item.priority])}
@@ -1302,6 +1327,13 @@ export default function ActivitiesPage() {
                   <T text="Se eliminará permanentemente" />{" "}
                   <strong>“{pendingDelete.title}”</strong>
                   <T text=". Esta acción no se puede deshacer." />
+                  {(pendingDelete.category === "CALVING" ||
+                    pendingDelete.Calving) && (
+                    <>
+                      {" "}
+                      <T text="También se eliminarán los animales nacidos asociados a este parto." />
+                    </>
+                  )}
                 </>
               ) : (
                 <T text="Esta acción no se puede deshacer." />
@@ -1492,7 +1524,7 @@ function ReadOnlyActivities({
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="font-medium">{item.title}</h3>
                     <span className="rounded-sm bg-muted px-2 py-1 text-xs">
-                      {translate(categoryLabels[item.category])}
+                      {translate(categoryLabels[displayCategory(item)])}
                     </span>
                     <span className="rounded-sm bg-primary/10 px-2 py-1 text-xs">
                       {translate(priorityLabels[item.priority])}

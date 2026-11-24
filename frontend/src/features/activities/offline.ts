@@ -85,6 +85,57 @@ async function upsertCompletedActivity(
   return id;
 }
 
+export async function saveVaccineOffline(
+  db: CommonPowerSyncDatabase,
+  ownerId: string,
+  input: {
+    name: string;
+    dose?: string | null;
+    administrationRoute?: string | null;
+    type?: string | null;
+    id?: string;
+  },
+) {
+  const name = input.name.trim();
+  if (!name) throw new Error("El nombre de la vacuna es obligatorio.");
+  const duplicate = await db.getOptional<{ id: string }>(
+    `SELECT id FROM Vaccine
+     WHERE lower(name) = lower(?)
+       AND (status IS NULL OR status = 'ACTIVE')
+     LIMIT 1`,
+    [name],
+  );
+  if (duplicate) {
+    throw new Error("Ya existe una vacuna con ese nombre");
+  }
+  const id = input.id ?? crypto.randomUUID();
+  const now = nowIso();
+  await db.execute(
+    `INSERT INTO Vaccine (
+       id, name, type, dose, administrationRoute, status, registerDate, updateDate, userId
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      name,
+      input.type ?? null,
+      input.dose?.trim() || null,
+      input.administrationRoute?.trim() || null,
+      "ACTIVE",
+      now,
+      now,
+      ownerId,
+    ],
+  );
+  return {
+    id,
+    name,
+    lot: null as string | null,
+    dose: input.dose?.trim() || null,
+    administrationRoute: input.administrationRoute?.trim() || null,
+    description: input.type ?? null,
+  };
+}
+
 export async function saveVaccinationOffline(
   db: CommonPowerSyncDatabase,
   ownerId: string,
@@ -99,35 +150,38 @@ export async function saveVaccinationOffline(
     batchId?: string;
   },
 ) {
-  const id = await upsertCompletedActivity(
-    db,
-    ownerId,
-    "VACCINATION",
-    fields,
-    { animalId: input.animalId },
-    input.existingActivityId,
-  );
-  await db.execute(
-    `INSERT INTO Vaccination (id, observation, date, status, registerDate, updateDate, userId, animalId, batchId)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      id,
-      input.observation ?? null,
-      input.date,
-      "COMPLETED",
-      nowIso(),
-      nowIso(),
+  // Transacción única: evita que PowerSync suba Activity antes del clínico.
+  return db.writeTransaction(async (tx) => {
+    const id = await upsertCompletedActivity(
+      tx as CommonPowerSyncDatabase,
       ownerId,
-      input.animalId,
-      input.batchId ?? null,
-    ],
-  );
-  await db.execute(
-    `INSERT INTO VaccinationDetail (id, vaccinationId, vaccineId, doseAmount)
-     VALUES (?, ?, ?, ?)`,
-    [crypto.randomUUID(), id, input.vaccineId, input.doseAmount ?? null],
-  );
-  return id;
+      "VACCINATION",
+      fields,
+      { animalId: input.animalId },
+      input.existingActivityId,
+    );
+    await tx.execute(
+      `INSERT INTO Vaccination (id, observation, date, status, registerDate, updateDate, userId, animalId, batchId)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        input.observation ?? null,
+        input.date,
+        "COMPLETED",
+        nowIso(),
+        nowIso(),
+        ownerId,
+        input.animalId,
+        input.batchId ?? null,
+      ],
+    );
+    await tx.execute(
+      `INSERT INTO VaccinationDetail (id, vaccinationId, vaccineId, doseAmount)
+       VALUES (?, ?, ?, ?)`,
+      [crypto.randomUUID(), id, input.vaccineId, input.doseAmount ?? null],
+    );
+    return id;
+  });
 }
 
 export async function saveWeightingOffline(
@@ -382,7 +436,7 @@ export async function savePregnancyLossOffline(
   const activityId = await upsertCompletedActivity(
     db,
     ownerId,
-    "PREGNANCY_CHECK",
+    "PREGNANCY_LOSS",
     fields,
     { animalId: input.motherId },
     input.existingActivityId,
@@ -770,16 +824,88 @@ export async function updateInseminationOffline(
 export async function updateCalvingOffline(
   db: CommonPowerSyncDatabase,
   calvingId: string,
-  input: { date: string; observation?: string },
+  input: {
+    date: string;
+    observation?: string;
+    calves?: { id?: string; tag: string; name?: string; gender: string }[];
+    ownerId?: string;
+  },
 ) {
+  const meta = await loadActivityMeta(db, calvingId);
+  const ownerId = input.ownerId || meta?.userId;
+  if (!ownerId) throw new Error("Parto no encontrado");
+
   await db.execute(
     `UPDATE Calving SET date = ?, observation = ?, updateDate = ? WHERE id = ?`,
     [input.date, input.observation ?? null, nowIso(), calvingId],
   );
-  await db.execute(
-    `UPDATE Animal SET birthDate = ?, updateDate = ? WHERE calvingId = ?`,
-    [input.date, nowIso(), calvingId],
-  );
+
+  if (input.calves?.length) {
+    const existing = await db.getAll<{ id: string }>(
+      "SELECT id FROM Animal WHERE calvingId = ?",
+      [calvingId],
+    );
+    const keep = new Set(
+      input.calves.map((calf) => calf.id).filter(Boolean) as string[],
+    );
+    for (const row of existing) {
+      if (!keep.has(row.id)) {
+        await db.execute("DELETE FROM Animal WHERE id = ?", [row.id]);
+      }
+    }
+    for (const calf of input.calves) {
+      const tag = calf.tag.trim();
+      const name = calf.name?.trim() || null;
+      const category = calf.gender === "FEMALE" ? "TERNERA" : "TERNERO";
+      if (calf.id && keep.has(calf.id)) {
+        await db.execute(
+          `UPDATE Animal
+           SET tag = ?, name = ?, gender = ?, category = ?, birthDate = ?, updateDate = ?
+           WHERE id = ? AND calvingId = ?`,
+          [
+            tag,
+            name,
+            calf.gender,
+            category,
+            input.date,
+            nowIso(),
+            calf.id,
+            calvingId,
+          ],
+        );
+      } else {
+        await db.execute(
+          `INSERT INTO Animal (
+            id, tag, name, gender, color, category, breed, birthDate, observation, status,
+            registerDate, updateDate, userId, currentCorralId, calvingId
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            calf.id ?? crypto.randomUUID(),
+            tag,
+            name,
+            calf.gender,
+            null,
+            category,
+            null,
+            input.date,
+            null,
+            "ACTIVE",
+            nowIso(),
+            nowIso(),
+            ownerId,
+            null,
+            calvingId,
+          ],
+        );
+      }
+    }
+  } else {
+    await db.execute(
+      `UPDATE Animal SET birthDate = ?, updateDate = ? WHERE calvingId = ?`,
+      [input.date, nowIso(), calvingId],
+    );
+  }
+
   await db.execute("UPDATE Activity SET updateDate = ? WHERE id = ?", [
     nowIso(),
     calvingId,
