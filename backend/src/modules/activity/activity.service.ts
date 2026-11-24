@@ -202,8 +202,24 @@ export class ActivityService {
     ) {
       throw new BadRequestException('No se puede cambiar la categoría de un registro especializado');
     }
-    if (dto.expirationDate && dto.expirationDate.slice(0, 10) !== existing.expirationDate?.toISOString().slice(0, 10)) validateDeadline(dto.expirationDate);
-    const responsibleId = actor.role === 'OWNER' ? dto.responsibleId : userId;
+    let expirationDate = dto.expirationDate;
+    if (expirationDate) {
+      const existingDay = existing.expirationDate?.toISOString().slice(0, 10);
+      if (expirationDate.slice(0, 10) !== existingDay) {
+        try {
+          validateDeadline(expirationDate);
+        } catch {
+          // Sync offline: fecha límite vencida/inválida → no tocar el campo
+          expirationDate = undefined;
+        }
+      }
+    }
+    const responsibleId =
+      dto.responsibleId !== undefined
+        ? actor.role === 'OWNER'
+          ? dto.responsibleId
+          : userId
+        : undefined;
     const corralIds = dto.corralIds || (dto.corralId ? [dto.corralId] : undefined);
     await this.validateLinks(ownerId, responsibleId, dto.animalId, corralIds ?? []);
     const updatedActivity = await this.prisma.$transaction(async (tx) => {
@@ -218,7 +234,25 @@ export class ActivityService {
         if (existing.PregnancyLoss) await tx.pregnancyLoss.update({ where: { id: existing.PregnancyLoss.id }, data: { status: dto.status, observation: observations(existing.PregnancyLoss.observation) } });
       }
       if (corralIds) await tx.activityCorral.deleteMany({ where: { activityId: id } });
-      return tx.activity.update({ where: { id }, data: { title: dto.title, description: existing.Breeding && dto.status === 'COMPLETED' && dto.completionObservation?.trim() ? [dto.description ?? existing.description, dto.completionObservation.trim()].filter(Boolean).join('\n') : dto.description, priority: dto.priority, category: dto.category, status: dto.status, expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : undefined, responsibleId, animalId: dto.animalId, corralId: corralIds?.[0], ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}) }, include: this.include });
+      return tx.activity.update({
+        where: { id },
+        data: {
+          title: dto.title,
+          description:
+            existing.Breeding && dto.status === 'COMPLETED' && dto.completionObservation?.trim()
+              ? [dto.description ?? existing.description, dto.completionObservation.trim()].filter(Boolean).join('\n')
+              : dto.description,
+          priority: dto.priority,
+          category: dto.category,
+          status: dto.status,
+          expirationDate: expirationDate ? new Date(expirationDate) : undefined,
+          responsibleId,
+          animalId: dto.animalId,
+          corralId: corralIds?.[0],
+          ...(corralIds ? { ActivityCorral: { create: corralIds.map((corralId) => ({ corralId })) } } : {}),
+        },
+        include: this.include,
+      });
     });
     if (responsibleId && responsibleId !== userId && responsibleId !== existing.responsibleId) {
       try {

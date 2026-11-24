@@ -5,8 +5,8 @@ import { useContext, useEffect, useState } from "react";
 import { PowerSyncContext } from "@powersync/react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { farmIdOf } from "@/features/auth/farm";
-import { listStaff, type StaffUser } from "@/features/users/api";
-import { listStaffLocal } from "@/features/users/db";
+import type { StaffUser } from "@/features/users/api";
+import { isStaffActive, loadFarmStaff } from "@/features/users/db";
 import type { ActivityPayload } from "../api";
 import { activityToday, deadlineMaximum } from "../dates";
 
@@ -72,26 +72,31 @@ export function ActivityFields({
     let cancelled = false;
     async function loadStaff() {
       try {
-        const items = db
-          ? await listStaffLocal(db, farmIdOf(user))
-          : token
-            ? await listStaff(token)
-            : [];
+        const items = await loadFarmStaff({
+          db,
+          token,
+          farmId: farmIdOf(user),
+          offline,
+        });
         if (!cancelled) {
           setStaff(
             items.filter(
-              (item) => item.status === "ACTIVE" && item.id !== user.id,
+              (item) => isStaffActive(item.status) && item.id !== user.id,
             ),
           );
-          setError("");
+          setError(
+            items.filter((item) => item.id !== user.id).length === 0 &&
+              offline
+              ? "Sin personal sincronizado. Conéctate una vez para cargar responsables."
+              : "",
+          );
         }
       } catch {
         if (!cancelled) {
-          // Offline con PowerSync: el dueño sigue disponible en el select.
           setStaff([]);
           setError(
-            db || offline
-              ? ""
+            offline
+              ? "Sin personal sincronizado. Conéctate una vez para cargar responsables."
               : "No se pudieron cargar los responsables.",
           );
         }
@@ -168,16 +173,14 @@ export function ActivityFields({
           <T text="Fecha de expiración" />
           <input
             type="date"
-            min={
-              value.expirationDate === existingExpirationDate
-                ? undefined
-                : activityToday()
-            }
+            min={activityToday()}
             max={deadlineMaximum()}
             value={value.expirationDate ?? ""}
-            onChange={(e) =>
-              onChange({ ...value, expirationDate: e.target.value })
-            }
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next && next < activityToday()) return;
+              onChange({ ...value, expirationDate: next });
+            }}
             className={inputClass}
           />
         </label>

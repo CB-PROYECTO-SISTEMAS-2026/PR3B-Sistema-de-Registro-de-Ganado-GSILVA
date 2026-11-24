@@ -61,8 +61,8 @@ import {
   updateActivity,
 } from "@/features/activities/api";
 import { farmIdOf } from "@/features/auth/farm";
-import { listStaff, StaffUser } from "@/features/users/api";
-import { listStaffLocal } from "@/features/users/db";
+import type { StaffUser } from "@/features/users/api";
+import { isStaffActive, loadFarmStaff } from "@/features/users/db";
 import { ActivityRegistrationDialog } from "@/features/activities/components/ActivityRegistrationDialog";
 import { EditSpecializedActivityDialog } from "@/features/activities/components/EditSpecializedActivityDialog";
 import { ReproductiveRegistrationDialog } from "@/features/activities/components/ReproductiveRegistrationDialog";
@@ -95,18 +95,21 @@ function mergeActivities(remote: Activity[], local: Activity[]): Activity[] {
       byId.set(item.id, item);
       continue;
     }
+    // Local-first: SQLite gana en campos editados offline (status, título, etc.).
+    // Los clínicos se toman de quien los tenga.
     byId.set(item.id, {
       ...current,
-      Vaccination: current.Vaccination ?? item.Vaccination,
-      Weighting: current.Weighting ?? item.Weighting,
-      Breeding: current.Breeding ?? item.Breeding,
-      Calving: current.Calving ?? item.Calving,
-      PregnancyCheck: current.PregnancyCheck ?? item.PregnancyCheck,
-      PregnancyLoss: current.PregnancyLoss ?? item.PregnancyLoss,
-      Animal: current.Animal ?? item.Animal,
+      ...item,
+      Vaccination: item.Vaccination ?? current.Vaccination,
+      Weighting: item.Weighting ?? current.Weighting,
+      Breeding: item.Breeding ?? current.Breeding,
+      Calving: item.Calving ?? current.Calving,
+      PregnancyCheck: item.PregnancyCheck ?? current.PregnancyCheck,
+      PregnancyLoss: item.PregnancyLoss ?? current.PregnancyLoss,
+      Animal: item.Animal ?? current.Animal,
       User_Activity_responsibleIdToUser:
-        current.User_Activity_responsibleIdToUser ??
-        item.User_Activity_responsibleIdToUser,
+        item.User_Activity_responsibleIdToUser ??
+        current.User_Activity_responsibleIdToUser,
     });
   }
   return [...byId.values()].sort((a, b) => {
@@ -182,6 +185,24 @@ export default function ActivitiesPage() {
   const [correctingActivity, setCorrectingActivity] = useState<Activity | null>(
     null,
   );
+  /** Edits optimistas: ganan sobre merge remoto/local hasta que SQLite/API coincidan. */
+  const [activityEdits, setActivityEdits] = useState<
+    Record<
+      string,
+      Partial<
+        Pick<
+          Activity,
+          | "title"
+          | "description"
+          | "priority"
+          | "category"
+          | "expirationDate"
+          | "responsibleId"
+          | "status"
+        >
+      >
+    >
+  >({});
   const [form, setForm] = useState<ActivityPayload>({
     title: "",
     description: "",
@@ -201,7 +222,10 @@ export default function ActivitiesPage() {
     typeof navigator !== "undefined" && !navigator.onLine;
   const preferLocal = Boolean(db) && (offline || !useRemote);
   const activities = applyActivityFilters(
-    mergeActivities(remoteActivities, localActivities),
+    mergeActivities(remoteActivities, localActivities).map((item) => {
+      const edit = activityEdits[item.id];
+      return edit ? { ...item, ...edit } : item;
+    }),
     filters,
     user?.id,
   );
@@ -220,10 +244,15 @@ export default function ActivitiesPage() {
         const cached = readCachedActivities(farmId);
         if (cached.length) setActivities(cached);
       }
-      if (user?.role === "OWNER" && db && user) {
+      if (user?.role === "OWNER" && user) {
         try {
-          const users = await listStaffLocal(db, farmIdOf(user));
-          setStaff(users.filter((item) => item.status === "ACTIVE"));
+          const users = await loadFarmStaff({
+            db,
+            token,
+            farmId: farmIdOf(user),
+            offline: true,
+          });
+          setStaff(users.filter((item) => isStaffActive(item.status)));
         } catch {
           /* ignore */
         }
@@ -235,6 +264,18 @@ export default function ActivitiesPage() {
       if (farmId) {
         const cached = readCachedActivities(farmId);
         if (cached.length) setActivities(cached);
+      }
+      if (user?.role === "OWNER" && user) {
+        try {
+          const users = await loadFarmStaff({
+            db,
+            farmId: farmIdOf(user),
+            offline: true,
+          });
+          setStaff(users.filter((item) => isStaffActive(item.status)));
+        } catch {
+          /* ignore */
+        }
       }
       return;
     }
@@ -254,11 +295,14 @@ export default function ActivitiesPage() {
       if (farmId) writeCachedActivities(farmId, items);
       setUseRemote(true);
       setError(null);
-      if (user?.role === "OWNER") {
-        const users = db
-          ? await listStaffLocal(db, farmIdOf(user))
-          : await listStaff(token);
-        setStaff(users.filter((item) => item.status === "ACTIVE"));
+      if (user?.role === "OWNER" && user) {
+        const users = await loadFarmStaff({
+          db,
+          token,
+          farmId: farmIdOf(user),
+          offline: false,
+        });
+        setStaff(users.filter((item) => isStaffActive(item.status)));
       }
     } catch (err) {
       setUseRemote(false);
@@ -267,6 +311,19 @@ export default function ActivitiesPage() {
         if (cached.length) {
           setActivities(cached);
           setError(null);
+          if (user?.role === "OWNER" && user) {
+            try {
+              const users = await loadFarmStaff({
+                db,
+                token,
+                farmId: farmIdOf(user),
+                offline: true,
+              });
+              setStaff(users.filter((item) => isStaffActive(item.status)));
+            } catch {
+              /* ignore */
+            }
+          }
           return;
         }
       }
@@ -275,10 +332,15 @@ export default function ActivitiesPage() {
           ? err.message
           : "No se pudieron cargar las actividades",
       );
-      if (user?.role === "OWNER" && db && user) {
+      if (user?.role === "OWNER" && user) {
         try {
-          const users = await listStaffLocal(db, farmIdOf(user));
-          setStaff(users.filter((item) => item.status === "ACTIVE"));
+          const users = await loadFarmStaff({
+            db,
+            token,
+            farmId: farmIdOf(user),
+            offline: true,
+          });
+          setStaff(users.filter((item) => isStaffActive(item.status)));
         } catch {
           /* ignore */
         }
@@ -291,32 +353,57 @@ export default function ActivitiesPage() {
       setUseRemote(false);
       setError(null);
     };
+    const onChanged = () => {
+      // Offline: no recargar desde red/caché vieja (pisa el edit local).
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        return;
+      }
+      void load();
+    };
     window.addEventListener("online", load);
     window.addEventListener("offline", goOffline);
-    window.addEventListener("arreo:activities-changed", load);
+    window.addEventListener("arreo:activities-changed", onChanged);
     return () => {
       window.removeEventListener("online", load);
       window.removeEventListener("offline", goOffline);
-      window.removeEventListener("arreo:activities-changed", load);
+      window.removeEventListener("arreo:activities-changed", onChanged);
     };
   }, [load]);
+
+  async function refreshStaff() {
+    if (!user || user.role !== "OWNER") return;
+    try {
+      const users = await loadFarmStaff({
+        db,
+        token,
+        farmId: farmIdOf(user),
+        offline,
+      });
+      setStaff(
+        users.filter(
+          (item) => isStaffActive(item.status) && item.id !== user.id,
+        ),
+      );
+    } catch {
+      /* ignore */
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!user || !form.title.trim() || isSaving) return;
-    const originalDate = activities
-      .find((item) => item.id === editingActivityId)
-      ?.expirationDate?.slice(0, 10);
-    if (
-      form.expirationDate &&
-      form.expirationDate !== originalDate &&
-      (form.expirationDate < activityToday() ||
-        form.expirationDate > deadlineMaximum())
-    ) {
-      setError(
-        "La fecha límite debe estar entre hoy y el 31 de diciembre del año actual.",
-      );
-      return;
+    const today = activityToday();
+    if (form.expirationDate) {
+      if (form.expirationDate < today) {
+        setError("La fecha límite debe ser desde hoy en adelante.");
+        return;
+      }
+      if (form.expirationDate > deadlineMaximum()) {
+        setError(
+          "La fecha límite debe estar entre hoy y el 31 de diciembre del año actual.",
+        );
+        return;
+      }
     }
     setIsSaving(true);
     setError(null);
@@ -331,17 +418,61 @@ export default function ActivitiesPage() {
             ? form.responsibleId || undefined
             : user.id,
       };
-      if (db && (!token || offline || preferLocal)) {
+      // Local-first: no depender del API para crear/editar.
+      if (db) {
         const now = new Date().toISOString();
         if (editingActivityId) {
-          await updateActivityRecord(db, editingActivityId, {
+          const existing = activities.find(
+            (item) => item.id === editingActivityId,
+          );
+          const patch = {
             title: payload.title,
             description: payload.description ?? null,
             priority: payload.priority,
             category: payload.category,
             expirationDate: payload.expirationDate ?? null,
             responsibleId: payload.responsibleId ?? user.id,
-          });
+          };
+          // Pintar ya: el listado no espera a SQLite ni a un reload.
+          setActivityEdits((current) => ({
+            ...current,
+            [editingActivityId]: patch,
+          }));
+          setActivities((current) =>
+            current.map((row) =>
+              row.id === editingActivityId ? { ...row, ...patch } : row,
+            ),
+          );
+          await updateActivityRecord(
+            db,
+            editingActivityId,
+            patch,
+            existing
+              ? {
+                  status: existing.status,
+                  userId: existing.userId || user.id,
+                  registerDate: existing.registerDate ?? now,
+                  animalId: existing.Animal?.id ?? null,
+                  corralId: null,
+                  title: existing.title,
+                  description: existing.description,
+                  priority: existing.priority,
+                  category: existing.category,
+                  expirationDate: existing.expirationDate,
+                  responsibleId: existing.responsibleId,
+                }
+              : {
+                  status: "PENDING",
+                  userId: user.id,
+                  registerDate: now,
+                  animalId: null,
+                  corralId: null,
+                },
+          );
+          const cached = activities.map((row) =>
+            row.id === editingActivityId ? { ...row, ...patch } : row,
+          );
+          writeCachedActivities(farmIdOf(user), cached);
         } else {
           await insertActivity(db, {
             id: crypto.randomUUID(),
@@ -359,12 +490,15 @@ export default function ActivitiesPage() {
             corralId: null,
           });
         }
-      } else if (token) {
+        // Evitar load() remoto: solo avisar a listeners locales.
+        window.dispatchEvent(new Event("arreo:activities-changed"));
+      } else if (token && !offline) {
         if (editingActivityId) {
           await updateActivity(token, editingActivityId, payload);
         } else {
           await createActivity(token, payload);
         }
+        await load();
       } else {
         setError(
           "Sin conexión y sin base local. Reintenta cuando vuelva la señal.",
@@ -380,14 +514,15 @@ export default function ActivitiesPage() {
         responsibleId: "",
       });
       closeEditDialog();
-      if (!offline && token) await load();
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
-          : editingActivityId
-            ? "No se pudo actualizar la actividad"
-            : "No se pudo crear la actividad",
+          : err instanceof Error
+            ? err.message
+            : editingActivityId
+              ? "No se pudo actualizar la actividad"
+              : "No se pudo crear la actividad",
       );
     } finally {
       setIsSaving(false);
@@ -415,23 +550,43 @@ export default function ActivitiesPage() {
     );
     if (note === null) return;
     try {
-      if (db && (!token || offline || preferLocal)) {
-        const description = note.trim()
-          ? [item.description, note.trim()].filter(Boolean).join("\n")
-          : item.description;
-        await updateActivityRecord(db, item.id, {
-          status: "COMPLETED",
-          description,
-        });
-        setActivities((current) =>
-          current.map((row) =>
-            row.id === item.id
-              ? { ...row, status: "COMPLETED", description }
-              : row,
-          ),
+      const description = note.trim()
+        ? [item.description, note.trim()].filter(Boolean).join("\n")
+        : item.description;
+      if (db) {
+        const now = new Date().toISOString();
+        await updateActivityRecord(
+          db,
+          item.id,
+          {
+            status: "COMPLETED",
+            description,
+          },
+          {
+            status: item.status,
+            userId: item.userId || user?.id || "",
+            registerDate: item.registerDate ?? now,
+            animalId: item.Animal?.id ?? null,
+            corralId: null,
+            title: item.title,
+            description: item.description,
+            priority: item.priority,
+            category: item.category,
+            expirationDate: item.expirationDate,
+            responsibleId: item.responsibleId,
+          },
         );
+        setActivities((current) => {
+          const next = current.map((row) =>
+            row.id === item.id
+              ? { ...row, status: "COMPLETED" as const, description }
+              : row,
+          );
+          if (user) writeCachedActivities(farmIdOf(user), next);
+          return next;
+        });
         window.dispatchEvent(new Event("arreo:activities-changed"));
-      } else if (token) {
+      } else if (token && !offline) {
         await updateActivity(token, item.id, {
           status: "COMPLETED",
           completionObservation: note.trim() || undefined,
@@ -467,24 +622,30 @@ export default function ActivitiesPage() {
     setIsDeleting(true);
     setError(null);
     try {
-      if (db && (!token || offline || preferLocal)) {
+      // Local-first: borrar en SQLite (cola PowerSync) sin depender de la red.
+      if (db) {
         await deleteActivityRecord(db, item.id);
         setActivities((current) => {
           const next = current.filter((row) => row.id !== item.id);
           if (user) writeCachedActivities(farmIdOf(user), next);
           return next;
         });
-      } else if (token) {
+        window.dispatchEvent(new Event("arreo:activities-changed"));
+      } else if (token && !offline) {
         await deleteActivity(token, item.id);
+        await load();
       } else {
         setError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
         return;
       }
       setPendingDelete(null);
-      if (!offline && token) await load();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "No se pudo eliminar la actividad",
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "No se pudo eliminar la actividad",
       );
     } finally {
       setIsDeleting(false);
@@ -516,17 +677,23 @@ export default function ActivitiesPage() {
     }
     // Solo datos comunes (título, descripción, prioridad, fecha, responsable).
     setEditingActivityId(item.id);
-    setCategoryLocked(hasClinicalRecord(item));
+    // En edición la categoría no se cambia (sobre todo con registro clínico).
+    setCategoryLocked(true);
+    const today = activityToday();
+    const storedDeadline = item.expirationDate?.slice(0, 10) ?? "";
     setForm({
       title: item.title,
       description: item.description ?? "",
       priority: item.priority,
       category: item.category,
-      expirationDate: item.expirationDate?.slice(0, 10) ?? "",
+      // Si estaba vencida, partir desde hoy (el calendario desactiva días pasados).
+      expirationDate:
+        storedDeadline && storedDeadline < today ? today : storedDeadline,
       responsibleId: item.responsibleId ?? "",
     });
     setShowForm(true);
     setError(null);
+    void refreshStaff();
   }
 
   function correctClinical(item: Activity) {
@@ -547,7 +714,6 @@ export default function ActivitiesPage() {
   }
 
   function closeEditDialog() {
-    if (isSaving) return;
     setShowForm(false);
     setEditingActivityId(null);
     setCategoryLocked(false);
@@ -719,6 +885,7 @@ export default function ActivitiesPage() {
             </DialogDescription>
           </DialogHeader>
           <form
+            noValidate
             onSubmit={submit}
             className="flex min-h-0 flex-1 flex-col"
           >
@@ -812,24 +979,27 @@ export default function ActivitiesPage() {
                   type="date"
                   disabled={isSaving}
                   aria-describedby="activity-deadline-help"
-                  min={
-                    activities
-                      .find((item) => item.id === editingActivityId)
-                      ?.expirationDate?.slice(0, 10) === form.expirationDate
-                      ? undefined
-                      : activityToday()
-                  }
+                  min={activityToday()}
                   max={deadlineMaximum()}
                   value={form.expirationDate}
-                  onChange={(e) =>
-                    setForm({ ...form, expirationDate: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    const today = activityToday();
+                    if (next && next < today) {
+                      setError(
+                        "La nueva fecha límite debe ser desde hoy en adelante.",
+                      );
+                      return;
+                    }
+                    setError(null);
+                    setForm({ ...form, expirationDate: next });
+                  }}
                 />
                 <span
                   id="activity-deadline-help"
                   className="mt-1 block text-xs font-normal text-muted-foreground"
                 >
-                  <T text="Selecciona una fecha entre hoy y el 31 de diciembre del año actual. Las actividades vencidas conservan su fecha al editar otros datos." />
+                  <T text="Selecciona una fecha entre hoy y el 31 de diciembre del año actual." />
                 </span>
               </label>
               {user?.role === "OWNER" && (
@@ -851,7 +1021,9 @@ export default function ActivitiesPage() {
                         {user.firstName} {user.lastName}
                       </option>
                     )}
-                    {staff.map((person) => (
+                    {staff
+                      .filter((person) => person.id !== user?.id)
+                      .map((person) => (
                       <option key={person.id} value={person.id}>
                         {person.firstName} {person.lastName}
                       </option>

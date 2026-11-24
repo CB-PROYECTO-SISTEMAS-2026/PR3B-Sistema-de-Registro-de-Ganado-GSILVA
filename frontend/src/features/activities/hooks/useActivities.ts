@@ -181,13 +181,22 @@ export function useActivities(filters: {
           ? breedings.get(loss.breedingId)
           : undefined;
 
+        const hasClinical = Boolean(
+          vaccination || weighting || breeding || calving || check || loss,
+        );
+        const rawStatus = (row.status as ActivityStatus) || "PENDING";
+        // Si ya hay registro clínico, la actividad está hecha aunque el status
+        // remoto/caché siga en PENDING.
+        const status: ActivityStatus =
+          hasClinical && rawStatus === "PENDING" ? "COMPLETED" : rawStatus;
+
         return {
           id: row.id,
           title: row.title ?? "",
           description: row.description,
           priority: (row.priority as ActivityPriority) || "MEDIUM",
           category: (row.category as ActivityCategory) || "VACCINATION",
-          status: (row.status as ActivityStatus) || "PENDING",
+          status,
           expirationDate: row.expirationDate,
           registerDate: row.registerDate ?? undefined,
           userId: row.userId ?? "",

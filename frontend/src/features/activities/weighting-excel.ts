@@ -98,6 +98,7 @@ export async function importWeightingsLocally(
   ownerId: string,
   fields: ActivityFieldsValue,
   file: File,
+  options?: { existingActivityId?: string },
 ): Promise<ImportReport> {
   const fileName = file.name.toLowerCase();
   const workbook = new ExcelJS.Workbook();
@@ -287,6 +288,7 @@ export async function importWeightingsLocally(
     await saveWeightingOffline(db, ownerId, fields, {
       date: activityToday(),
       records: validRecords,
+      existingActivityId: options?.existingActivityId,
     });
     report.successCount = validRecords.length;
   }

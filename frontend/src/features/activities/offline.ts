@@ -154,19 +154,44 @@ export async function saveWeightingOffline(
     {},
     input.existingActivityId,
   );
+  // Asegurar COMPLETED aunque el upsert no haya tocado una fila remota stale.
   await db.execute(
-    `INSERT INTO Weighting (id, observation, date, status, registerDate, updateDate, userId)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [
-      id,
-      input.observation ?? null,
-      input.date,
-      "COMPLETED",
-      nowIso(),
-      nowIso(),
-      ownerId,
-    ],
+    `UPDATE Activity SET status = ?, updateDate = ? WHERE id = ?`,
+    ["COMPLETED", nowIso(), id],
   );
+  const existingWeighting = await db.getOptional<{ id: string }>(
+    "SELECT id FROM Weighting WHERE id = ?",
+    [id],
+  );
+  if (existingWeighting) {
+    await db.execute(
+      `UPDATE Weighting SET observation = ?, date = ?, status = ?, updateDate = ?, userId = ?
+       WHERE id = ?`,
+      [
+        input.observation ?? null,
+        input.date,
+        "COMPLETED",
+        nowIso(),
+        ownerId,
+        id,
+      ],
+    );
+    await db.execute("DELETE FROM WeightingDetail WHERE weightingId = ?", [id]);
+  } else {
+    await db.execute(
+      `INSERT INTO Weighting (id, observation, date, status, registerDate, updateDate, userId)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        input.observation ?? null,
+        input.date,
+        "COMPLETED",
+        nowIso(),
+        nowIso(),
+        ownerId,
+      ],
+    );
+  }
   for (const record of input.records) {
     await db.execute(
       `INSERT INTO WeightingDetail (id, weightingId, animalId, weight, date, observation)

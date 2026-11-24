@@ -68,7 +68,21 @@ export class LivestockRecordsService {
 
   private async activityFields(userId: string, ownerId: string, dto: ActivityFieldsDto) {
     const planned = dto.id && dto.expirationDate ? await this.prisma.activity.findFirst({ where: { id: dto.id, ...this.farmActivityScope(ownerId) }, select: { expirationDate: true } }) : null;
-    if (!planned?.expirationDate || planned.expirationDate.toISOString().slice(0, 10) !== dto.expirationDate?.slice(0, 10)) validateDeadline(dto.expirationDate);
+    let expirationDate = dto.expirationDate;
+    // Sync offline de clínicos COMPLETED: si la fecha límite ya venció o es inválida,
+    // no bloquear el alta — se omite (null) en lugar de 400.
+    if (expirationDate) {
+      const sameAsPlanned =
+        planned?.expirationDate &&
+        planned.expirationDate.toISOString().slice(0, 10) === expirationDate.slice(0, 10);
+      if (!sameAsPlanned) {
+        try {
+          validateDeadline(expirationDate);
+        } catch {
+          expirationDate = undefined;
+        }
+      }
+    }
     const responsibleId = userId === ownerId ? dto.responsibleId : userId;
     if (responsibleId) {
       const responsible = await this.prisma.user.findFirst({
@@ -82,7 +96,7 @@ export class LivestockRecordsService {
       title: dto.title.trim(),
       description: dto.description?.trim() || null,
       priority: dto.priority,
-      expirationDate: dto.expirationDate ? new Date(dto.expirationDate) : null,
+      expirationDate: expirationDate ? new Date(expirationDate) : null,
       responsibleId,
     };
   }

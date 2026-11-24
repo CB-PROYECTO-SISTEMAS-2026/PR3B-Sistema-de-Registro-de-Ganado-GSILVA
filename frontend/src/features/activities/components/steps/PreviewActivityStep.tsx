@@ -1,10 +1,13 @@
 "use client";
 import { T, useT } from "@/i18n/LanguageProvider";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { PowerSyncContext } from "@powersync/react";
 import { AlertTriangle } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
-import { listStaff, type StaffUser } from "@/features/users/api";
+import { farmIdOf } from "@/features/auth/farm";
+import type { StaffUser } from "@/features/users/api";
+import { isStaffActive, loadFarmStaff } from "@/features/users/db";
 import type { ActivityFieldsValue } from "../ActivityFields";
 
 const priorityLabels = { LOW: "Baja", MEDIUM: "Media", HIGH: "Alta" } as const;
@@ -27,15 +30,22 @@ export function PreviewActivityStep({
 }) {
   const translate = useT();
   const { token, user } = useAuth();
+  const db = useContext(PowerSyncContext);
   const [staff, setStaff] = useState<StaffUser[]>([]);
 
   useEffect(() => {
-    if (!token || user?.role !== "OWNER") return;
+    if (user?.role !== "OWNER" || !user) return;
     let cancelled = false;
-    listStaff(token)
+    const offline = typeof navigator !== "undefined" && !navigator.onLine;
+    void loadFarmStaff({
+      db,
+      token,
+      farmId: farmIdOf(user),
+      offline,
+    })
       .then((items) => {
         if (!cancelled) {
-          setStaff(items.filter((item) => item.status === "ACTIVE"));
+          setStaff(items.filter((item) => isStaffActive(item.status)));
         }
       })
       .catch(() => {
@@ -44,7 +54,7 @@ export function PreviewActivityStep({
     return () => {
       cancelled = true;
     };
-  }, [token, user?.role]);
+  }, [token, user, db]);
 
   const responsibleId =
     fields.responsibleId?.trim() ||

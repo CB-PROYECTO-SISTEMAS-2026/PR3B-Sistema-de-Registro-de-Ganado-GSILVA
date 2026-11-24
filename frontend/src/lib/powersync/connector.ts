@@ -81,6 +81,10 @@ export class BackendConnector implements PowerSyncBackendConnector {
           }
 
           if (op.table === "Vaccination") {
+            if (crudDeletesId(transaction.crud, "Vaccination", op.id) ||
+                crudDeletesId(transaction.crud, "Activity", op.id)) {
+              continue;
+            }
             if (
               await batchSiblingPatchedInTransaction(
                 database,
@@ -96,10 +100,18 @@ export class BackendConnector implements PowerSyncBackendConnector {
             continue;
           }
           if (op.table === "Weighting") {
+            if (crudDeletesId(transaction.crud, "Weighting", op.id) ||
+                crudDeletesId(transaction.crud, "Activity", op.id)) {
+              continue;
+            }
             await uploadWeighting(database, apiUrl, accessToken, op.id, record);
             continue;
           }
           if (op.table === "Breeding") {
+            if (crudDeletesId(transaction.crud, "Breeding", op.id) ||
+                crudDeletesId(transaction.crud, "Activity", op.id)) {
+              continue;
+            }
             if (
               await batchSiblingPatchedInTransaction(
                 database,
@@ -168,16 +180,58 @@ export class BackendConnector implements PowerSyncBackendConnector {
           ) {
             continue;
           }
+          // Activity con clínico 1:1: el POST tipado ya deja COMPLETED.
+          // Un PATCH solo-status suele fallar/bloquear la cola si el alta clínica aún no subió.
+          if (op.table === "Activity") {
+            if (crudDeletesId(transaction.crud, "Activity", op.id)) {
+              continue;
+            }
+            const patchData = op.opData ?? {};
+            const meaningfulKeys = Object.keys(patchData).filter(
+              (key) => key !== "updateDate",
+            );
+            const onlyStatus =
+              meaningfulKeys.length === 0 ||
+              meaningfulKeys.every((key) => key === "status");
+            if (onlyStatus && (await hasClinicalChild(database, op.id))) {
+              continue;
+            }
+            try {
+              await request(
+                apiUrl,
+                accessToken,
+                "PATCH",
+                `/activities/${op.id}`,
+                toPatchBody(op.table, patchData),
+              );
+            } catch (err) {
+              console.warn(
+                `Activity PATCH ${op.id} omitido para no bloquear sync:`,
+                err,
+              );
+            }
+            continue;
+          }
           if (op.table === "Vaccination") {
-            await uploadVaccinationUpdate(database, apiUrl, accessToken, op.id);
+            await uploadClinicalPatch(() =>
+              uploadVaccinationUpdate(database, apiUrl, accessToken, op.id),
+            );
             continue;
           }
           if (op.table === "Weighting") {
-            await uploadWeightingUpdate(database, apiUrl, accessToken, op.id);
+            await uploadClinicalPatch(() =>
+              uploadWeightingUpdate(database, apiUrl, accessToken, op.id),
+            );
             continue;
           }
           if (op.table === "Breeding") {
-            await uploadBreedingUpdate(database, apiUrl, accessToken, op.id);
+            if (crudDeletesId(transaction.crud, "Breeding", op.id) ||
+                crudDeletesId(transaction.crud, "Activity", op.id)) {
+              continue;
+            }
+            await uploadClinicalPatch(() =>
+              uploadBreedingUpdate(database, apiUrl, accessToken, op.id),
+            );
             continue;
           }
           if (
@@ -185,12 +239,14 @@ export class BackendConnector implements PowerSyncBackendConnector {
             op.table === "PregnancyCheck" ||
             op.table === "PregnancyLoss"
           ) {
-            await uploadReproductiveUpdate(
-              database,
-              apiUrl,
-              accessToken,
-              op.table,
-              op.id,
+            await uploadClinicalPatch(() =>
+              uploadReproductiveUpdate(
+                database,
+                apiUrl,
+                accessToken,
+                op.table,
+                op.id,
+              ),
             );
             continue;
           }
@@ -294,6 +350,19 @@ async function batchSiblingPatchedInTransaction(
   );
 }
 
+function crudDeletesId(
+  crud: CrudEntry[],
+  table: string,
+  id: string,
+): boolean {
+  return crud.some(
+    (entry) =>
+      entry.table === table &&
+      entry.op === UpdateType.DELETE &&
+      entry.id === id,
+  );
+}
+
 async function hasClinicalChild(database: CommonPowerSyncDatabase, activityId: string) {
   const tables = ["Vaccination", "Weighting", "Breeding", "Calving", "PregnancyCheck"] as const;
   for (const table of tables) {
@@ -310,6 +379,36 @@ async function hasClinicalChild(database: CommonPowerSyncDatabase, activityId: s
   return Boolean(loss);
 }
 
+/** Si Activity ya no está en SQLite, armar campos mínimos desde el clínico. */
+async function loadActivityFieldsOrFallback(
+  database: CommonPowerSyncDatabase,
+  id: string,
+  fallbackTitle: string,
+) {
+  const fields = await loadActivityFields(database, id);
+  if (fields) return fields;
+  return compact({
+    id,
+    title: fallbackTitle,
+    priority: "MEDIUM",
+  });
+}
+
+/** Fecha límite válida para el API (hoy … 31-dic año actual, zona granja). */
+function sanitizeExpirationDate(value: unknown): string | undefined {
+  const date = toDateOnly(value);
+  if (!date) return undefined;
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/La_Paz",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const maximum = `${today.slice(0, 4)}-12-31`;
+  if (date < today || date > maximum) return undefined;
+  return date;
+}
+
 async function loadActivityFields(database: CommonPowerSyncDatabase, id: string) {
   const activity = await database.getOptional<Record<string, unknown>>(
     "SELECT * FROM Activity WHERE id = ?",
@@ -321,7 +420,7 @@ async function loadActivityFields(database: CommonPowerSyncDatabase, id: string)
     title: activity.title,
     description: activity.description,
     priority: activity.priority ?? "MEDIUM",
-    expirationDate: toDateOnly(activity.expirationDate),
+    expirationDate: sanitizeExpirationDate(activity.expirationDate),
     responsibleId: toUuid(activity.responsibleId),
   });
 }
@@ -333,8 +432,19 @@ async function uploadVaccination(
   id: string,
   record: Record<string, unknown>,
 ) {
-  const fields = await loadActivityFields(database, id);
-  if (!fields) throw new Error(`Vaccination ${id}: falta Activity local`);
+  const stillThere = await database.getOptional<{ id: string }>(
+    "SELECT id FROM Vaccination WHERE id = ?",
+    [id],
+  );
+  if (!stillThere) {
+    console.warn(`Vaccination ${id}: ya no existe localmente; se omite upload`);
+    return;
+  }
+  const fields = await loadActivityFieldsOrFallback(
+    database,
+    id,
+    "Vacunación",
+  );
   const detail = await database.getOptional<Record<string, unknown>>(
     "SELECT * FROM VaccinationDetail WHERE vaccinationId = ? LIMIT 1",
     [id],
@@ -356,8 +466,15 @@ async function uploadWeighting(
   id: string,
   record: Record<string, unknown>,
 ) {
-  const fields = await loadActivityFields(database, id);
-  if (!fields) throw new Error(`Weighting ${id}: falta Activity local`);
+  const stillThere = await database.getOptional<{ id: string }>(
+    "SELECT id FROM Weighting WHERE id = ?",
+    [id],
+  );
+  if (!stillThere) {
+    console.warn(`Weighting ${id}: ya no existe localmente; se omite upload`);
+    return;
+  }
+  const fields = await loadActivityFieldsOrFallback(database, id, "Pesaje");
   const details = await database.getAll<Record<string, unknown>>(
     "SELECT * FROM WeightingDetail WHERE weightingId = ?",
     [id],
@@ -380,8 +497,23 @@ async function uploadBreeding(
   id: string,
   record: Record<string, unknown>,
 ) {
-  const fields = await loadActivityFields(database, id);
-  if (!fields) throw new Error(`Breeding ${id}: falta Activity local`);
+  const stillThere = await database.getOptional<{ id: string }>(
+    "SELECT id FROM Breeding WHERE id = ?",
+    [id],
+  );
+  if (!stillThere) {
+    console.warn(`Breeding ${id}: ya no existe localmente; se omite upload`);
+    return;
+  }
+  const fields = await loadActivityFieldsOrFallback(
+    database,
+    id,
+    "Inseminación",
+  );
+  if (!record.fatherId || !record.motherId) {
+    console.warn(`Breeding ${id}: faltan fatherId/motherId; se omite upload`);
+    return;
+  }
   await request(apiUrl, accessToken, "POST", "/breedings/artificial-insemination", {
     ...fields,
     fatherId: record.fatherId,
@@ -468,6 +600,27 @@ async function uploadWeightingUpdate(
   });
 }
 
+async function earliestBreedingFollowUpDate(
+  database: CommonPowerSyncDatabase,
+  breedingIds: string[],
+): Promise<string | undefined> {
+  if (!breedingIds.length) return undefined;
+  const placeholders = breedingIds.map(() => "?").join(", ");
+  const rows = await database.getAll<{ date: string | null }>(
+    `SELECT date FROM Calving WHERE breedingId IN (${placeholders})
+     UNION ALL
+     SELECT date FROM PregnancyCheck WHERE breedingId IN (${placeholders})
+     UNION ALL
+     SELECT date FROM PregnancyLoss WHERE breedingId IN (${placeholders})`,
+    [...breedingIds, ...breedingIds, ...breedingIds],
+  );
+  const days = rows
+    .map((row) => toDateOnly(row.date))
+    .filter((day): day is string => Boolean(day))
+    .sort();
+  return days[0];
+}
+
 async function uploadBreedingUpdate(
   database: CommonPowerSyncDatabase,
   apiUrl: string,
@@ -485,11 +638,16 @@ async function uploadBreedingUpdate(
       ? breeding.batchId
       : null;
   const siblings = batchId
-    ? await database.getAll<{ motherId: string }>(
-        "SELECT motherId FROM Breeding WHERE batchId = ?",
+    ? await database.getAll<{ id: string; motherId: string }>(
+        "SELECT id, motherId FROM Breeding WHERE batchId = ?",
         [batchId],
       )
-    : [{ motherId: String(breeding.motherId ?? "") }];
+    : [
+        {
+          id,
+          motherId: String(breeding.motherId ?? ""),
+        },
+      ];
   const motherIds = [
     ...new Set(
       siblings
@@ -497,6 +655,16 @@ async function uploadBreedingUpdate(
         .filter((motherId): motherId is string => Boolean(motherId)),
     ),
   ];
+  const siblingIds = siblings.map((row) => row.id);
+  let date = toDateOnly(breeding.date) ?? String(breeding.date ?? "");
+  const followUpMin = await earliestBreedingFollowUpDate(database, siblingIds);
+  // El API rechaza servicio posterior a parto/chequeo/pérdida.
+  if (followUpMin && date && date > followUpMin) {
+    console.warn(
+      `Breeding ${id}: fecha ${date} posterior a seguimiento ${followUpMin}; se ajusta`,
+    );
+    date = followUpMin;
+  }
 
   await request(
     apiUrl,
@@ -506,10 +674,24 @@ async function uploadBreedingUpdate(
     {
       fatherId: breeding.fatherId,
       motherIds,
-      date: toDateOnly(breeding.date) ?? breeding.date,
+      date,
       type: breeding.type || undefined,
     },
   );
+}
+
+/** No bloquear la cola de sync por reglas de negocio 400 en correcciones clínicas. */
+async function uploadClinicalPatch(run: () => Promise<void>) {
+  try {
+    await run();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("→ 400")) {
+      console.warn("Corrección clínica omitida (regla de negocio):", message);
+      return;
+    }
+    throw err;
+  }
 }
 
 async function uploadReproductiveUpdate(
@@ -739,7 +921,7 @@ function toCreateBody(table: string, record: Record<string, unknown>) {
       description: record.description,
       priority: record.priority,
       category: record.category,
-      expirationDate: toDateOnly(record.expirationDate),
+      expirationDate: sanitizeExpirationDate(record.expirationDate),
       responsibleId: toUuid(record.responsibleId),
       animalId: toUuid(record.animalId),
       corralId: toUuid(record.corralId),
@@ -812,7 +994,7 @@ function toPatchBody(table: string, record: Record<string, unknown>) {
       priority: record.priority,
       category: record.category,
       status: record.status,
-      expirationDate: toDateOnly(record.expirationDate),
+      expirationDate: sanitizeExpirationDate(record.expirationDate),
       responsibleId: toUuid(record.responsibleId),
       animalId: toUuid(record.animalId),
       corralId: toUuid(record.corralId),
@@ -867,6 +1049,7 @@ async function request(
   }
 
   const details = await response.text().catch(() => "");
+  // Incluir status en el mensaje para que uploadClinicalPatch pueda filtrar 400.
   throw new Error(
     `API ${method} ${path} → ${response.status}${details ? `: ${details}` : ""}`,
   );

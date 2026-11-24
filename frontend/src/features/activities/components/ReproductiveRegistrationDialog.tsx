@@ -303,10 +303,6 @@ export function ReproductiveRegistrationDialog({
         setError("El título es obligatorio.");
         return;
       }
-      if (assignOnly && user?.role === "OWNER" && !activityFields.responsibleId) {
-        setError("Selecciona un responsable para asignar la tarea.");
-        return;
-      }
       setError(null);
       if (assignOnly) {
         setWizardStep("preview");
@@ -351,11 +347,20 @@ export function ReproductiveRegistrationDialog({
     try {
       const category = categoryForRecordType(recordType);
       const ownerId = user?.id;
-      if ((!token || offline) && db && ownerId) {
-        await savePendingActivityOffline(db, ownerId, category, { ...activityFields, responsibleId: user?.role === "OWNER" ? activityFields.responsibleId : user?.id });
-      } else if (token) {
+      const fields = {
+        ...activityFields,
+        responsibleId:
+          (user?.role === "OWNER"
+            ? activityFields.responsibleId?.trim()
+            : undefined) ||
+          user?.id ||
+          "",
+      };
+      if (db && ownerId) {
+        await savePendingActivityOffline(db, ownerId, category, fields);
+      } else if (token && !offline) {
         await createActivity(token, {
-          ...activityFieldsPayload(activityFields),
+          ...activityFieldsPayload(fields),
           category,
         });
       } else {
@@ -368,7 +373,9 @@ export function ReproductiveRegistrationDialog({
       setError(
         err instanceof ApiError
           ? err.message
-          : "No se pudo asignar la actividad.",
+          : err instanceof Error
+            ? err.message
+            : "No se pudo asignar la actividad.",
       );
     } finally {
       setIsSubmitting(false);

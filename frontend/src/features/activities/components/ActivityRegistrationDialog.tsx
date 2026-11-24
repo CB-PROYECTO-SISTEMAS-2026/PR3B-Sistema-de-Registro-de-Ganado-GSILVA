@@ -31,6 +31,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { farmIdOf } from "@/features/auth/farm";
 import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
 import { isAssigningToOther } from "../assign";
@@ -136,7 +137,8 @@ export function ActivityRegistrationDialog({
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
-  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  /** Persiste el archivo al cambiar de paso (el input se desmonta en preview). */
+  const [selectedBulkFile, setSelectedBulkFile] = useState<File | null>(null);
   /** Evita que el mismo click de "Siguiente" dispare "Asignar/Confirmar" al cambiar el botón. */
   const [confirmArmed, setConfirmArmed] = useState(false);
 
@@ -165,7 +167,8 @@ export function ActivityRegistrationDialog({
         let animalPages: Animal[] = [];
         let vaccineOptions: VaccineOption[] = [];
 
-        if ((!token || offline) && db) {
+        // Preferir SQLite siempre que exista: funciona online y offline.
+        if (db) {
           const animalRows = await db.getAll<{
             id: string;
             tag: string;
@@ -218,28 +221,46 @@ export function ActivityRegistrationDialog({
             administrationRoute: row.administrationRoute,
             description: row.type,
           }));
-        } else if (token) {
+        }
+
+        // Si no hay datos locales y hay red, completar desde la API.
+        if (
+          token &&
+          !offline &&
+          (animalPages.length === 0 || vaccineOptions.length === 0)
+        ) {
           const authToken = token;
-          [animalPages, vaccineOptions] = await Promise.all([
-            (async () => {
-              const all: Animal[] = [];
-              let page = 1;
-              let total = 0;
-              do {
-                const response = await listLivestockAnimalsRequest(authToken, {
-                  page,
-                  limit: 100,
-                  status: "ACTIVE",
-                });
-                all.push(...response.items);
-                total = response.total;
-                page++;
-              } while (all.length < total);
-              return all;
-            })(),
-            listVaccinesRequest(authToken),
+          const [apiAnimals, apiVaccines] = await Promise.all([
+            animalPages.length === 0
+              ? (async () => {
+                  const all: Animal[] = [];
+                  let page = 1;
+                  let total = 0;
+                  do {
+                    const response = await listLivestockAnimalsRequest(
+                      authToken,
+                      {
+                        page,
+                        limit: 100,
+                        status: "ACTIVE",
+                      },
+                    );
+                    all.push(...response.items);
+                    total = response.total;
+                    page++;
+                  } while (all.length < total);
+                  return all;
+                })()
+              : Promise.resolve(animalPages),
+            vaccineOptions.length === 0
+              ? listVaccinesRequest(authToken)
+              : Promise.resolve(vaccineOptions),
           ]);
-        } else {
+          animalPages = apiAnimals;
+          vaccineOptions = apiVaccines;
+        }
+
+        if (!db && !token) {
           throw new Error("No hay sesión ni base local para cargar datos.");
         }
 
@@ -249,6 +270,11 @@ export function ActivityRegistrationDialog({
           setSelectedVaccineId(
             (current) => current || vaccineOptions[0]?.id || "",
           );
+          if (animalPages.length === 0 && (offline || !token)) {
+            setError(
+              "No hay animales en el dispositivo. Conéctate una vez para sincronizar el hato.",
+            );
+          }
         }
       } catch (err) {
         if (!cancelled)
@@ -270,22 +296,24 @@ export function ActivityRegistrationDialog({
   }, [open, token, offline, db]);
 
   useEffect(() => {
-    if (!open && fileInputRef.current) {
-      fileInputRef.current.value = "";
-      setSelectedFileName(null);
+    if (!open) {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setSelectedBulkFile(null);
     }
   }, [open]);
 
   function assignBulkFile(file: File | null | undefined) {
-    if (!file || !fileInputRef.current) {
+    if (!file) {
       if (fileInputRef.current) fileInputRef.current.value = "";
-      setSelectedFileName(null);
+      setSelectedBulkFile(null);
       return;
     }
-    const transfer = new DataTransfer();
-    transfer.items.add(file);
-    fileInputRef.current.files = transfer.files;
-    setSelectedFileName(file.name);
+    if (fileInputRef.current) {
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      fileInputRef.current.files = transfer.files;
+    }
+    setSelectedBulkFile(file);
     setError(null);
   }
 
@@ -329,7 +357,7 @@ export function ActivityRegistrationDialog({
       setSearch("");
       setError(null);
       setImportReport(null);
-      setSelectedFileName(null);
+      setSelectedBulkFile(null);
       setShowVaccineForm(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
@@ -369,10 +397,6 @@ export function ActivityRegistrationDialog({
     if (wizardStep === "common") {
       if (!activityFields.title.trim()) {
         setError("El título es obligatorio.");
-        return;
-      }
-      if (assignOnly && user?.role === "OWNER" && !activityFields.responsibleId) {
-        setError("Selecciona un responsable para asignar la tarea.");
         return;
       }
       setError(null);
@@ -435,8 +459,8 @@ export function ActivityRegistrationDialog({
           return;
         }
       }
-      if (completingId && stage === "weighting" && mode === "bulk") {
-        setError("Completá el pesaje en modo manual para una tarea asignada.");
+      if (stage === "weighting" && mode === "bulk" && !selectedBulkFile) {
+        setError("Selecciona un archivo Excel o CSV para continuar.");
         return;
       }
       setError(null);
@@ -448,16 +472,29 @@ export function ActivityRegistrationDialog({
 
   async function submitAssignment() {
     const category = categoryFromStage(stage);
-    if (!category) return;
+    if (!category) {
+      setError("Selecciona un tipo de actividad.");
+      return;
+    }
     setIsSubmitting(true);
     setError(null);
     try {
       const ownerId = user?.id;
-      if ((!token || offline) && db && ownerId) {
-        await savePendingActivityOffline(db, ownerId, category, { ...activityFields, responsibleId: user?.role === "OWNER" ? activityFields.responsibleId : user?.id });
-      } else if (token) {
+      const fields: typeof activityFields = {
+        ...activityFields,
+        responsibleId:
+          (user?.role === "OWNER"
+            ? activityFields.responsibleId?.trim()
+            : undefined) ||
+          user?.id ||
+          "",
+      };
+      // Local-first: con PowerSync no depende de la red.
+      if (db && ownerId) {
+        await savePendingActivityOffline(db, ownerId, category, fields);
+      } else if (token && !offline) {
         await createActivity(token, {
-          ...activityFieldsPayload(activityFields),
+          ...activityFieldsPayload(fields),
           category,
         });
       } else {
@@ -471,7 +508,9 @@ export function ActivityRegistrationDialog({
       setError(
         err instanceof ApiError
           ? err.message
-          : "No se pudo asignar la actividad.",
+          : err instanceof Error
+            ? err.message
+            : "No se pudo asignar la actividad.",
       );
     } finally {
       setIsSubmitting(false);
@@ -571,15 +610,15 @@ export function ActivityRegistrationDialog({
     setIsSubmitting(true);
     setError(null);
     try {
-      const ownerId = user?.id;
+      const farmId = user ? farmIdOf(user) : undefined;
       const activityPayload = {
         ...activityFieldsPayload(activityFields),
         ...(completingId ? { id: completingId } : {}),
       };
-      if ((!token || offline) && db && ownerId) {
+      if (db && farmId) {
         const batchId = crypto.randomUUID();
         for (const [index, animalId] of selectedAnimalIds.entries()) {
-          await saveVaccinationOffline(db, ownerId, activityFields, {
+          await saveVaccinationOffline(db, farmId, activityFields, {
             animalId,
             vaccineId: selectedVaccineId,
             date,
@@ -590,7 +629,7 @@ export function ActivityRegistrationDialog({
             batchId,
           });
         }
-      } else if (token) {
+      } else if (token && !offline) {
         await createVaccinationRequest(token, {
           ...activityPayload,
           animalIds: selectedAnimalIds,
@@ -604,13 +643,19 @@ export function ActivityRegistrationDialog({
         return;
       }
       window.dispatchEvent(new Event("arreo:activities-changed"));
-      await onSuccess();
+      try {
+        await onSuccess();
+      } catch {
+        /* el listado puede fallar sin red; el registro ya quedó local */
+      }
       resetAndClose(false);
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
-          : "No se pudo registrar la vacunación.",
+          : err instanceof Error
+            ? err.message
+            : "No se pudo registrar la vacunación.",
       );
     } finally {
       setIsSubmitting(false);
@@ -646,19 +691,19 @@ export function ActivityRegistrationDialog({
     setIsSubmitting(true);
     setError(null);
     try {
-      const ownerId = user?.id;
+      const farmId = user ? farmIdOf(user) : undefined;
       const activityPayload = {
         ...activityFieldsPayload(activityFields),
         ...(completingId ? { id: completingId } : {}),
       };
-      if ((!token || offline) && db && ownerId) {
-        await saveWeightingOffline(db, ownerId, activityFields, {
+      if (db && farmId) {
+        await saveWeightingOffline(db, farmId, activityFields, {
           date,
           observation: observation || undefined,
           records,
           existingActivityId: completingId,
         });
-      } else if (token) {
+      } else if (token && !offline) {
         await createWeightingRequest(token, {
           ...activityPayload,
           date,
@@ -670,13 +715,19 @@ export function ActivityRegistrationDialog({
         return;
       }
       window.dispatchEvent(new Event("arreo:activities-changed"));
-      await onSuccess();
+      try {
+        await onSuccess();
+      } catch {
+        /* el listado puede fallar sin red; el registro ya quedó local */
+      }
       resetAndClose(false);
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
-          : "No se pudo registrar el pesaje.",
+          : err instanceof Error
+            ? err.message
+            : "No se pudo registrar el pesaje.",
       );
     } finally {
       setIsSubmitting(false);
@@ -687,12 +738,10 @@ export function ActivityRegistrationDialog({
     setIsDownloading(true);
     setError(null);
     try {
-      if ((!token || offline) && db) {
+      if (db || offline || !token) {
         await downloadLocalWeightingTemplate();
-      } else if (token) {
-        await downloadWeightingTemplateRequest(token);
       } else {
-        await downloadLocalWeightingTemplate();
+        await downloadWeightingTemplateRequest(token);
       }
     } catch (err) {
       setError(
@@ -706,7 +755,7 @@ export function ActivityRegistrationDialog({
   }
 
   async function handleBulkUpload() {
-    const file = fileInputRef.current?.files?.[0];
+    const file = selectedBulkFile ?? fileInputRef.current?.files?.[0] ?? null;
     if (!activityFields.title.trim()) {
       setError("El título de la actividad es obligatorio.");
       return;
@@ -719,16 +768,17 @@ export function ActivityRegistrationDialog({
     setError(null);
     setImportReport(null);
     try {
-      const ownerId = user?.id;
+      const farmId = user ? farmIdOf(user) : undefined;
       let report: ImportReport;
-      if ((!token || offline) && db && ownerId) {
+      if (db && farmId) {
         report = await importWeightingsLocally(
           db,
-          ownerId,
+          farmId,
           activityFieldsPayload(activityFields),
           file,
+          { existingActivityId: completingId },
         );
-      } else if (token) {
+      } else if (token && !offline) {
         report = await importWeightingsRequest(
           token,
           file,
@@ -741,7 +791,12 @@ export function ActivityRegistrationDialog({
       setImportReport(report);
       if (report.successCount) {
         window.dispatchEvent(new Event("arreo:activities-changed"));
-        await onSuccess();
+        try {
+          await onSuccess();
+        } catch {
+          /* ignore reload errors offline */
+        }
+        if (completingId) resetAndClose(false);
       }
     } catch (err) {
       setError(
@@ -778,15 +833,15 @@ export function ActivityRegistrationDialog({
     setIsSubmitting(true);
     setError(null);
     try {
-      const ownerId = user?.id;
+      const farmId = user ? farmIdOf(user) : undefined;
       const activityPayload = {
         ...activityFieldsPayload(activityFields),
         ...(completingId ? { id: completingId } : {}),
       };
-      if ((!token || offline) && db && ownerId) {
+      if (db && farmId) {
         const batchId = crypto.randomUUID();
         for (const [index, motherId] of selectedAnimalIds.entries()) {
-          await saveInseminationOffline(db, ownerId, activityFields, {
+          await saveInseminationOffline(db, farmId, activityFields, {
             fatherId,
             motherId,
             date,
@@ -796,7 +851,7 @@ export function ActivityRegistrationDialog({
               completingId && index === 0 ? completingId : undefined,
           });
         }
-      } else if (token) {
+      } else if (token && !offline) {
         await createArtificialInseminationRequest(token, {
           ...activityPayload,
           fatherId,
@@ -810,13 +865,19 @@ export function ActivityRegistrationDialog({
         return;
       }
       window.dispatchEvent(new Event("arreo:activities-changed"));
-      await onSuccess();
+      try {
+        await onSuccess();
+      } catch {
+        /* ignore reload errors offline */
+      }
       resetAndClose(false);
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
-          : "No se pudo registrar la inseminación.",
+          : err instanceof Error
+            ? err.message
+            : "No se pudo registrar la inseminación.",
       );
     } finally {
       setIsSubmitting(false);
@@ -1595,9 +1656,9 @@ export function ActivityRegistrationDialog({
                             <span className="text-sm text-muted-foreground">
                               <T text="Arrastra tu archivo aquí o selecciónalo" />
                             </span>
-                            {selectedFileName ? (
+                            {selectedBulkFile ? (
                               <span className="max-w-full truncate text-sm font-medium text-foreground">
-                                {selectedFileName}
+                                {selectedBulkFile.name}
                               </span>
                             ) : (
                               <span className="text-xs text-muted-foreground">
@@ -1803,7 +1864,7 @@ function AnimalPicker({
               {weights && onWeightChange && selectedIds.includes(animal.id) && (
                 <input
                   type="number"
-                  min="0.001"
+                  min="0.1"
                   step="0.1"
                   required
                   aria-label={translate(

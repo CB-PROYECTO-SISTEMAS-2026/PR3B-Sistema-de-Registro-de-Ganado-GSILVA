@@ -212,12 +212,50 @@ export async function updateActivityRecord(
       | "responsibleId"
     >
   >,
+  /** Si la fila no está en SQLite (solo en caché/API), sembrarla para poder editar offline. */
+  seed?: Pick<
+    ActivityRecord,
+    "status" | "userId" | "registerDate" | "animalId" | "corralId"
+  > &
+    Partial<Pick<ActivityRecord, "category" | "priority" | "title" | "description" | "expirationDate" | "responsibleId">>,
 ) {
+  const now = new Date().toISOString();
   const current = await db.getOptional<ActivityRecord>(
     "SELECT * FROM Activity WHERE id = ?",
     [id],
   );
-  if (!current) return;
+  if (!current) {
+    if (!seed?.userId) {
+      throw new Error(
+        "La actividad no está en el dispositivo. Conéctate una vez para sincronizarla y poder editarla offline.",
+      );
+    }
+    await insertActivity(db, {
+      id,
+      title: activity.title ?? seed.title ?? "Actividad",
+      description:
+        activity.description === undefined
+          ? (seed.description ?? null)
+          : activity.description,
+      priority: activity.priority ?? seed.priority ?? "MEDIUM",
+      category: activity.category ?? seed.category ?? "VACCINATION",
+      status: activity.status ?? seed.status ?? "PENDING",
+      expirationDate:
+        activity.expirationDate === undefined
+          ? (seed.expirationDate ?? null)
+          : activity.expirationDate,
+      registerDate: seed.registerDate || now,
+      updateDate: now,
+      userId: seed.userId,
+      responsibleId:
+        activity.responsibleId === undefined
+          ? (seed.responsibleId ?? null)
+          : activity.responsibleId,
+      animalId: seed.animalId ?? null,
+      corralId: seed.corralId ?? null,
+    });
+    return;
+  }
   await db.execute(
     `UPDATE Activity SET
       title = ?, description = ?, priority = ?, category = ?, status = ?,
@@ -235,7 +273,7 @@ export async function updateActivityRecord(
       activity.responsibleId === undefined
         ? current.responsibleId
         : activity.responsibleId,
-      new Date().toISOString(),
+      now,
       id,
     ],
   );
