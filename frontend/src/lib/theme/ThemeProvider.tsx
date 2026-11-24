@@ -5,13 +5,23 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
+import { useServerInsertedHTML } from "next/navigation";
 
 export type Theme = "light" | "dark" | "system";
 
 const STORAGE_KEY = "grn.theme";
+
+const THEME_INIT_SCRIPT = `
+try {
+  var t = localStorage.getItem('${STORAGE_KEY}') || 'system';
+  var d = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.classList.toggle('dark', d);
+} catch (e) {}
+`;
 
 interface ThemeContextValue {
   theme: Theme;
@@ -47,6 +57,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">(() =>
     resolveIsDark(readStoredTheme()) ? "dark" : "light",
   );
+  const themeScriptInserted = useRef(false);
+
+  // Inyecta el script fuera del árbol React (sin warning de React 19).
+  useServerInsertedHTML(() => {
+    if (themeScriptInserted.current) return null;
+    themeScriptInserted.current = true;
+    return (
+      <script
+        id="grn-theme-init"
+        dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+      />
+    );
+  });
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-color-scheme: dark)");

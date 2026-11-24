@@ -1,7 +1,11 @@
-import { IsString, IsEnum, IsOptional, Matches, MaxLength } from 'class-validator';
+import { IsString, IsEnum, IsOptional, IsUUID, Matches, MaxLength } from 'class-validator';
 import { NoveltyType } from '../../../generated/prisma/enums';
 
 export class CreateNoveltyDto {
+    @IsOptional()
+    @IsUUID()
+    id?: string;
+
     @IsString()
     @MaxLength(200)
     @Matches(/^[\p{L}\p{N}\s.,;:¿?¡!-]*$/u, {

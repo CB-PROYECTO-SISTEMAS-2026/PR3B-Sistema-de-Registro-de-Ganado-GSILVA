@@ -242,6 +242,24 @@ export async function updateActivityRecord(
 }
 
 export async function deleteActivityRecord(db: CommonPowerSyncDatabase, id: string) {
+  const loss = await db.getOptional<{ id: string }>(
+    "SELECT id FROM PregnancyLoss WHERE activityId = ?",
+    [id],
+  );
+  await db.execute("DELETE FROM VaccinationDetail WHERE vaccinationId = ?", [id]);
+  await db.execute("DELETE FROM Vaccination WHERE id = ?", [id]);
+  await db.execute("DELETE FROM WeightingDetail WHERE weightingId = ?", [id]);
+  await db.execute("DELETE FROM Weighting WHERE id = ?", [id]);
+  await db.execute("DELETE FROM Breeding WHERE id = ?", [id]);
+  await db.execute(
+    "UPDATE Animal SET calvingId = NULL, updateDate = ? WHERE calvingId = ?",
+    [new Date().toISOString(), id],
+  );
+  await db.execute("DELETE FROM Calving WHERE id = ?", [id]);
+  await db.execute("DELETE FROM PregnancyCheck WHERE id = ?", [id]);
+  if (loss) {
+    await db.execute("DELETE FROM PregnancyLoss WHERE id = ?", [loss.id]);
+  }
   await db.execute("DELETE FROM Activity WHERE id = ?", [id]);
 }
 

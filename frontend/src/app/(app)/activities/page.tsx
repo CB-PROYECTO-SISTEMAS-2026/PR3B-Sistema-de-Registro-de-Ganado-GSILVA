@@ -60,7 +60,9 @@ import {
   listActivities,
   updateActivity,
 } from "@/features/activities/api";
+import { farmIdOf } from "@/features/auth/farm";
 import { listStaff, StaffUser } from "@/features/users/api";
+import { listStaffLocal } from "@/features/users/db";
 import { ActivityRegistrationDialog } from "@/features/activities/components/ActivityRegistrationDialog";
 import { EditSpecializedActivityDialog } from "@/features/activities/components/EditSpecializedActivityDialog";
 import { ReproductiveRegistrationDialog } from "@/features/activities/components/ReproductiveRegistrationDialog";
@@ -83,6 +85,72 @@ const priorityLabels: Record<ActivityPriority, string> = {
   MEDIUM: "Media",
   HIGH: "Alta",
 };
+
+function mergeActivities(remote: Activity[], local: Activity[]): Activity[] {
+  const byId = new Map<string, Activity>();
+  for (const item of remote) byId.set(item.id, item);
+  for (const item of local) {
+    const current = byId.get(item.id);
+    if (!current) {
+      byId.set(item.id, item);
+      continue;
+    }
+    byId.set(item.id, {
+      ...current,
+      Vaccination: current.Vaccination ?? item.Vaccination,
+      Weighting: current.Weighting ?? item.Weighting,
+      Breeding: current.Breeding ?? item.Breeding,
+      Calving: current.Calving ?? item.Calving,
+      PregnancyCheck: current.PregnancyCheck ?? item.PregnancyCheck,
+      PregnancyLoss: current.PregnancyLoss ?? item.PregnancyLoss,
+      Animal: current.Animal ?? item.Animal,
+      User_Activity_responsibleIdToUser:
+        current.User_Activity_responsibleIdToUser ??
+        item.User_Activity_responsibleIdToUser,
+    });
+  }
+  return [...byId.values()].sort((a, b) => {
+    const status = a.status.localeCompare(b.status);
+    if (status !== 0) return status;
+    return (a.expirationDate ?? "").localeCompare(b.expirationDate ?? "");
+  });
+}
+
+function applyActivityFilters(
+  items: Activity[],
+  filters: { priority: string; category: string; mine: string },
+  userId?: string,
+) {
+  return items.filter((item) => {
+    if (filters.priority && item.priority !== filters.priority) return false;
+    if (filters.category && item.category !== filters.category) return false;
+    if (filters.mine === "true" && item.responsibleId !== userId) return false;
+    return true;
+  });
+}
+
+function activitiesCacheKey(farmId: string) {
+  return `arreo.activities.cache.${farmId}`;
+}
+
+function readCachedActivities(farmId: string): Activity[] {
+  try {
+    const raw = localStorage.getItem(activitiesCacheKey(farmId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Activity[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedActivities(farmId: string, items: Activity[]) {
+  try {
+    localStorage.setItem(activitiesCacheKey(farmId), JSON.stringify(items));
+  } catch {
+    /* quota / private mode */
+  }
+}
 
 export default function ActivitiesPage() {
   const locale = useLocale();
@@ -123,49 +191,113 @@ export default function ActivitiesPage() {
     responsibleId: "",
   });
 
-  const { activities: localActivities } = useActivities(filters);
-  const activities = useRemote || !db ? remoteActivities : localActivities;
+  // Sin filtros: el filtrado es siempre local (también offline).
+  const { activities: localActivities } = useActivities({
+    priority: "",
+    category: "",
+    mine: "",
+  });
+  const offline =
+    typeof navigator !== "undefined" && !navigator.onLine;
+  const preferLocal = Boolean(db) && (offline || !useRemote);
+  const activities = applyActivityFilters(
+    mergeActivities(remoteActivities, localActivities),
+    filters,
+    user?.id,
+  );
   useEffect(() => {
     const target = window.location.hash.slice(1);
     if (target.startsWith("activity-")) document.getElementById(target)?.scrollIntoView({ block: "center" });
   }, [activities]);
 
   const load = useCallback(async () => {
-    if (!token) return;
+    const farmId = user ? farmIdOf(user) : null;
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setUseRemote(false);
+      setError(null);
+      if (farmId) {
+        const cached = readCachedActivities(farmId);
+        if (cached.length) setActivities(cached);
+      }
+      if (user?.role === "OWNER" && db && user) {
+        try {
+          const users = await listStaffLocal(db, farmIdOf(user));
+          setStaff(users.filter((item) => item.status === "ACTIVE"));
+        } catch {
+          /* ignore */
+        }
+      }
+      return;
+    }
+    if (!token) {
+      setUseRemote(false);
+      if (farmId) {
+        const cached = readCachedActivities(farmId);
+        if (cached.length) setActivities(cached);
+      }
+      return;
+    }
     try {
+      // Lista completa de la granja; prioridad/categoría se filtran en el cliente.
       const items = await listActivities(
         token,
         Object.fromEntries(
           Object.entries({
-            ...filters,
-            ...(user?.role === "OWNER" ? {} : { mine: "true" }),
+            ...(user?.role === "OWNER" || user?.role === "PARTNER"
+              ? {}
+              : { mine: "true" }),
           }).filter(([, value]) => value),
         ),
       );
       setActivities(items);
+      if (farmId) writeCachedActivities(farmId, items);
       setUseRemote(true);
       setError(null);
       if (user?.role === "OWNER") {
-        const users = await listStaff(token);
+        const users = db
+          ? await listStaffLocal(db, farmIdOf(user))
+          : await listStaff(token);
         setStaff(users.filter((item) => item.status === "ACTIVE"));
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 0) setUseRemote(false);
+      setUseRemote(false);
+      if (farmId) {
+        const cached = readCachedActivities(farmId);
+        if (cached.length) {
+          setActivities(cached);
+          setError(null);
+          return;
+        }
+      }
       setError(
         err instanceof ApiError
           ? err.message
           : "No se pudieron cargar las actividades",
       );
+      if (user?.role === "OWNER" && db && user) {
+        try {
+          const users = await listStaffLocal(db, farmIdOf(user));
+          setStaff(users.filter((item) => item.status === "ACTIVE"));
+        } catch {
+          /* ignore */
+        }
+      }
     }
-  }, [token, filters, user]);
+  }, [token, user, db]);
   useEffect(() => {
     void load();
-    const offline = () => setUseRemote(false);
+    const goOffline = () => {
+      setUseRemote(false);
+      setError(null);
+    };
     window.addEventListener("online", load);
-    window.addEventListener("offline", offline);
+    window.addEventListener("offline", goOffline);
+    window.addEventListener("arreo:activities-changed", load);
     return () => {
       window.removeEventListener("online", load);
-      window.removeEventListener("offline", offline);
+      window.removeEventListener("offline", goOffline);
+      window.removeEventListener("arreo:activities-changed", load);
     };
   }, [load]);
 
@@ -199,7 +331,7 @@ export default function ActivitiesPage() {
             ? form.responsibleId || undefined
             : user.id,
       };
-      if (db && (!token || !navigator.onLine)) {
+      if (db && (!token || offline || preferLocal)) {
         const now = new Date().toISOString();
         if (editingActivityId) {
           await updateActivityRecord(db, editingActivityId, {
@@ -248,7 +380,7 @@ export default function ActivitiesPage() {
         responsibleId: "",
       });
       closeEditDialog();
-      await load();
+      if (!offline && token) await load();
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -277,19 +409,38 @@ export default function ActivitiesPage() {
   }
 
   async function markCompleted(item: Activity) {
-    if (!token) return;
     const note = window.prompt(
       "Confirma que la actividad se realizó. Puedes dejar observaciones del resultado (opcional):",
       "",
     );
     if (note === null) return;
     try {
-      await updateActivity(token, item.id, {
-        status: "COMPLETED",
-        completionObservation: note.trim() || undefined,
-      });
-      window.dispatchEvent(new Event("arreo:activities-changed"));
-      await load();
+      if (db && (!token || offline || preferLocal)) {
+        const description = note.trim()
+          ? [item.description, note.trim()].filter(Boolean).join("\n")
+          : item.description;
+        await updateActivityRecord(db, item.id, {
+          status: "COMPLETED",
+          description,
+        });
+        setActivities((current) =>
+          current.map((row) =>
+            row.id === item.id
+              ? { ...row, status: "COMPLETED", description }
+              : row,
+          ),
+        );
+        window.dispatchEvent(new Event("arreo:activities-changed"));
+      } else if (token) {
+        await updateActivity(token, item.id, {
+          status: "COMPLETED",
+          completionObservation: note.trim() || undefined,
+        });
+        window.dispatchEvent(new Event("arreo:activities-changed"));
+        await load();
+      } else {
+        setError("Sin conexión y sin base local. Reintenta cuando vuelva la señal.");
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -316,8 +467,13 @@ export default function ActivitiesPage() {
     setIsDeleting(true);
     setError(null);
     try {
-      if (db && (!token || !navigator.onLine)) {
+      if (db && (!token || offline || preferLocal)) {
         await deleteActivityRecord(db, item.id);
+        setActivities((current) => {
+          const next = current.filter((row) => row.id !== item.id);
+          if (user) writeCachedActivities(farmIdOf(user), next);
+          return next;
+        });
       } else if (token) {
         await deleteActivity(token, item.id);
       } else {
@@ -325,7 +481,7 @@ export default function ActivitiesPage() {
         return;
       }
       setPendingDelete(null);
-      await load();
+      if (!offline && token) await load();
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "No se pudo eliminar la actividad",

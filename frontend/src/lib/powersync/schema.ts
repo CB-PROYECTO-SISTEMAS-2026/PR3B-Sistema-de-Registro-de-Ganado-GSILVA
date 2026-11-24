@@ -206,6 +206,35 @@ const PregnancyLoss = new Table(
   { indexes: { user: ["userId"], breeding: ["breedingId"], activity: ["activityId"] } },
 );
 
+const Novelty = new Table(
+  {
+    title: column.text,
+    description: column.text,
+    type: column.text,
+    location: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+    userId: column.text,
+    ownerId: column.text,
+  },
+  { indexes: { owner: ["ownerId"], user: ["userId"], register: ["registerDate"] } },
+);
+
+const User = new Table(
+  {
+    firstName: column.text,
+    secondName: column.text,
+    lastName: column.text,
+    email: column.text,
+    role: column.text,
+    status: column.text,
+    userId: column.text,
+    registerDate: column.text,
+    updateDate: column.text,
+  },
+  { indexes: { farm: ["userId"], status: ["status"] } },
+);
+
 export const AppSchema = new Schema({
   Corral,
   Animal,
@@ -222,6 +251,8 @@ export const AppSchema = new Schema({
   Calving,
   PregnancyCheck,
   PregnancyLoss,
+  Novelty,
+  User,
 });
 
 export type Database = (typeof AppSchema)["types"];
@@ -235,3 +266,5 @@ export type VaccineRecord = Database["Vaccine"];
 export type VaccinationRecord = Database["Vaccination"];
 export type WeightingRecord = Database["Weighting"];
 export type BreedingRecord = Database["Breeding"];
+export type NoveltyRecord = Database["Novelty"];
+export type UserRecord = Database["User"];

@@ -67,8 +67,10 @@ export class BackendConnector implements PowerSyncBackendConnector {
           // Detalles clínicos: los sube el padre tipado.
           if (
             op.table === "VaccinationDetail" ||
-            op.table === "WeightingDetail"
+            op.table === "WeightingDetail" ||
+            op.table === "User"
           ) {
+            // User es solo lectura (sync); detalles clínicos van con el padre.
             continue;
           }
 
@@ -79,6 +81,17 @@ export class BackendConnector implements PowerSyncBackendConnector {
           }
 
           if (op.table === "Vaccination") {
+            if (
+              await batchSiblingPatchedInTransaction(
+                database,
+                transaction.crud,
+                "Vaccination",
+                op.id,
+                record.batchId,
+              )
+            ) {
+              continue;
+            }
             await uploadVaccination(database, apiUrl, accessToken, op.id, record);
             continue;
           }
@@ -87,6 +100,17 @@ export class BackendConnector implements PowerSyncBackendConnector {
             continue;
           }
           if (op.table === "Breeding") {
+            if (
+              await batchSiblingPatchedInTransaction(
+                database,
+                transaction.crud,
+                "Breeding",
+                op.id,
+                record.batchId,
+              )
+            ) {
+              continue;
+            }
             await uploadBreeding(database, apiUrl, accessToken, op.id, record);
             continue;
           }
@@ -136,6 +160,40 @@ export class BackendConnector implements PowerSyncBackendConnector {
             );
           }
         } else if (op.op === UpdateType.PATCH) {
+          if (
+            op.table === "VaccinationDetail" ||
+            op.table === "WeightingDetail" ||
+            op.table === "Vaccine" ||
+            op.table === "User"
+          ) {
+            continue;
+          }
+          if (op.table === "Vaccination") {
+            await uploadVaccinationUpdate(database, apiUrl, accessToken, op.id);
+            continue;
+          }
+          if (op.table === "Weighting") {
+            await uploadWeightingUpdate(database, apiUrl, accessToken, op.id);
+            continue;
+          }
+          if (op.table === "Breeding") {
+            await uploadBreedingUpdate(database, apiUrl, accessToken, op.id);
+            continue;
+          }
+          if (
+            op.table === "Calving" ||
+            op.table === "PregnancyCheck" ||
+            op.table === "PregnancyLoss"
+          ) {
+            await uploadReproductiveUpdate(
+              database,
+              apiUrl,
+              accessToken,
+              op.table,
+              op.id,
+            );
+            continue;
+          }
           const status = await request(
             apiUrl,
             accessToken,
@@ -147,6 +205,12 @@ export class BackendConnector implements PowerSyncBackendConnector {
             await ensureAnimalExists(database, apiUrl, accessToken, op.id);
           }
         } else if (op.op === UpdateType.DELETE) {
+          if (
+            op.table === "VaccinationDetail" ||
+            op.table === "WeightingDetail"
+          ) {
+            continue;
+          }
           if (op.table === "Animal") {
             const status = await request(apiUrl, accessToken, "PATCH", `/animals/${op.id}`, {
               status: "INACTIVE",
@@ -167,6 +231,33 @@ export class BackendConnector implements PowerSyncBackendConnector {
                 toCreateBody("Corral", record),
               );
             }
+          } else if (op.table === "Vaccination" || op.table === "Breeding") {
+            if (
+              await batchSiblingPatchedInTransaction(
+                database,
+                transaction.crud,
+                op.table,
+                op.id,
+                record.batchId,
+              )
+            ) {
+              continue;
+            }
+            await request(apiUrl, accessToken, "DELETE", `/activities/${op.id}`);
+          } else if (
+            op.table === "Weighting" ||
+            op.table === "Calving" ||
+            op.table === "PregnancyCheck"
+          ) {
+            await request(apiUrl, accessToken, "DELETE", `/activities/${op.id}`);
+          } else if (op.table === "PregnancyLoss") {
+            const activityId =
+              typeof record.activityId === "string" ? record.activityId : null;
+            if (activityId) {
+              await request(apiUrl, accessToken, "DELETE", `/activities/${activityId}`);
+            }
+          } else if (op.table === "User") {
+            continue;
           } else {
             await request(apiUrl, accessToken, "DELETE", `${tableToPath(op.table)}/${op.id}`);
           }
@@ -179,6 +270,28 @@ export class BackendConnector implements PowerSyncBackendConnector {
       throw error;
     }
   }
+}
+
+async function batchSiblingPatchedInTransaction(
+  database: CommonPowerSyncDatabase,
+  crud: CrudEntry[],
+  table: "Vaccination" | "Breeding",
+  id: string,
+  batchId: unknown,
+) {
+  if (typeof batchId !== "string" || !batchId) return false;
+  const siblings = await database.getAll<{ id: string }>(
+    `SELECT id FROM ${table} WHERE batchId = ?`,
+    [batchId],
+  );
+  const siblingIds = new Set(siblings.map((row) => row.id));
+  siblingIds.add(id);
+  return crud.some(
+    (entry) =>
+      entry.table === table &&
+      entry.op === UpdateType.PATCH &&
+      siblingIds.has(entry.id),
+  );
 }
 
 async function hasClinicalChild(database: CommonPowerSyncDatabase, activityId: string) {
@@ -274,7 +387,193 @@ async function uploadBreeding(
     fatherId: record.fatherId,
     motherIds: [record.motherId],
     date: toDateOnly(record.date) ?? record.date,
+    type: record.type || undefined,
   });
+}
+
+async function uploadVaccinationUpdate(
+  database: CommonPowerSyncDatabase,
+  apiUrl: string,
+  accessToken: string,
+  id: string,
+) {
+  const vaccination = await database.getOptional<Record<string, unknown>>(
+    "SELECT * FROM Vaccination WHERE id = ?",
+    [id],
+  );
+  if (!vaccination) return;
+
+  const detail = await database.getOptional<Record<string, unknown>>(
+    "SELECT * FROM VaccinationDetail WHERE vaccinationId = ? LIMIT 1",
+    [id],
+  );
+  const batchId =
+    typeof vaccination.batchId === "string" && vaccination.batchId
+      ? vaccination.batchId
+      : null;
+  const siblings = batchId
+    ? await database.getAll<{ animalId: string }>(
+        "SELECT animalId FROM Vaccination WHERE batchId = ?",
+        [batchId],
+      )
+    : [{ animalId: String(vaccination.animalId ?? "") }];
+  const animalIds = [
+    ...new Set(
+      siblings
+        .map((row) => row.animalId)
+        .filter((animalId): animalId is string => Boolean(animalId)),
+    ),
+  ];
+  const vaccineId = detail?.vaccineId ? String(detail.vaccineId) : "";
+  const vaccine = vaccineId
+    ? await database.getOptional<{ administrationRoute: string | null }>(
+        "SELECT administrationRoute FROM Vaccine WHERE id = ?",
+        [vaccineId],
+      )
+    : null;
+
+  await request(apiUrl, accessToken, "PATCH", `/vaccinations/${id}`, {
+    date: toDateOnly(vaccination.date) ?? vaccination.date,
+    vaccineId,
+    animalIds,
+    doseAmount: detail?.doseAmount ?? undefined,
+    observation: vaccination.observation || undefined,
+    administrationRoute: vaccine?.administrationRoute ?? undefined,
+  });
+}
+
+async function uploadWeightingUpdate(
+  database: CommonPowerSyncDatabase,
+  apiUrl: string,
+  accessToken: string,
+  id: string,
+) {
+  const weighting = await database.getOptional<Record<string, unknown>>(
+    "SELECT * FROM Weighting WHERE id = ?",
+    [id],
+  );
+  if (!weighting) return;
+
+  const details = await database.getAll<Record<string, unknown>>(
+    "SELECT * FROM WeightingDetail WHERE weightingId = ?",
+    [id],
+  );
+  await request(apiUrl, accessToken, "PATCH", `/weightings/${id}`, {
+    date: toDateOnly(weighting.date) ?? weighting.date,
+    observation: weighting.observation || undefined,
+    records: details.map((d) => ({
+      animalId: d.animalId,
+      weight: d.weight,
+    })),
+  });
+}
+
+async function uploadBreedingUpdate(
+  database: CommonPowerSyncDatabase,
+  apiUrl: string,
+  accessToken: string,
+  id: string,
+) {
+  const breeding = await database.getOptional<Record<string, unknown>>(
+    "SELECT * FROM Breeding WHERE id = ?",
+    [id],
+  );
+  if (!breeding) return;
+
+  const batchId =
+    typeof breeding.batchId === "string" && breeding.batchId
+      ? breeding.batchId
+      : null;
+  const siblings = batchId
+    ? await database.getAll<{ motherId: string }>(
+        "SELECT motherId FROM Breeding WHERE batchId = ?",
+        [batchId],
+      )
+    : [{ motherId: String(breeding.motherId ?? "") }];
+  const motherIds = [
+    ...new Set(
+      siblings
+        .map((row) => row.motherId)
+        .filter((motherId): motherId is string => Boolean(motherId)),
+    ),
+  ];
+
+  await request(
+    apiUrl,
+    accessToken,
+    "PATCH",
+    `/breedings/${id}/artificial-insemination`,
+    {
+      fatherId: breeding.fatherId,
+      motherIds,
+      date: toDateOnly(breeding.date) ?? breeding.date,
+      type: breeding.type || undefined,
+    },
+  );
+}
+
+async function uploadReproductiveUpdate(
+  database: CommonPowerSyncDatabase,
+  apiUrl: string,
+  accessToken: string,
+  table: string,
+  id: string,
+) {
+  if (table === "Calving") {
+    const calving = await database.getOptional<Record<string, unknown>>(
+      "SELECT * FROM Calving WHERE id = ?",
+      [id],
+    );
+    if (!calving) return;
+    await request(apiUrl, accessToken, "PATCH", `/reproductive-records/calvings/${id}`, {
+      date: toDateOnly(calving.date) ?? calving.date,
+      observation: calving.observation || undefined,
+    });
+    return;
+  }
+
+  if (table === "PregnancyCheck") {
+    const check = await database.getOptional<Record<string, unknown>>(
+      "SELECT * FROM PregnancyCheck WHERE id = ?",
+      [id],
+    );
+    if (!check) return;
+    await request(
+      apiUrl,
+      accessToken,
+      "PATCH",
+      `/reproductive-records/pregnancy-checks/${id}`,
+      {
+        date: toDateOnly(check.date) ?? check.date,
+        method: check.method,
+        diagnosis: check.diagnosis,
+        observation: check.observation || undefined,
+      },
+    );
+    return;
+  }
+
+  if (table === "PregnancyLoss") {
+    const loss = await database.getOptional<Record<string, unknown>>(
+      "SELECT * FROM PregnancyLoss WHERE id = ?",
+      [id],
+    );
+    if (!loss) return;
+    const activityId = String(loss.activityId ?? "");
+    if (!activityId) return;
+    await request(
+      apiUrl,
+      accessToken,
+      "PATCH",
+      `/reproductive-records/pregnancy-losses/${activityId}`,
+      {
+        date: toDateOnly(loss.date) ?? loss.date,
+        type: loss.type,
+        probableCause: loss.probableCause || undefined,
+        observation: loss.observation || undefined,
+      },
+    );
+  }
 }
 
 async function uploadReproductive(
@@ -377,6 +676,8 @@ function tableToPath(table: string): string {
       return "/activities";
     case "Transfer":
       return "/transfers";
+    case "Novelty":
+      return "/novedades";
     default:
       throw new Error(`Tabla sin ruta de upload: ${table}`);
   }
@@ -445,6 +746,16 @@ function toCreateBody(table: string, record: Record<string, unknown>) {
     });
   }
 
+  if (table === "Novelty") {
+    return compact({
+      id: toUuid(record.id) ?? record.id,
+      title: record.title,
+      description: record.description,
+      type: record.type,
+      location: record.location,
+    });
+  }
+
   return compact({
     id: record.id,
     name: record.name,
@@ -505,6 +816,15 @@ function toPatchBody(table: string, record: Record<string, unknown>) {
       responsibleId: toUuid(record.responsibleId),
       animalId: toUuid(record.animalId),
       corralId: toUuid(record.corralId),
+    });
+  }
+
+  if (table === "Novelty") {
+    return changed({
+      title: record.title,
+      description: record.description,
+      type: record.type,
+      location: record.location,
     });
   }
 

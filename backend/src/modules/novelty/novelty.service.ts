@@ -33,8 +33,18 @@ export class NoveltyService {
     async create(userId: string, dto: CreateNoveltyDto) {
         const ownerId = await this.ownerId(userId);
 
+        if (dto.id) {
+            const existing = await this.prisma.novelty.findUnique({
+                where: { id: dto.id },
+            });
+            if (existing) {
+                return existing;
+            }
+        }
+
         const createdNovelty = await this.prisma.novelty.create({
             data: {
+                id: dto.id,
                 title: dto.title,
                 description: dto.description,
                 type: dto.type,

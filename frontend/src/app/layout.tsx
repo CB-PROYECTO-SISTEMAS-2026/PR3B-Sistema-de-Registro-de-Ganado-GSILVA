@@ -7,14 +7,6 @@ import { ThemeProvider } from "@/lib/theme/ThemeProvider";
 import { LanguageProvider } from "@/i18n/LanguageProvider";
 import "./globals.css";
 
-const THEME_INIT_SCRIPT = `
-try {
-  var t = localStorage.getItem('grn.theme') || 'system';
-  var d = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', d);
-} catch (e) {}
-`;
-
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
@@ -48,9 +40,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
       <body className="min-h-full flex flex-col">
         <SerwistProvider swUrl="/serwist/sw.js" cacheOnNavigation>
           <ThemeProvider>

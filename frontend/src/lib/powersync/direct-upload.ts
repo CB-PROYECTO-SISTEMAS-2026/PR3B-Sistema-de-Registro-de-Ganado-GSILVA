@@ -17,6 +17,7 @@ const SYNCED_TABLES = [
   "Calving",
   "PregnancyCheck",
   "PregnancyLoss",
+  "Novelty",
 ];
 const RETRY_MS = 15_000;
 

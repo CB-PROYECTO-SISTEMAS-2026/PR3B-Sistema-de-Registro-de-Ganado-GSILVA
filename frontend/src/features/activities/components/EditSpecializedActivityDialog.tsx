@@ -9,7 +9,8 @@ import {
   recordDateError,
 } from "../dates";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { PowerSyncContext } from "@powersync/react";
 import {
   Baby,
   Dna,
@@ -31,6 +32,14 @@ import { useAuth } from "@/features/auth/hooks/useAuth";
 import type { Animal } from "@/features/herd/types";
 import { ApiError } from "@/lib/api/client";
 import { type Activity } from "../api";
+import {
+  updateCalvingOffline,
+  updateInseminationOffline,
+  updatePregnancyCheckOffline,
+  updatePregnancyLossOffline,
+  updateVaccinationOffline,
+  updateWeightingOffline,
+} from "../offline";
 import {
   getBreedingBatchRequest,
   getVaccinationBatchRequest,
@@ -85,7 +94,9 @@ export function EditSpecializedActivityDialog({
   onSuccess,
 }: EditSpecializedActivityDialogProps) {
   const translate = useT();
-  const { token } = useAuth();
+  const { token, user } = useAuth();
+  const db = useContext(PowerSyncContext);
+  const offline = typeof navigator !== "undefined" && !navigator.onLine;
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [vaccines, setVaccines] = useState<VaccineOption[]>([]);
   const [date, setDate] = useState("");
@@ -186,7 +197,7 @@ export function EditSpecializedActivityDialog({
   }, [activity, specializedType]);
 
   useEffect(() => {
-    if (!activity || !token || !specializedType) return;
+    if (!activity || !specializedType) return;
     let cancelled = false;
     async function loadOptions() {
       setIsLoading(true);
@@ -195,10 +206,246 @@ export function EditSpecializedActivityDialog({
           specializedType === "vaccination" ||
           specializedType === "weighting" ||
           specializedType === "breeding";
+        const useLocal = (!token || offline) && db;
+
+        if (useLocal) {
+          const animalRows = needsAnimals
+            ? await db!.getAll<{
+                id: string;
+                tag: string;
+                name: string | null;
+                gender: string;
+                birthDate: string | null;
+                registerDate: string | null;
+                status: string | null;
+              }>(
+                `SELECT id, tag, name, gender, birthDate, registerDate, status
+                 FROM Animal
+                 WHERE status IS NULL OR status = 'ACTIVE'
+                 ORDER BY tag`,
+              )
+            : [];
+          const mappedAnimals = animalRows.map(
+            (row) =>
+              ({
+                id: row.id,
+                tag: row.tag,
+                name: row.name,
+                gender: row.gender,
+                color: null,
+                category: null,
+                breed: null,
+                birthDate: row.birthDate,
+                observation: null,
+                status: (row.status as Animal["status"]) ?? "ACTIVE",
+                registerDate: row.registerDate ?? "",
+                updateDate: row.registerDate ?? "",
+                currentCorralId: null,
+              }) as Animal,
+          );
+          const vaccineRows =
+            specializedType === "vaccination"
+              ? await db!.getAll<{
+                  id: string;
+                  name: string;
+                  dose: string | null;
+                  administrationRoute: string | null;
+                  type: string | null;
+                }>(
+                  `SELECT id, name, dose, administrationRoute, type
+                   FROM Vaccine
+                   WHERE status IS NULL OR status = 'ACTIVE'
+                   ORDER BY name`,
+                )
+              : [];
+          const vaccineOptions: VaccineOption[] = vaccineRows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            lot: null,
+            dose: row.dose,
+            administrationRoute: row.administrationRoute,
+            description: row.type,
+          }));
+
+          let vaccinationBatch: {
+            vaccineId: string | null;
+            doseAmount: number | null;
+            administrationRoute: string | null;
+            animals: { animalId: string; tag: string; name: string | null }[];
+          } | null = null;
+          if (specializedType === "vaccination") {
+            const current = await db!.getOptional<{
+              animalId: string;
+              batchId: string | null;
+            }>("SELECT animalId, batchId FROM Vaccination WHERE id = ?", [
+              activity!.id,
+            ]);
+            const siblingRows = current?.batchId
+              ? await db!.getAll<{
+                  id: string;
+                  animalId: string;
+                  tag: string | null;
+                  name: string | null;
+                }>(
+                  `SELECT v.id, v.animalId, a.tag, a.name
+                   FROM Vaccination v
+                   LEFT JOIN Animal a ON a.id = v.animalId
+                   WHERE v.batchId = ?`,
+                  [current.batchId],
+                )
+              : current
+                ? await db!.getAll<{
+                    id: string;
+                    animalId: string;
+                    tag: string | null;
+                    name: string | null;
+                  }>(
+                    `SELECT v.id, v.animalId, a.tag, a.name
+                     FROM Vaccination v
+                     LEFT JOIN Animal a ON a.id = v.animalId
+                     WHERE v.id = ?`,
+                    [activity!.id],
+                  )
+                : [];
+            const detail = await db!.getOptional<{
+              vaccineId: string;
+              doseAmount: number | null;
+            }>(
+              "SELECT vaccineId, doseAmount FROM VaccinationDetail WHERE vaccinationId = ? LIMIT 1",
+              [activity!.id],
+            );
+            const vaccine = detail?.vaccineId
+              ? await db!.getOptional<{ administrationRoute: string | null }>(
+                  "SELECT administrationRoute FROM Vaccine WHERE id = ?",
+                  [detail.vaccineId],
+                )
+              : null;
+            vaccinationBatch = {
+              vaccineId: detail?.vaccineId ?? null,
+              doseAmount: detail?.doseAmount ?? null,
+              administrationRoute: vaccine?.administrationRoute ?? null,
+              animals: siblingRows.map((row) => ({
+                animalId: row.animalId,
+                tag: row.tag ?? row.animalId,
+                name: row.name,
+              })),
+            };
+          }
+
+          let breedingBatch: {
+            fatherId: string | null;
+            type: string;
+            mothers: { animalId: string; tag: string; name: string | null }[];
+          } | null = null;
+          if (specializedType === "breeding") {
+            const current = await db!.getOptional<{
+              fatherId: string | null;
+              motherId: string;
+              batchId: string | null;
+              type: string | null;
+            }>(
+              "SELECT fatherId, motherId, batchId, type FROM Breeding WHERE id = ?",
+              [activity!.id],
+            );
+            const siblingRows = current?.batchId
+              ? await db!.getAll<{
+                  motherId: string;
+                  tag: string | null;
+                  name: string | null;
+                }>(
+                  `SELECT b.motherId, a.tag, a.name
+                   FROM Breeding b
+                   LEFT JOIN Animal a ON a.id = b.motherId
+                   WHERE b.batchId = ?`,
+                  [current.batchId],
+                )
+              : current
+                ? await db!.getAll<{
+                    motherId: string;
+                    tag: string | null;
+                    name: string | null;
+                  }>(
+                    `SELECT b.motherId, a.tag, a.name
+                     FROM Breeding b
+                     LEFT JOIN Animal a ON a.id = b.motherId
+                     WHERE b.id = ?`,
+                    [activity!.id],
+                  )
+                : [];
+            breedingBatch = {
+              fatherId: current?.fatherId ?? null,
+              type: current?.type ?? "ARTIFICIAL_INSEMINATION",
+              mothers: siblingRows.map((row) => ({
+                animalId: row.motherId,
+                tag: row.tag ?? row.motherId,
+                name: row.name,
+              })),
+            };
+          }
+
+          if (!cancelled) {
+            setVaccines(vaccineOptions);
+            setAnimals(mappedAnimals);
+            if (mappedAnimals.length) {
+              setAnimalLabels((current) => {
+                const next = { ...current };
+                for (const animal of mappedAnimals) {
+                  next[animal.id] = { tag: animal.tag, name: animal.name };
+                }
+                return next;
+              });
+            }
+            if (vaccinationBatch) {
+              setVaccinationAnimalIds(
+                vaccinationBatch.animals.map((item) => item.animalId),
+              );
+              setAdministrationRoute(
+                vaccinationBatch.administrationRoute ?? "",
+              );
+              if (vaccinationBatch.vaccineId) {
+                setVaccineId(vaccinationBatch.vaccineId);
+              }
+              if (vaccinationBatch.doseAmount != null) {
+                setDoseAmount(String(vaccinationBatch.doseAmount));
+              }
+              setAnimalLabels((current) => {
+                const next = { ...current };
+                for (const item of vaccinationBatch.animals) {
+                  next[item.animalId] = { tag: item.tag, name: item.name };
+                }
+                return next;
+              });
+            }
+            if (breedingBatch) {
+              setFatherId(breedingBatch.fatherId ?? "");
+              setBreedingType(
+                breedingBatch.type === "NATURAL_MATING"
+                  ? "NATURAL_MATING"
+                  : "ARTIFICIAL_INSEMINATION",
+              );
+              setBreedingMotherIds(
+                breedingBatch.mothers.map((item) => item.animalId),
+              );
+              setAnimalLabels((current) => {
+                const next = { ...current };
+                for (const item of breedingBatch.mothers) {
+                  next[item.animalId] = { tag: item.tag, name: item.name };
+                }
+                return next;
+              });
+            }
+          }
+          return;
+        }
+
+        if (!token) {
+          throw new Error("No hay sesión ni base local para corregir.");
+        }
+
         const [vaccineOptions, animalPages, vaccinationBatch, breedingBatch] =
           await Promise.all([
             specializedType === "vaccination"
-              ? listVaccinesRequest(token!)
+              ? listVaccinesRequest(token)
               : Promise.resolve([] as VaccineOption[]),
             needsAnimals
               ? (async () => {
@@ -206,7 +453,7 @@ export function EditSpecializedActivityDialog({
                   let page = 1;
                   let total = 0;
                   do {
-                    const result = await listLivestockAnimalsRequest(token!, {
+                    const result = await listLivestockAnimalsRequest(token, {
                       page,
                       limit: 100,
                       status: "ACTIVE",
@@ -219,10 +466,10 @@ export function EditSpecializedActivityDialog({
                 })()
               : Promise.resolve([] as Animal[]),
             specializedType === "vaccination"
-              ? getVaccinationBatchRequest(token!, activity!.id)
+              ? getVaccinationBatchRequest(token, activity!.id)
               : Promise.resolve(null),
             specializedType === "breeding"
-              ? getBreedingBatchRequest(token!, activity!.id)
+              ? getBreedingBatchRequest(token, activity!.id)
               : Promise.resolve(null),
           ]);
         if (!cancelled) {
@@ -278,7 +525,9 @@ export function EditSpecializedActivityDialog({
           setError(
             err instanceof ApiError
               ? err.message
-              : "No se pudieron cargar los datos para corregir.",
+              : err instanceof Error
+                ? err.message
+                : "No se pudieron cargar los datos para corregir.",
           );
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -288,9 +537,10 @@ export function EditSpecializedActivityDialog({
     return () => {
       cancelled = true;
     };
-  }, [activity, token, specializedType]);
+  }, [activity, token, specializedType, offline, db]);
 
   const open = activity !== null && specializedType !== null;
+  const batchAnimalsLocked = offline;
 
   const Icon =
     specializedType === "vaccination"
@@ -421,7 +671,7 @@ export function EditSpecializedActivityDialog({
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!token || !activity || !date || !specializedType) return;
+    if (!activity || !date || !specializedType) return;
     if (
       specializedType === "vaccination" ||
       specializedType === "weighting" ||
@@ -442,19 +692,35 @@ export function EditSpecializedActivityDialog({
     setIsSaving(true);
     setError(null);
     try {
+      const ownerId = user?.id;
+      const useLocal = (!token || offline) && db && ownerId;
+
       if (specializedType === "vaccination") {
         if (!vaccineId) throw new Error("Selecciona una vacuna.");
         if (!vaccinationAnimalIds.length) {
           throw new Error("Agrega al menos un animal a la vacunación.");
         }
-        await updateVaccinationRequest(token, activity.id, {
-          date,
-          vaccineId,
-          animalIds: vaccinationAnimalIds,
-          doseAmount: doseAmount ? Number(doseAmount) : undefined,
-          observation: observation || undefined,
-          administrationRoute,
-        });
+        if (useLocal) {
+          await updateVaccinationOffline(db, ownerId, activity.id, {
+            date,
+            vaccineId,
+            animalIds: vaccinationAnimalIds,
+            doseAmount: doseAmount ? Number(doseAmount) : undefined,
+            observation: observation || undefined,
+            administrationRoute,
+          });
+        } else if (token) {
+          await updateVaccinationRequest(token, activity.id, {
+            date,
+            vaccineId,
+            animalIds: vaccinationAnimalIds,
+            doseAmount: doseAmount ? Number(doseAmount) : undefined,
+            observation: observation || undefined,
+            administrationRoute,
+          });
+        } else {
+          throw new Error("No hay sesión ni base local para guardar offline.");
+        }
       } else if (specializedType === "weighting") {
         if (
           !weightRecords.length ||
@@ -466,41 +732,92 @@ export function EditSpecializedActivityDialog({
             "Agrega al menos un animal con peso mayor a cero.",
           );
         }
-        await updateWeightingRequest(token, activity.id, {
-          date,
-          observation: observation || undefined,
-          records: weightRecords,
-        });
+        if (useLocal) {
+          await updateWeightingOffline(db, activity.id, {
+            date,
+            observation: observation || undefined,
+            records: weightRecords,
+          });
+        } else if (token) {
+          await updateWeightingRequest(token, activity.id, {
+            date,
+            observation: observation || undefined,
+            records: weightRecords,
+          });
+        } else {
+          throw new Error("No hay sesión ni base local para guardar offline.");
+        }
       } else if (specializedType === "breeding") {
         if (!fatherId || !breedingMotherIds.length) {
           throw new Error("Selecciona el toro y al menos una vaca.");
         }
-        await updateArtificialInseminationRequest(token, activity.id, {
-          fatherId,
-          motherIds: breedingMotherIds,
-          date,
-          type: breedingType,
-          observation: observation || undefined,
-        });
+        if (useLocal) {
+          await updateInseminationOffline(db, ownerId, activity.id, {
+            fatherId,
+            motherIds: breedingMotherIds,
+            date,
+            type: breedingType,
+            observation: observation || undefined,
+          });
+        } else if (token) {
+          await updateArtificialInseminationRequest(token, activity.id, {
+            fatherId,
+            motherIds: breedingMotherIds,
+            date,
+            type: breedingType,
+            observation: observation || undefined,
+          });
+        } else {
+          throw new Error("No hay sesión ni base local para guardar offline.");
+        }
       } else if (specializedType === "calving") {
-        await updateCalvingRequest(token, activity.id, {
-          date,
-          observation: observation || undefined,
-        });
+        if (useLocal) {
+          await updateCalvingOffline(db, activity.id, {
+            date,
+            observation: observation || undefined,
+          });
+        } else if (token) {
+          await updateCalvingRequest(token, activity.id, {
+            date,
+            observation: observation || undefined,
+          });
+        } else {
+          throw new Error("No hay sesión ni base local para guardar offline.");
+        }
       } else if (specializedType === "check") {
-        await updatePregnancyCheckRequest(token, activity.id, {
+        if (useLocal) {
+          await updatePregnancyCheckOffline(db, activity.id, {
+            date,
+            method,
+            diagnosis,
+            observation: observation || undefined,
+          });
+        } else if (token) {
+          await updatePregnancyCheckRequest(token, activity.id, {
+            date,
+            method,
+            diagnosis,
+            observation: observation || undefined,
+          });
+        } else {
+          throw new Error("No hay sesión ni base local para guardar offline.");
+        }
+      } else if (useLocal) {
+        await updatePregnancyLossOffline(db, activity.id, {
           date,
-          method,
-          diagnosis,
+          type: lossType,
+          probableCause: probableCause || undefined,
           observation: observation || undefined,
         });
-      } else {
+      } else if (token) {
         await updatePregnancyLossRequest(token, activity.id, {
           date,
           type: lossType,
           probableCause: probableCause || undefined,
           observation: observation || undefined,
         });
+      } else {
+        throw new Error("No hay sesión ni base local para guardar offline.");
       }
       await onSuccess();
       onOpenChange(false);
@@ -670,48 +987,56 @@ export function EditSpecializedActivityDialog({
                                 </span>
                               )}
                             </span>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => removeVaccinationAnimal(animalId)}
-                              aria-label={translate("Quitar animal")}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            {!batchAnimalsLocked && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                className="text-destructive hover:text-destructive"
+                                onClick={() => removeVaccinationAnimal(animalId)}
+                                aria-label={translate("Quitar animal")}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
                           </div>
                         );
                       })
                     )}
                   </div>
-                  <div className="flex flex-col gap-2">
-                    <select
-                      value={addAnimalId}
-                      onChange={(event) => setAddAnimalId(event.target.value)}
-                      className="h-11 w-full rounded-md border bg-background px-3 text-sm"
-                    >
-                      <option value="">
-                        <T text="Agregar animal..." />
-                      </option>
-                      {availableToAddVaccination.map((animal) => (
-                        <option key={animal.id} value={animal.id}>
-                          {animal.tag}
-                          {animal.name ? ` · ${animal.name}` : ""}
+                  {batchAnimalsLocked ? (
+                    <p className="text-xs text-muted-foreground">
+                      <T text="Sin conexión: puedes corregir fecha, vacuna y dosis; agregar o quitar animales requiere internet." />
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      <select
+                        value={addAnimalId}
+                        onChange={(event) => setAddAnimalId(event.target.value)}
+                        className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+                      >
+                        <option value="">
+                          <T text="Agregar animal..." />
                         </option>
-                      ))}
-                    </select>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-11 w-full"
-                      disabled={!addAnimalId}
-                      onClick={addVaccinationAnimal}
-                    >
-                      <Plus className="h-4 w-4" />
-                      <T text="Agregar" />
-                    </Button>
-                  </div>
+                        {availableToAddVaccination.map((animal) => (
+                          <option key={animal.id} value={animal.id}>
+                            {animal.tag}
+                            {animal.name ? ` · ${animal.name}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 w-full"
+                        disabled={!addAnimalId}
+                        onClick={addVaccinationAnimal}
+                      >
+                        <Plus className="h-4 w-4" />
+                        <T text="Agregar" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -896,48 +1221,56 @@ export function EditSpecializedActivityDialog({
                                 </span>
                               )}
                             </span>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-sm"
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => removeBreedingMother(animalId)}
-                              aria-label={translate("Quitar vaca")}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                            {!batchAnimalsLocked && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                className="text-destructive hover:text-destructive"
+                                onClick={() => removeBreedingMother(animalId)}
+                                aria-label={translate("Quitar vaca")}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
                           </div>
                         );
                       })
                     )}
                   </div>
-                  <div className="flex flex-col gap-2">
-                    <select
-                      value={addAnimalId}
-                      onChange={(event) => setAddAnimalId(event.target.value)}
-                      className="h-11 w-full rounded-md border bg-background px-3 text-sm"
-                    >
-                      <option value="">
-                        <T text="Agregar vaca..." />
-                      </option>
-                      {availableToAddBreeding.map((animal) => (
-                        <option key={animal.id} value={animal.id}>
-                          {animal.tag}
-                          {animal.name ? ` · ${animal.name}` : ""}
+                  {batchAnimalsLocked ? (
+                    <p className="text-xs text-muted-foreground">
+                      <T text="Sin conexión: puedes corregir fecha, toro y tipo; agregar o quitar vacas requiere internet." />
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-2">
+                      <select
+                        value={addAnimalId}
+                        onChange={(event) => setAddAnimalId(event.target.value)}
+                        className="h-11 w-full rounded-md border bg-background px-3 text-sm"
+                      >
+                        <option value="">
+                          <T text="Agregar vaca..." />
                         </option>
-                      ))}
-                    </select>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-11 w-full"
-                      disabled={!addAnimalId}
-                      onClick={addBreedingMother}
-                    >
-                      <Plus className="h-4 w-4" />
-                      <T text="Agregar" />
-                    </Button>
-                  </div>
+                        {availableToAddBreeding.map((animal) => (
+                          <option key={animal.id} value={animal.id}>
+                            {animal.tag}
+                            {animal.name ? ` · ${animal.name}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11 w-full"
+                        disabled={!addAnimalId}
+                        onClick={addBreedingMother}
+                      >
+                        <Plus className="h-4 w-4" />
+                        <T text="Agregar" />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

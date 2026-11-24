@@ -40,6 +40,10 @@ import {
   saveVaccinationOffline,
   saveWeightingOffline,
 } from "../offline";
+import {
+  downloadLocalWeightingTemplate,
+  importWeightingsLocally,
+} from "../weighting-excel";
 import { createActivity, type Activity, type ActivityCategory } from "../api";
 import {
   ActivityFields,
@@ -152,32 +156,93 @@ export function ActivityRegistrationDialog({
   }, [open, pendingActivity]);
 
   useEffect(() => {
-    if (!open || !token) return;
-    const authToken = token;
+    if (!open) return;
     let cancelled = false;
     async function loadOptions() {
       setIsLoading(true);
       setError(null);
       try {
-        const [animalPages, vaccineOptions] = await Promise.all([
-          (async () => {
-            const all: Animal[] = [];
-            let page = 1;
-            let total = 0;
-            do {
-              const response = await listLivestockAnimalsRequest(authToken, {
-                page,
-                limit: 100,
-                status: "ACTIVE",
-              });
-              all.push(...response.items);
-              total = response.total;
-              page++;
-            } while (all.length < total);
-            return all;
-          })(),
-          listVaccinesRequest(authToken),
-        ]);
+        let animalPages: Animal[] = [];
+        let vaccineOptions: VaccineOption[] = [];
+
+        if ((!token || offline) && db) {
+          const animalRows = await db.getAll<{
+            id: string;
+            tag: string;
+            name: string | null;
+            gender: string;
+            birthDate: string | null;
+            registerDate: string | null;
+            status: string | null;
+          }>(
+            `SELECT id, tag, name, gender, birthDate, registerDate, status
+             FROM Animal
+             WHERE status IS NULL OR status = 'ACTIVE'
+             ORDER BY tag`,
+          );
+          animalPages = animalRows.map(
+            (row) =>
+              ({
+                id: row.id,
+                tag: row.tag,
+                name: row.name,
+                gender: row.gender,
+                color: null,
+                category: null,
+                breed: null,
+                birthDate: row.birthDate,
+                observation: null,
+                status: (row.status as Animal["status"]) ?? "ACTIVE",
+                registerDate: row.registerDate ?? "",
+                updateDate: row.registerDate ?? "",
+                currentCorralId: null,
+              }) as Animal,
+          );
+          const vaccineRows = await db.getAll<{
+            id: string;
+            name: string;
+            dose: string | null;
+            administrationRoute: string | null;
+            type: string | null;
+          }>(
+            `SELECT id, name, dose, administrationRoute, type
+             FROM Vaccine
+             WHERE status IS NULL OR status = 'ACTIVE'
+             ORDER BY name`,
+          );
+          vaccineOptions = vaccineRows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            lot: null,
+            dose: row.dose,
+            administrationRoute: row.administrationRoute,
+            description: row.type,
+          }));
+        } else if (token) {
+          const authToken = token;
+          [animalPages, vaccineOptions] = await Promise.all([
+            (async () => {
+              const all: Animal[] = [];
+              let page = 1;
+              let total = 0;
+              do {
+                const response = await listLivestockAnimalsRequest(authToken, {
+                  page,
+                  limit: 100,
+                  status: "ACTIVE",
+                });
+                all.push(...response.items);
+                total = response.total;
+                page++;
+              } while (all.length < total);
+              return all;
+            })(),
+            listVaccinesRequest(authToken),
+          ]);
+        } else {
+          throw new Error("No hay sesión ni base local para cargar datos.");
+        }
+
         if (!cancelled) {
           setAnimals(animalPages);
           setVaccines(vaccineOptions);
@@ -190,7 +255,9 @@ export function ActivityRegistrationDialog({
           setError(
             err instanceof ApiError
               ? err.message
-              : "No se pudieron cargar los datos de la actividad.",
+              : err instanceof Error
+                ? err.message
+                : "No se pudieron cargar los datos de la actividad.",
           );
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -200,7 +267,7 @@ export function ActivityRegistrationDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, token]);
+  }, [open, token, offline, db]);
 
   useEffect(() => {
     if (!open && fileInputRef.current) {
@@ -367,10 +434,6 @@ export function ActivityRegistrationDialog({
           );
           return;
         }
-      }
-      if (stage === "weighting" && mode === "bulk" && offline) {
-        setError("La carga masiva de pesajes requiere conexión a internet.");
-        return;
       }
       if (completingId && stage === "weighting" && mode === "bulk") {
         setError("Completá el pesaje en modo manual para una tarea asignada.");
@@ -621,11 +684,16 @@ export function ActivityRegistrationDialog({
   }
 
   async function handleTemplateDownload() {
-    if (!token) return;
     setIsDownloading(true);
     setError(null);
     try {
-      await downloadWeightingTemplateRequest(token);
+      if ((!token || offline) && db) {
+        await downloadLocalWeightingTemplate();
+      } else if (token) {
+        await downloadWeightingTemplateRequest(token);
+      } else {
+        await downloadLocalWeightingTemplate();
+      }
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -638,7 +706,6 @@ export function ActivityRegistrationDialog({
   }
 
   async function handleBulkUpload() {
-    if (!token) return;
     const file = fileInputRef.current?.files?.[0];
     if (!activityFields.title.trim()) {
       setError("El título de la actividad es obligatorio.");
@@ -652,11 +719,25 @@ export function ActivityRegistrationDialog({
     setError(null);
     setImportReport(null);
     try {
-      const report = await importWeightingsRequest(
-        token,
-        file,
-        activityFieldsPayload(activityFields),
-      );
+      const ownerId = user?.id;
+      let report: ImportReport;
+      if ((!token || offline) && db && ownerId) {
+        report = await importWeightingsLocally(
+          db,
+          ownerId,
+          activityFieldsPayload(activityFields),
+          file,
+        );
+      } else if (token) {
+        report = await importWeightingsRequest(
+          token,
+          file,
+          activityFieldsPayload(activityFields),
+        );
+      } else {
+        setError("No hay sesión ni base local para guardar offline.");
+        return;
+      }
       setImportReport(report);
       if (report.successCount) {
         window.dispatchEvent(new Event("arreo:activities-changed"));
@@ -666,7 +747,9 @@ export function ActivityRegistrationDialog({
       setError(
         err instanceof ApiError
           ? err.message
-          : "No se pudo procesar el archivo.",
+          : err instanceof Error
+            ? err.message
+            : "No se pudo procesar el archivo.",
       );
     } finally {
       setIsSubmitting(false);
@@ -1464,7 +1547,10 @@ export function ActivityRegistrationDialog({
                         assignOnly={assignOnly}
                         specificSummary={
                           <p>
-                            <T text="Importación masiva desde archivo (solo online)." />
+                            <T text="Importación masiva desde archivo." />
+                            {offline
+                              ? ` ${translate("Se guardará en el dispositivo y se sincronizará al reconectar.")}`
+                              : ""}
                           </p>
                         }
                       />
@@ -1578,18 +1664,7 @@ export function ActivityRegistrationDialog({
                           <T text="Siguiente" />
                         </Button>
                       ) : wizardStep === "specific" ? (
-                        <Button
-                          type="button"
-                          onClick={() => {
-                            if (offline) {
-                              setError(
-                                "La carga masiva de pesajes requiere conexión a internet.",
-                              );
-                              return;
-                            }
-                            goWizardNext();
-                          }}
-                        >
+                        <Button type="button" onClick={goWizardNext}>
                           <T text="Siguiente" />
                         </Button>
                       ) : assignOnly ? (
@@ -1605,8 +1680,8 @@ export function ActivityRegistrationDialog({
                       ) : (
                         <Button
                           type="button"
-                          disabled={isSubmitting || isLoading || offline}
-                          onClick={handleBulkUpload}
+                          disabled={isSubmitting || isLoading}
+                          onClick={() => void handleBulkUpload()}
                         >
                           <Upload className="h-4 w-4" />
                           {isSubmitting

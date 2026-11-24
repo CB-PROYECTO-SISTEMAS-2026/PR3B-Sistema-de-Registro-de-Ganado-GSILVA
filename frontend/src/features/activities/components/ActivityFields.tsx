@@ -1,9 +1,12 @@
 "use client";
 import { T, useT } from "@/i18n/LanguageProvider";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { PowerSyncContext } from "@powersync/react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
+import { farmIdOf } from "@/features/auth/farm";
 import { listStaff, type StaffUser } from "@/features/users/api";
+import { listStaffLocal } from "@/features/users/db";
 import type { ActivityPayload } from "../api";
 import { activityToday, deadlineMaximum } from "../dates";
 
@@ -60,13 +63,20 @@ export function ActivityFields({
 }) {
   const translate = useT();
   const { token, user } = useAuth();
+  const db = useContext(PowerSyncContext);
+  const offline = typeof navigator !== "undefined" && !navigator.onLine;
   const [staff, setStaff] = useState<StaffUser[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!token || user?.role !== "OWNER") return;
+    if (user?.role !== "OWNER" || !user) return;
     let cancelled = false;
-    listStaff(token)
-      .then((items) => {
+    async function loadStaff() {
+      try {
+        const items = db
+          ? await listStaffLocal(db, farmIdOf(user))
+          : token
+            ? await listStaff(token)
+            : [];
         if (!cancelled) {
           setStaff(
             items.filter(
@@ -75,14 +85,23 @@ export function ActivityFields({
           );
           setError("");
         }
-      })
-      .catch(() => {
-        if (!cancelled) setError("No se pudieron cargar los responsables.");
-      });
+      } catch {
+        if (!cancelled) {
+          // Offline con PowerSync: el dueño sigue disponible en el select.
+          setStaff([]);
+          setError(
+            db || offline
+              ? ""
+              : "No se pudieron cargar los responsables.",
+          );
+        }
+      }
+    }
+    void loadStaff();
     return () => {
       cancelled = true;
     };
-  }, [token, user?.role, user?.id]);
+  }, [token, user, db, offline]);
 
   // Trabajador: el select muestra su nombre, pero hay que persistir responsibleId en el estado.
   useEffect(() => {

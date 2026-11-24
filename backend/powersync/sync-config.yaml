@@ -13,26 +13,63 @@ streams:
       - SELECT * FROM "Corral" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Animal" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Death" WHERE "userId" = auth.parameter('farm')
+
+      # Actividades de la granja (creador = dueño, trabajador, o responsable)
+      - SELECT * FROM "Activity" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Activity" WHERE "userId" = auth.user_id()
       - SELECT * FROM "Activity" WHERE "responsibleId" = auth.user_id()
-      # Dueño: actividades creadas por trabajadores de la granja
-      - SELECT * FROM "Activity" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.user_id())
+      - SELECT * FROM "Activity" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm'))
+      - SELECT * FROM "Activity" WHERE "responsibleId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm'))
+
+      - SELECT * FROM "Transfer" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Transfer" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "TransferDetail" WHERE "transferId" IN (SELECT id FROM "Transfer" WHERE "userId" = auth.parameter('farm'))
       - SELECT * FROM "TransferDetail" WHERE "transferId" IN (SELECT id FROM "Transfer" WHERE "userId" = auth.user_id())
-      - SELECT * FROM "Vaccine" WHERE "userId" = auth.user_id()
+
+      # Vacunas del catálogo de la granja
+      - SELECT * FROM "Vaccine" WHERE "userId" = auth.parameter('farm')
+
+      # Clínicos: dueño de granja o trabajador que los registró
+      - SELECT * FROM "Vaccination" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Vaccination" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "Vaccination" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm'))
       - SELECT * FROM "Vaccination" WHERE "id" IN (SELECT id FROM "Activity" WHERE "responsibleId" = auth.user_id())
+      - SELECT * FROM "VaccinationDetail" WHERE "vaccinationId" IN (SELECT id FROM "Vaccination" WHERE "userId" = auth.parameter('farm'))
       - SELECT * FROM "VaccinationDetail" WHERE "vaccinationId" IN (SELECT id FROM "Vaccination" WHERE "userId" = auth.user_id())
+      - SELECT * FROM "VaccinationDetail" WHERE "vaccinationId" IN (SELECT id FROM "Vaccination" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm')))
       - SELECT * FROM "VaccinationDetail" WHERE "vaccinationId" IN (SELECT id FROM "Activity" WHERE "responsibleId" = auth.user_id())
+
+      - SELECT * FROM "Weighting" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Weighting" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "Weighting" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm'))
       - SELECT * FROM "Weighting" WHERE "id" IN (SELECT id FROM "Activity" WHERE "responsibleId" = auth.user_id())
+      - SELECT * FROM "WeightingDetail" WHERE "weightingId" IN (SELECT id FROM "Weighting" WHERE "userId" = auth.parameter('farm'))
       - SELECT * FROM "WeightingDetail" WHERE "weightingId" IN (SELECT id FROM "Weighting" WHERE "userId" = auth.user_id())
+      - SELECT * FROM "WeightingDetail" WHERE "weightingId" IN (SELECT id FROM "Weighting" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm')))
       - SELECT * FROM "WeightingDetail" WHERE "weightingId" IN (SELECT id FROM "Activity" WHERE "responsibleId" = auth.user_id())
+
+      - SELECT * FROM "Breeding" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Breeding" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "Breeding" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm'))
       - SELECT * FROM "Breeding" WHERE "id" IN (SELECT id FROM "Activity" WHERE "responsibleId" = auth.user_id())
+
+      - SELECT * FROM "Calving" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "Calving" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "Calving" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm'))
       - SELECT * FROM "Calving" WHERE "id" IN (SELECT id FROM "Activity" WHERE "responsibleId" = auth.user_id())
+
+      - SELECT * FROM "PregnancyCheck" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "PregnancyCheck" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "PregnancyCheck" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm'))
       - SELECT * FROM "PregnancyCheck" WHERE "id" IN (SELECT id FROM "Activity" WHERE "responsibleId" = auth.user_id())
+
+      - SELECT * FROM "PregnancyLoss" WHERE "userId" = auth.parameter('farm')
       - SELECT * FROM "PregnancyLoss" WHERE "userId" = auth.user_id()
+      - SELECT * FROM "PregnancyLoss" WHERE "userId" IN (SELECT id FROM "User" WHERE "userId" = auth.parameter('farm'))
       - SELECT * FROM "PregnancyLoss" WHERE "activityId" IN (SELECT id FROM "Activity" WHERE "responsibleId" = auth.user_id())
+
+      - SELECT * FROM "Novelty" WHERE "ownerId" = auth.parameter('farm')
+
+      # Usuarios de la granja (sin password) para asignar responsables offline
+      - SELECT id, "firstName", "secondName", "lastName", email, role, status, "userId", "registerDate", "updateDate" FROM "User" WHERE id = auth.parameter('farm')
+      - SELECT id, "firstName", "secondName", "lastName", email, role, status, "userId", "registerDate", "updateDate" FROM "User" WHERE "userId" = auth.parameter('farm')

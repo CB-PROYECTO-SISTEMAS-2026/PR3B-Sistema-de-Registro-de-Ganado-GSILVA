@@ -137,7 +137,12 @@ export async function saveWeightingOffline(
   input: {
     date: string;
     observation?: string;
-    records: { animalId: string; weight: number }[];
+    records: {
+      animalId: string;
+      weight: number;
+      date?: string;
+      observation?: string | null;
+    }[];
     existingActivityId?: string;
   },
 ) {
@@ -166,7 +171,14 @@ export async function saveWeightingOffline(
     await db.execute(
       `INSERT INTO WeightingDetail (id, weightingId, animalId, weight, date, observation)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [crypto.randomUUID(), id, record.animalId, record.weight, input.date, null],
+      [
+        crypto.randomUUID(),
+        id,
+        record.animalId,
+        record.weight,
+        record.date ?? input.date,
+        record.observation ?? null,
+      ],
     );
   }
   return id;
@@ -372,5 +384,464 @@ export async function savePregnancyLossOffline(
     `UPDATE Breeding SET pregnancyState = ?, updateDate = ? WHERE id = ?`,
     ["LOSS", nowIso(), input.breedingId],
   );
+  return activityId;
+}
+
+async function loadActivityMeta(db: CommonPowerSyncDatabase, id: string) {
+  return db.getOptional<{
+    title: string;
+    description: string | null;
+    priority: string;
+    expirationDate: string | null;
+    responsibleId: string | null;
+    userId: string;
+  }>(
+    `SELECT title, description, priority, expirationDate, responsibleId, userId
+     FROM Activity WHERE id = ?`,
+    [id],
+  );
+}
+
+async function deleteVaccinationLocal(db: CommonPowerSyncDatabase, id: string) {
+  await db.execute("DELETE FROM VaccinationDetail WHERE vaccinationId = ?", [id]);
+  await db.execute("DELETE FROM Vaccination WHERE id = ?", [id]);
+  await db.execute("DELETE FROM Activity WHERE id = ?", [id]);
+}
+
+async function deleteBreedingLocal(db: CommonPowerSyncDatabase, id: string) {
+  const followUp = await db.getOptional<{ n: number }>(
+    `SELECT (
+       (SELECT COUNT(*) FROM Calving WHERE breedingId = ?) +
+       (SELECT COUNT(*) FROM PregnancyCheck WHERE breedingId = ?) +
+       (SELECT COUNT(*) FROM PregnancyLoss WHERE breedingId = ?)
+     ) AS n`,
+    [id, id, id],
+  );
+  if ((followUp?.n ?? 0) > 0) {
+    throw new Error(
+      "No se puede quitar una vaca que ya tiene parto, detección o pérdida registrada",
+    );
+  }
+  await db.execute("DELETE FROM Breeding WHERE id = ?", [id]);
+  await db.execute("DELETE FROM Activity WHERE id = ?", [id]);
+}
+
+export async function updateVaccinationOffline(
+  db: CommonPowerSyncDatabase,
+  ownerId: string,
+  vaccinationId: string,
+  input: {
+    date: string;
+    vaccineId: string;
+    animalIds: string[];
+    doseAmount?: number;
+    observation?: string;
+    administrationRoute?: string;
+  },
+) {
+  const animalIds = [...new Set(input.animalIds)];
+  if (!animalIds.length) throw new Error("Agrega al menos un animal a la vacunación.");
+
+  const current = await db.getOptional<{
+    id: string;
+    animalId: string;
+    batchId: string | null;
+    userId: string;
+  }>("SELECT id, animalId, batchId, userId FROM Vaccination WHERE id = ?", [
+    vaccinationId,
+  ]);
+  if (!current) throw new Error("Registro de vacunación no encontrado");
+
+  const parent = await loadActivityMeta(db, vaccinationId);
+  if (!parent) throw new Error("Actividad de vacunación no encontrada");
+
+  if (input.administrationRoute !== undefined) {
+    await db.execute(
+      "UPDATE Vaccine SET administrationRoute = ?, updateDate = ? WHERE id = ?",
+      [input.administrationRoute.trim() || null, nowIso(), input.vaccineId],
+    );
+  }
+
+  const batchId = current.batchId ?? crypto.randomUUID();
+  const siblings = current.batchId
+    ? await db.getAll<{ id: string; animalId: string }>(
+        "SELECT id, animalId FROM Vaccination WHERE batchId = ?",
+        [current.batchId],
+      )
+    : [{ id: current.id, animalId: current.animalId }];
+
+  const preferredAnimalId = animalIds.includes(current.animalId)
+    ? current.animalId
+    : animalIds[0];
+  const keptIds = new Set<string>([vaccinationId]);
+  const observation = input.observation ?? null;
+  const doseAmount = input.doseAmount ?? null;
+
+  await db.execute(
+    "UPDATE Activity SET animalId = ?, updateDate = ? WHERE id = ?",
+    [preferredAnimalId, nowIso(), vaccinationId],
+  );
+  await db.execute(
+    `UPDATE Vaccination
+     SET observation = ?, date = ?, updateDate = ?, animalId = ?, batchId = ?
+     WHERE id = ?`,
+    [observation, input.date, nowIso(), preferredAnimalId, batchId, vaccinationId],
+  );
+  await db.execute("DELETE FROM VaccinationDetail WHERE vaccinationId = ?", [
+    vaccinationId,
+  ]);
+  await db.execute(
+    `INSERT INTO VaccinationDetail (id, vaccinationId, vaccineId, doseAmount)
+     VALUES (?, ?, ?, ?)`,
+    [crypto.randomUUID(), vaccinationId, input.vaccineId, doseAmount],
+  );
+
+  for (const animalId of animalIds) {
+    if (animalId === preferredAnimalId) continue;
+    const existing = siblings.find(
+      (sibling) => sibling.animalId === animalId && sibling.id !== vaccinationId,
+    );
+    if (existing) {
+      keptIds.add(existing.id);
+      await db.execute(
+        "UPDATE Activity SET animalId = ?, updateDate = ? WHERE id = ?",
+        [animalId, nowIso(), existing.id],
+      );
+      await db.execute(
+        `UPDATE Vaccination
+         SET observation = ?, date = ?, updateDate = ?, animalId = ?, batchId = ?
+         WHERE id = ?`,
+        [observation, input.date, nowIso(), animalId, batchId, existing.id],
+      );
+      await db.execute("DELETE FROM VaccinationDetail WHERE vaccinationId = ?", [
+        existing.id,
+      ]);
+      await db.execute(
+        `INSERT INTO VaccinationDetail (id, vaccinationId, vaccineId, doseAmount)
+         VALUES (?, ?, ?, ?)`,
+        [crypto.randomUUID(), existing.id, input.vaccineId, doseAmount],
+      );
+      continue;
+    }
+
+    const createdId = crypto.randomUUID();
+    keptIds.add(createdId);
+    await insertActivity(
+      db,
+      activityBase(createdId, parent.userId || ownerId, "VACCINATION", {
+        title: parent.title,
+        description: parent.description ?? "",
+        priority: (parent.priority as ActivityFieldsValue["priority"]) ?? "MEDIUM",
+        expirationDate: parent.expirationDate ?? "",
+        responsibleId: parent.responsibleId ?? "",
+      }, { animalId, status: "COMPLETED" }),
+    );
+    await db.execute(
+      `INSERT INTO Vaccination (id, observation, date, status, registerDate, updateDate, userId, animalId, batchId)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        createdId,
+        observation,
+        input.date,
+        "COMPLETED",
+        nowIso(),
+        nowIso(),
+        current.userId || ownerId,
+        animalId,
+        batchId,
+      ],
+    );
+    await db.execute(
+      `INSERT INTO VaccinationDetail (id, vaccinationId, vaccineId, doseAmount)
+       VALUES (?, ?, ?, ?)`,
+      [crypto.randomUUID(), createdId, input.vaccineId, doseAmount],
+    );
+  }
+
+  for (const sibling of siblings) {
+    if (!keptIds.has(sibling.id)) {
+      await deleteVaccinationLocal(db, sibling.id);
+    }
+  }
+
+  return vaccinationId;
+}
+
+export async function updateWeightingOffline(
+  db: CommonPowerSyncDatabase,
+  weightingId: string,
+  input: {
+    date: string;
+    observation?: string;
+    records: { animalId: string; weight: number; date?: string; observation?: string | null }[];
+  },
+) {
+  if (!input.records.length) {
+    throw new Error("Agrega al menos un animal con peso mayor a cero.");
+  }
+  await db.execute(
+    `UPDATE Weighting SET observation = ?, date = ?, updateDate = ? WHERE id = ?`,
+    [input.observation ?? null, input.date, nowIso(), weightingId],
+  );
+  await db.execute("DELETE FROM WeightingDetail WHERE weightingId = ?", [
+    weightingId,
+  ]);
+  for (const record of input.records) {
+    await db.execute(
+      `INSERT INTO WeightingDetail (id, weightingId, animalId, weight, date, observation)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        crypto.randomUUID(),
+        weightingId,
+        record.animalId,
+        record.weight,
+        record.date ?? input.date,
+        record.observation ?? null,
+      ],
+    );
+  }
+  await db.execute("UPDATE Activity SET updateDate = ? WHERE id = ?", [
+    nowIso(),
+    weightingId,
+  ]);
+  return weightingId;
+}
+
+export async function updateInseminationOffline(
+  db: CommonPowerSyncDatabase,
+  ownerId: string,
+  breedingId: string,
+  input: {
+    fatherId: string;
+    motherIds: string[];
+    date: string;
+    type?: "ARTIFICIAL_INSEMINATION" | "NATURAL_MATING";
+    observation?: string;
+  },
+) {
+  const motherIds = [...new Set(input.motherIds)];
+  if (!motherIds.length) throw new Error("Selecciona el toro y al menos una vaca.");
+
+  const current = await db.getOptional<{
+    id: string;
+    motherId: string;
+    batchId: string | null;
+    userId: string;
+  }>("SELECT id, motherId, batchId, userId FROM Breeding WHERE id = ?", [
+    breedingId,
+  ]);
+  if (!current) throw new Error("Inseminación no encontrada");
+
+  const parent = await loadActivityMeta(db, breedingId);
+  if (!parent) throw new Error("Actividad de servicio no encontrada");
+
+  const batchId = current.batchId ?? crypto.randomUUID();
+  const siblings = current.batchId
+    ? await db.getAll<{ id: string; motherId: string }>(
+        "SELECT id, motherId FROM Breeding WHERE batchId = ?",
+        [current.batchId],
+      )
+    : [{ id: current.id, motherId: current.motherId }];
+
+  const preferredMotherId = motherIds.includes(current.motherId)
+    ? current.motherId
+    : motherIds[0];
+  const keptIds = new Set<string>([breedingId]);
+  const breedingType = input.type ?? "ARTIFICIAL_INSEMINATION";
+  const due = new Date(input.date);
+  due.setUTCDate(due.getUTCDate() + 283);
+  const dueDate = due.toISOString().slice(0, 10);
+
+  await db.execute(
+    "UPDATE Activity SET animalId = ?, updateDate = ? WHERE id = ?",
+    [preferredMotherId, nowIso(), breedingId],
+  );
+  await db.execute(
+    `UPDATE Breeding
+     SET type = ?, date = ?, dueDate = ?, updateDate = ?, fatherId = ?, motherId = ?, batchId = ?
+     WHERE id = ?`,
+    [
+      breedingType,
+      input.date,
+      dueDate,
+      nowIso(),
+      input.fatherId,
+      preferredMotherId,
+      batchId,
+      breedingId,
+    ],
+  );
+
+  for (const motherId of motherIds) {
+    if (motherId === preferredMotherId) continue;
+    const existing = siblings.find(
+      (sibling) => sibling.motherId === motherId && sibling.id !== breedingId,
+    );
+    if (existing) {
+      keptIds.add(existing.id);
+      await db.execute(
+        "UPDATE Activity SET animalId = ?, updateDate = ? WHERE id = ?",
+        [motherId, nowIso(), existing.id],
+      );
+      await db.execute(
+        `UPDATE Breeding
+         SET type = ?, date = ?, dueDate = ?, updateDate = ?, fatherId = ?, motherId = ?, batchId = ?
+         WHERE id = ?`,
+        [
+          breedingType,
+          input.date,
+          dueDate,
+          nowIso(),
+          input.fatherId,
+          motherId,
+          batchId,
+          existing.id,
+        ],
+      );
+      continue;
+    }
+
+    const createdId = crypto.randomUUID();
+    keptIds.add(createdId);
+    await insertActivity(
+      db,
+      activityBase(createdId, parent.userId || ownerId, "INSEMINATION", {
+        title: parent.title,
+        description: parent.description ?? "",
+        priority: (parent.priority as ActivityFieldsValue["priority"]) ?? "MEDIUM",
+        expirationDate: parent.expirationDate ?? "",
+        responsibleId: parent.responsibleId ?? "",
+      }, { animalId: motherId, status: "COMPLETED" }),
+    );
+    await db.execute(
+      `INSERT INTO Breeding (id, type, pregnancyState, date, dueDate, status, registerDate, updateDate, userId, fatherId, motherId, batchId)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        createdId,
+        breedingType,
+        "SERVICE_RECORDED",
+        input.date,
+        dueDate,
+        "COMPLETED",
+        nowIso(),
+        nowIso(),
+        current.userId || ownerId,
+        input.fatherId,
+        motherId,
+        batchId,
+      ],
+    );
+  }
+
+  for (const sibling of siblings) {
+    if (!keptIds.has(sibling.id)) {
+      await deleteBreedingLocal(db, sibling.id);
+    }
+  }
+
+  return breedingId;
+}
+
+export async function updateCalvingOffline(
+  db: CommonPowerSyncDatabase,
+  calvingId: string,
+  input: { date: string; observation?: string },
+) {
+  await db.execute(
+    `UPDATE Calving SET date = ?, observation = ?, updateDate = ? WHERE id = ?`,
+    [input.date, input.observation ?? null, nowIso(), calvingId],
+  );
+  await db.execute(
+    `UPDATE Animal SET birthDate = ?, updateDate = ? WHERE calvingId = ?`,
+    [input.date, nowIso(), calvingId],
+  );
+  await db.execute("UPDATE Activity SET updateDate = ? WHERE id = ?", [
+    nowIso(),
+    calvingId,
+  ]);
+  return calvingId;
+}
+
+export async function updatePregnancyCheckOffline(
+  db: CommonPowerSyncDatabase,
+  checkId: string,
+  input: {
+    date: string;
+    method: string;
+    diagnosis: string;
+    observation?: string;
+  },
+) {
+  const check = await db.getOptional<{ breedingId: string }>(
+    "SELECT breedingId FROM PregnancyCheck WHERE id = ?",
+    [checkId],
+  );
+  if (!check) throw new Error("Detección de preñez no encontrada");
+
+  await db.execute(
+    `UPDATE PregnancyCheck
+     SET method = ?, diagnosis = ?, observation = ?, date = ?, updateDate = ?
+     WHERE id = ?`,
+    [
+      input.method,
+      input.diagnosis,
+      input.observation ?? null,
+      input.date,
+      nowIso(),
+      checkId,
+    ],
+  );
+  await db.execute(
+    `UPDATE Breeding SET pregnancyState = ?, updateDate = ? WHERE id = ?`,
+    [
+      input.diagnosis === "PREGNANT" ? "PREGNANT" : "NOT_PREGNANT",
+      nowIso(),
+      check.breedingId,
+    ],
+  );
+  await db.execute("UPDATE Activity SET updateDate = ? WHERE id = ?", [
+    nowIso(),
+    checkId,
+  ]);
+  return checkId;
+}
+
+export async function updatePregnancyLossOffline(
+  db: CommonPowerSyncDatabase,
+  activityId: string,
+  input: {
+    date: string;
+    type: string;
+    probableCause?: string;
+    observation?: string;
+  },
+) {
+  const loss = await db.getOptional<{ id: string; breedingId: string }>(
+    "SELECT id, breedingId FROM PregnancyLoss WHERE activityId = ?",
+    [activityId],
+  );
+  if (!loss) throw new Error("Pérdida de preñez no encontrada");
+
+  await db.execute(
+    `UPDATE PregnancyLoss
+     SET type = ?, date = ?, probableCause = ?, observation = ?, updateDate = ?
+     WHERE id = ?`,
+    [
+      input.type,
+      input.date,
+      input.probableCause ?? null,
+      input.observation ?? null,
+      nowIso(),
+      loss.id,
+    ],
+  );
+  await db.execute(
+    `UPDATE Breeding SET pregnancyState = ?, updateDate = ? WHERE id = ?`,
+    ["LOSS", nowIso(), loss.breedingId],
+  );
+  await db.execute("UPDATE Activity SET updateDate = ? WHERE id = ?", [
+    nowIso(),
+    activityId,
+  ]);
   return activityId;
 }
