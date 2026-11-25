@@ -153,7 +153,7 @@ export async function saveVaccinationOffline(
   // Transacción única: evita que PowerSync suba Activity antes del clínico.
   return db.writeTransaction(async (tx) => {
     const id = await upsertCompletedActivity(
-      tx as CommonPowerSyncDatabase,
+      tx as unknown as CommonPowerSyncDatabase,
       ownerId,
       "VACCINATION",
       fields,

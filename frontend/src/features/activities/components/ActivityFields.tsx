@@ -69,23 +69,25 @@ export function ActivityFields({
   const [error, setError] = useState("");
   useEffect(() => {
     if (user?.role !== "OWNER" || !user) return;
+    const currentUser = user;
     let cancelled = false;
     async function loadStaff() {
       try {
         const items = await loadFarmStaff({
           db,
           token,
-          farmId: farmIdOf(user),
+          farmId: farmIdOf(currentUser),
           offline,
         });
         if (!cancelled) {
           setStaff(
             items.filter(
-              (item) => isStaffActive(item.status) && item.id !== user.id,
+              (item) =>
+                isStaffActive(item.status) && item.id !== currentUser.id,
             ),
           );
           setError(
-            items.filter((item) => item.id !== user.id).length === 0 &&
+            items.filter((item) => item.id !== currentUser.id).length === 0 &&
               offline
               ? "Sin personal sincronizado. Conéctate una vez para cargar responsables."
               : "",

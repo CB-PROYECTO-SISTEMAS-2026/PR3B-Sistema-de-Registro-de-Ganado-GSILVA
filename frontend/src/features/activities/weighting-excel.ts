@@ -105,7 +105,8 @@ export async function importWeightingsLocally(
   const buffer = await file.arrayBuffer();
 
   if (fileName.endsWith(".csv")) {
-    await workbook.csv.read(buffer);
+    // ExcelJS types expect a Node stream; browser ArrayBuffer works at runtime.
+    await workbook.csv.read(buffer as unknown as import("stream").Stream);
   } else if (fileName.endsWith(".xlsx")) {
     await workbook.xlsx.load(buffer);
   } else {

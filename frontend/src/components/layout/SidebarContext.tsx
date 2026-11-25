@@ -68,9 +68,11 @@ export function SidebarProvider({
     });
   }, []);
 
-  const state = open ? "expanded" : "collapsed";
+  const state: SidebarContextValue["state"] = open
+    ? "expanded"
+    : "collapsed";
 
-  const value = useMemo(
+  const value = useMemo<SidebarContextValue>(
     () => ({ open, state, setOpen, toggle }),
     [open, state, setOpen, toggle],
   );
