@@ -7,6 +7,9 @@ import { useEffect, type ReactNode } from "react";
 import { ChatFab } from "@/components/chat/ChatFab";
 import { Navbar } from "@/components/layout/Navbar";
 import { Sidebar } from "@/components/layout/Sidebar";
+import { SidebarProvider } from "@/components/layout/SidebarContext";
+import { SyncConnectionProvider } from "@/features/sync/useSyncConnection";
+import { SyncProgressBanner } from "@/features/sync/SyncProgressBanner";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { canAccessWorkspace } from "@/features/workspace/access";
 import { PartnerWorkspace } from "@/features/workspace/PartnerWorkspace";
@@ -31,13 +34,19 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex flex-1 bg-background text-foreground">
+    <SidebarProvider className="bg-background text-foreground">
+      <SyncConnectionProvider>
       <Sidebar />
-      <div className="flex flex-1 flex-col min-w-0">
-        <Navbar />
-        <main className="flex-1 overflow-x-hidden">
+        <div className="relative flex min-w-0 flex-1 flex-col bg-background">
+          <Navbar />
+          <SyncProgressBanner />
+          <main className="flex-1 overflow-x-hidden">
           {canAccessWorkspace(user.role, pathname, user.permissions) ? (
-            user.role === "PARTNER" ? <PartnerWorkspace pathname={pathname}>{children}</PartnerWorkspace> : children
+            user.role === "PARTNER" ? (
+              <PartnerWorkspace pathname={pathname}>{children}</PartnerWorkspace>
+            ) : (
+              children
+            )
           ) : (
             <div className="mx-auto max-w-2xl space-y-4 p-8">
               <h1 className="text-2xl font-semibold">
@@ -57,6 +66,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </main>
       </div>
       {user.role === "OWNER" && <ChatFab />}
-    </div>
+      </SyncConnectionProvider>
+    </SidebarProvider>
   );
 }
