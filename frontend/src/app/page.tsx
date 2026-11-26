@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { LandingPage } from "@/components/landing/LandingPage";
 
 export const metadata: Metadata = {
-  title: "Arreo | Tu campo. Tu ganado. Todo conectado.",
+  title: "Arreo | El control total de tu ganadería",
   description:
-    "Organiza tu hato, registra pesajes y actividades, y consulta los datos de tu granja con Arreo. Gestión ganadera desde tu celular, con o sin internet.",
+    "Gestioná animales, corrales, vacunación y finanzas con Arreo. Funciona en el campo, con o sin internet.",
 };
 
 export default function Home() {

@@ -838,7 +838,7 @@ export default function ActivitiesPage() {
         }}
         onSuccess={load}
       />
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <ActivityMetric
           icon={ActivityIcon}
           label={translate("Act. 30d")}

@@ -219,7 +219,7 @@ function AdminReports() {
               })}
             </p>
           </div>
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+          <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             {report.metrics.map((metric) => (
               <article
                 key={`${metric.label}-${metric.unit ?? ""}`}
