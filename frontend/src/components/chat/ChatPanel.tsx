@@ -245,21 +245,45 @@ export function ChatPanel({ className }: ChatPanelProps) {
 
   return (
     <div className={cn("relative flex min-h-0 flex-1", className)}>
-      {!sidebarCollapsed && (
-        <div className="hidden h-full md:flex">{historyPanel}</div>
-      )}
+      {/* Desktop: same width slide as app sidebar */}
+      <div
+        className={cn(
+          "hidden h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-linear md:block",
+          sidebarCollapsed ? "w-0" : "w-[260px]",
+        )}
+      >
+        <div className="h-full w-[260px]">{historyPanel}</div>
+      </div>
 
-      {historyOpen && (
-        <div className="absolute inset-0 z-20 flex md:hidden">
-          <button
-            type="button"
-            className="absolute inset-0 bg-black/40"
-            aria-label={translate("Cerrar historial")}
-            onClick={() => setHistoryOpen(false)}
-          />
-          <div className="relative z-10 h-full shadow-xl">{historyPanel}</div>
+      {/* Mobile: same left slide + fade backdrop as app sidebar */}
+      <div
+        className={cn(
+          "absolute inset-0 z-20 flex md:hidden",
+          historyOpen
+            ? "pointer-events-auto"
+            : "pointer-events-none",
+        )}
+        aria-hidden={!historyOpen}
+      >
+        <button
+          type="button"
+          className={cn(
+            "absolute inset-0 bg-black/40 transition-opacity duration-200 ease-linear",
+            historyOpen ? "opacity-100" : "opacity-0",
+          )}
+          aria-label={translate("Cerrar historial")}
+          tabIndex={historyOpen ? 0 : -1}
+          onClick={() => setHistoryOpen(false)}
+        />
+        <div
+          className={cn(
+            "relative z-10 h-full shadow-xl transition-transform duration-200 ease-linear",
+            historyOpen ? "translate-x-0" : "-translate-x-full",
+          )}
+        >
+          {historyPanel}
         </div>
-      )}
+      </div>
 
       <div className="flex min-w-0 flex-1 flex-col bg-background">
         <div className="flex items-center gap-1 px-3 pt-3">

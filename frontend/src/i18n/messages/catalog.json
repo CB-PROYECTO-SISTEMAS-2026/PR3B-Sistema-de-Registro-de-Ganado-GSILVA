@@ -1180,5 +1180,19 @@
   "Puedes generar hasta 500 animales a la vez.": "You can generate up to 500 animals at a time.",
   "Superaste el límite de animales de tu plan actual.": "You exceeded the animal limit for your current plan.",
   "Los aretes de ese rango ya estaban registrados.": "The ear tags in that range were already registered.",
-  "No se pudieron generar los registros de animales.": "Could not generate the animal records."
+  "No se pudieron generar los registros de animales.": "Could not generate the animal records.",
+  "Sin conexión: usando base de datos local.": "No connection: using local database.",
+  "Conectado a base remota": "Connected to remote database",
+  "Trabajando con base local": "Working with local database",
+  "Pasando a modo local…": "Switching to local mode…",
+  "Sincronizando datos locales…": "Syncing local data…",
+  "Subiendo cambios al servidor…": "Uploading changes to the server…",
+  "Reconectando con el servidor…": "Reconnecting to the server…",
+  "Conexión": "Connection",
+  "Sincronizando": "Syncing",
+  "Conectado": "Connected",
+  "Desconectado": "Disconnected",
+  "Base remota": "Remote database",
+  "Base local": "Local database",
+  "Base de datos": "Database"
 }

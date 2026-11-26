@@ -26,7 +26,6 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { IPhoneX } from "react-device-frames";
 import { ArreoCowMark } from "@/components/ui/ArreoLogo";
 import {
   Accordion,
@@ -150,7 +149,7 @@ export function LandingPage() {
   return (
     <LandingThemeContext.Provider value={palette}>
       <div
-        className="min-h-screen transition-colors duration-300 selection:bg-[#22C55E] selection:text-[#0F1011]"
+        className="min-h-screen overflow-x-clip transition-colors duration-300 selection:bg-[#22C55E] selection:text-[#0F1011]"
         style={{ backgroundColor: palette.page, color: palette.text }}
       >
         <a
@@ -167,16 +166,16 @@ export function LandingPage() {
             borderColor: palette.headerBorder,
           }}
         >
-          <div className="mx-auto flex h-[72px] max-w-[1180px] items-center justify-between gap-4 px-5 sm:px-8">
-            <Link href="/" aria-label="Arreo" className="inline-flex items-center gap-2.5">
-              <ArreoCowMark className="size-8 text-[#22C55E]" />
-              <span className="text-xl font-bold tracking-tight" style={{ color: GREEN }}>
+          <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-2 px-4 sm:h-[72px] sm:gap-4 sm:px-8">
+            <Link href="/" aria-label="Arreo" className="inline-flex min-w-0 items-center gap-2 sm:gap-2.5">
+              <ArreoCowMark className="size-7 shrink-0 text-[#22C55E] sm:size-8" />
+              <span className="truncate text-lg font-bold tracking-tight sm:text-xl" style={{ color: GREEN }}>
                 Arreo
               </span>
             </Link>
 
             <nav
-              className="hidden items-center gap-10 text-sm font-medium md:flex"
+              className="hidden items-center gap-8 text-sm font-medium lg:flex xl:gap-10"
               style={{ color: palette.headerMuted }}
             >
               {nav.map(([href, label]) => (
@@ -191,12 +190,12 @@ export function LandingPage() {
               ))}
             </nav>
 
-            <div className="flex items-center gap-2 sm:gap-3">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
               <LanguageSwitcher
                 className={
                   isDark
-                    ? "h-9 border-white/15 bg-white/5 text-white hover:bg-white/10 [&_svg]:text-white/70"
-                    : "h-9 border-[#1C2A22]/15 bg-[#F3F5F1] text-[#1C2A22] hover:bg-[#E8EBE5] [&_svg]:text-[#1C2A22]/70"
+                    ? "hidden h-9 border-white/15 bg-white/5 text-white hover:bg-white/10 sm:inline-flex [&_svg]:text-white/70"
+                    : "hidden h-9 border-[#1C2A22]/15 bg-[#F3F5F1] text-[#1C2A22] hover:bg-[#E8EBE5] sm:inline-flex [&_svg]:text-[#1C2A22]/70"
                 }
               />
               <button
@@ -223,7 +222,7 @@ export function LandingPage() {
               </button>
               <Link
                 href="/signup"
-                className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-sm transition-transform hover:scale-[1.02]"
+                className="hidden items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] sm:inline-flex sm:px-4 sm:text-sm"
                 style={{ backgroundColor: GREEN }}
               >
                 {t("Comenzar Gratis", "Start free")}
@@ -231,7 +230,7 @@ export function LandingPage() {
               </Link>
               <button
                 type="button"
-                className="inline-flex size-10 items-center justify-center rounded-full md:hidden"
+                className="inline-flex size-9 items-center justify-center rounded-full lg:hidden"
                 style={{ color: palette.headerText }}
                 aria-label={
                   menuOpen ? t("Cerrar menú", "Close menu") : t("Abrir menú", "Open menu")
@@ -245,7 +244,7 @@ export function LandingPage() {
           </div>
           {menuOpen && (
             <nav
-              className="border-t px-5 py-3 md:hidden"
+              className="border-t px-4 py-3 sm:px-5 lg:hidden"
               style={{ borderColor: palette.headerBorder }}
             >
               {nav.map(([href, label]) => (
@@ -259,6 +258,24 @@ export function LandingPage() {
                   {label}
                 </a>
               ))}
+              <div className="mt-2 flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center" style={{ borderColor: palette.headerBorder }}>
+                <LanguageSwitcher
+                  className={
+                    isDark
+                      ? "h-9 w-full border-white/15 bg-white/5 text-white hover:bg-white/10 sm:w-auto [&_svg]:text-white/70"
+                      : "h-9 w-full border-[#1C2A22]/15 bg-[#F3F5F1] text-[#1C2A22] hover:bg-[#E8EBE5] sm:w-auto [&_svg]:text-[#1C2A22]/70"
+                  }
+                />
+                <Link
+                  href="/signup"
+                  onClick={() => setMenuOpen(false)}
+                  className="inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white sm:hidden"
+                  style={{ backgroundColor: GREEN }}
+                >
+                  {t("Comenzar Gratis", "Start free")}
+                  <ArrowRight className="size-4" />
+                </Link>
+              </div>
             </nav>
           )}
         </header>
@@ -280,7 +297,7 @@ export function LandingPage() {
 
 function Hero({ t }: { t: (es: string, en: string) => string }) {
   return (
-    <section className="relative isolate min-h-[720px] overflow-hidden">
+    <section className="relative isolate min-h-[min(100svh,820px)] overflow-hidden">
       <Image
         src={HERO}
         alt={t("Hato caminando en un pastizal al sol", "Herd walking a sunlit pasture")}
@@ -289,17 +306,17 @@ function Hero({ t }: { t: (es: string, en: string) => string }) {
         sizes="100vw"
         className="-z-10 object-cover object-[center_78%]"
       />
-      <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-black/65 via-black/30 to-black/40" />
+      <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-black/70 via-black/40 to-black/45" />
 
-      <div className="relative mx-auto flex min-h-[720px] max-w-[1180px] flex-col justify-center gap-12 px-5 py-16 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
+      <div className="relative mx-auto flex min-h-[min(100svh,820px)] max-w-[1180px] flex-col justify-center gap-8 px-4 py-12 sm:gap-10 sm:px-8 sm:py-16 lg:flex-row lg:items-center lg:justify-between lg:gap-12 lg:py-20">
         <div className="w-full max-w-[640px]">
-          <h1 className="text-[52px] leading-[0.92] font-extrabold tracking-[-0.04em] text-white uppercase sm:text-7xl lg:text-[84px]">
+          <h1 className="text-[clamp(2.25rem,8vw,5.25rem)] leading-[0.95] font-extrabold tracking-[-0.04em] text-white uppercase">
             {t("El control total de tu ganadería", "Total control of your herd")}
           </h1>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap">
             <Link
               href="/signup"
-              className="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white sm:px-6"
               style={{ backgroundColor: GREEN }}
             >
               {t("Comenzar Gratis", "Start free")}
@@ -307,7 +324,7 @@ function Hero({ t }: { t: (es: string, en: string) => string }) {
             </Link>
             <a
               href="#funciones"
-              className="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white sm:px-6"
               style={{ backgroundColor: INK }}
             >
               {t("Explorar Funciones", "Explore features")}
@@ -315,9 +332,9 @@ function Hero({ t }: { t: (es: string, en: string) => string }) {
             </a>
           </div>
 
-          <div className="mt-10">
+          <div className="mt-8 sm:mt-10">
             <Separator className="bg-white/25" />
-            <div className="mt-5 grid gap-5 sm:grid-cols-3">
+            <div className="mt-5 grid grid-cols-1 gap-4 min-[480px]:grid-cols-3 sm:gap-5">
               {[
                 {
                   icon: Sparkles,
@@ -344,7 +361,7 @@ function Hero({ t }: { t: (es: string, en: string) => string }) {
                     <p className="text-sm font-bold tracking-wide uppercase text-white">
                       {title}
                     </p>
-                    <p className="text-[10px] tracking-[0.12em] uppercase text-white">
+                    <p className="text-[10px] leading-snug tracking-[0.12em] break-words uppercase text-white">
                       {text}
                     </p>
                   </div>
@@ -362,13 +379,26 @@ function Hero({ t }: { t: (es: string, en: string) => string }) {
 function PhoneMock({ t }: { t: (es: string, en: string) => string }) {
   return (
     <div
-      className="mx-auto h-[560px] w-[280px] shrink-0 drop-shadow-2xl"
+      className="relative mx-auto aspect-[9/19.5] h-[420px] w-auto shrink-0 drop-shadow-2xl sm:h-[500px] lg:h-[560px]"
       aria-label={t(
         "Vista previa de Arreo en un iPhone",
         "Arreo preview on an iPhone",
       )}
     >
-      <IPhoneX screenshot={SERVICE} />
+      {/* Marco tipo iPhone: la foto llena la pantalla con object-cover */}
+      <div className="absolute inset-0 rounded-[2.75rem] bg-[#1a1a1c] p-[9px] shadow-[0_25px_50px_-12px_rgba(0,0,0,0.55)] ring-1 ring-white/15">
+        <div className="relative h-full w-full overflow-hidden rounded-[2.15rem] bg-black">
+          <div className="absolute top-0 left-1/2 z-10 h-[26px] w-[100px] -translate-x-1/2 rounded-b-[14px] bg-[#1a1a1c]" />
+          <Image
+            src={SERVICE}
+            alt={t("Vista de Arreo", "Arreo preview")}
+            fill
+            sizes="(min-width: 1024px) 280px, (min-width: 640px) 250px, 210px"
+            className="object-cover object-center"
+            priority
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -413,11 +443,11 @@ function Assistant({ t }: { t: (es: string, en: string) => string }) {
       className="scroll-mt-24 transition-colors duration-300"
       style={{ backgroundColor: theme.lower }}
     >
-      <div className="mx-auto grid max-w-[1180px] items-center gap-10 px-5 py-20 sm:px-8 lg:grid-cols-2">
-        <div>
+      <div className="mx-auto grid max-w-[1180px] items-center gap-8 px-4 py-12 sm:gap-10 sm:px-8 sm:py-16 lg:grid-cols-2 lg:py-20">
+        <div className="min-w-0">
           <Badge>{t("Inteligencia Artificial", "Artificial intelligence")}</Badge>
           <h2
-            className="mt-5 max-w-md text-3xl font-bold tracking-tight sm:text-4xl"
+            className="mt-5 max-w-md text-[1.75rem] leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl"
             style={{ color: theme.text }}
           >
             {t(
@@ -452,7 +482,7 @@ function Assistant({ t }: { t: (es: string, en: string) => string }) {
             {t("Probar el Chat IA", "Try the AI chat")}
           </Link>
         </div>
-        <div className="relative aspect-[16/11] overflow-hidden rounded-2xl">
+        <div className="relative aspect-[16/11] w-full overflow-hidden rounded-2xl">
           <Image
             src={ASSISTANT}
             alt={t("Vacas en el potrero", "Cattle in the pasture")}
@@ -505,7 +535,7 @@ function Offline({ t }: { t: (es: string, en: string) => string }) {
 
   return (
     <section className="transition-colors duration-300" style={{ backgroundColor: theme.upper }}>
-      <div className="mx-auto max-w-[1180px] px-5 py-20 sm:px-8">
+      <div className="mx-auto max-w-[1180px] px-4 py-12 sm:px-8 sm:py-16 lg:py-20">
         <div className="text-center">
           <span
             className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium"
@@ -515,13 +545,13 @@ function Offline({ t }: { t: (es: string, en: string) => string }) {
             {t("Funciona sin conexión", "Works offline")}
           </span>
           <h2
-            className="mt-5 text-3xl font-bold tracking-tight sm:text-4xl"
+            className="mt-5 text-[1.75rem] leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl"
             style={{ color: theme.text }}
           >
             {t("Sin señal? No hay problema", "No signal? No problem")}
           </h2>
           <p
-            className="mx-auto mt-3 max-w-xl text-sm leading-relaxed"
+            className="mx-auto mt-3 max-w-xl px-1 text-sm leading-relaxed"
             style={{ color: theme.muted }}
           >
             {t(
@@ -613,13 +643,13 @@ function Services({ t }: { t: (es: string, en: string) => string }) {
 
   return (
     <section className="transition-colors duration-300" style={{ backgroundColor: theme.lower }}>
-      <div className="mx-auto max-w-[860px] px-5 py-20 sm:px-8">
+      <div className="mx-auto max-w-[860px] px-4 py-12 sm:px-8 sm:py-16 lg:py-20">
         <div className="text-center">
           <p className="text-sm font-medium" style={{ color: GREEN }}>
             {t("Nuestros servicios", "Our services")}
           </p>
           <h2
-            className="mx-auto mt-4 max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl"
+            className="mx-auto mt-4 max-w-2xl text-[1.75rem] leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl"
             style={{ color: theme.text }}
           >
             {t(
@@ -647,24 +677,24 @@ function Services({ t }: { t: (es: string, en: string) => string }) {
               style={{ borderColor: theme.border }}
             >
               <AccordionTrigger
-                className="group/accordion-trigger py-5 text-left text-base hover:no-underline sm:text-lg [&_[data-slot=accordion-trigger-icon]]:hidden"
+                className="group/accordion-trigger gap-3 py-4 text-left text-sm hover:no-underline sm:py-5 sm:text-base lg:text-lg [&_[data-slot=accordion-trigger-icon]]:hidden"
                 style={{ color: theme.text }}
               >
-                <span className="flex min-w-0 flex-1 items-baseline gap-3">
+                <span className="flex min-w-0 flex-1 items-baseline gap-2 sm:gap-3">
                   <span
-                    className="text-sm font-medium group-aria-expanded/accordion-trigger:text-[#22C55E]"
+                    className="shrink-0 text-sm font-medium group-aria-expanded/accordion-trigger:text-[#22C55E]"
                     style={{ color: theme.muted }}
                   >
                     {item.index}
                   </span>
-                  <span className="font-semibold group-aria-expanded/accordion-trigger:text-[#22C55E]">
+                  <span className="min-w-0 font-semibold break-words group-aria-expanded/accordion-trigger:text-[#22C55E]">
                     {item.title}
                   </span>
                 </span>
-                <span className="ml-4 shrink-0 text-xl font-light opacity-70 group-aria-expanded/accordion-trigger:hidden group-aria-expanded/accordion-trigger:text-[#22C55E]">
+                <span className="ml-2 shrink-0 text-xl font-light opacity-70 group-aria-expanded/accordion-trigger:hidden group-aria-expanded/accordion-trigger:text-[#22C55E] sm:ml-4">
                   +
                 </span>
-                <span className="ml-4 hidden shrink-0 text-xl font-light text-[#22C55E] group-aria-expanded/accordion-trigger:inline">
+                <span className="ml-2 hidden shrink-0 text-xl font-light text-[#22C55E] group-aria-expanded/accordion-trigger:inline sm:ml-4">
                   −
                 </span>
               </AccordionTrigger>
@@ -672,7 +702,7 @@ function Services({ t }: { t: (es: string, en: string) => string }) {
                 <p className="text-sm leading-relaxed" style={{ color: theme.muted }}>
                   {item.body}
                 </p>
-                <div className="relative mt-5 aspect-[16/7] overflow-hidden rounded-2xl">
+                <div className="relative mt-5 aspect-[16/10] overflow-hidden rounded-xl sm:aspect-[16/7] sm:rounded-2xl">
                   <Image
                     src={SERVICE}
                     alt={t("Ganado en el potrero", "Cattle in the pasture")}
@@ -795,14 +825,14 @@ function Pricing({ t }: { t: (es: string, en: string) => string }) {
       className="scroll-mt-24 transition-colors duration-300"
       style={{ backgroundColor: theme.lower }}
     >
-      <div className="mx-auto max-w-[1180px] px-5 py-20 sm:px-8">
+      <div className="mx-auto max-w-[1180px] px-4 py-12 sm:px-8 sm:py-16 lg:py-20">
         <h2
-          className="text-center text-3xl font-bold tracking-tight sm:text-4xl"
+          className="text-center text-[1.75rem] leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl"
           style={{ color: theme.text }}
         >
           {t("Planes que se adaptan a tu operación", "Plans that fit your operation")}
         </h2>
-        <div className="mt-10 grid gap-4 md:grid-cols-2">
+        <div className="mt-8 grid gap-4 sm:mt-10 md:grid-cols-2">
           <PlanCard plan={first} trialLabel={trial} />
           <PlanCard plan={second} trialLabel={trial} />
         </div>
@@ -913,6 +943,7 @@ function Faq({ t }: { t: (es: string, en: string) => string }) {
   ];
 
   const theme = useLandingTheme();
+  const [openFaqs, setOpenFaqs] = useState<string[]>(["que-es"]);
 
   return (
     <section
@@ -920,12 +951,15 @@ function Faq({ t }: { t: (es: string, en: string) => string }) {
       className="scroll-mt-24 transition-colors duration-300"
       style={{ backgroundColor: theme.lower }}
     >
-      <div className="mx-auto grid max-w-[1180px] gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[320px_1fr] lg:gap-16">
-        <div>
+      <div className="mx-auto grid max-w-[1180px] gap-8 px-4 py-12 sm:gap-10 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:gap-16 lg:py-20">
+        <div className="min-w-0">
           <p className="text-sm font-medium" style={{ color: GREEN }}>
             FAQ&apos;s
           </p>
-          <h2 className="mt-3 text-4xl font-bold tracking-tight" style={{ color: theme.text }}>
+          <h2
+            className="mt-3 text-[1.75rem] leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl"
+            style={{ color: theme.text }}
+          >
             {t("Preguntas Frecuentes", "Frequently asked questions")}
           </h2>
           <p className="mt-4 text-sm leading-relaxed" style={{ color: theme.muted }}>
@@ -935,42 +969,44 @@ function Faq({ t }: { t: (es: string, en: string) => string }) {
             )}
           </p>
         </div>
-        <Accordion defaultValue={["que-es"]}>
-          {items.map((item, index) => (
-            <AccordionItem
-              key={item.id}
-              value={item.id}
-              className="border-0 data-open:rounded-2xl"
-              style={{ ["--faq-open" as string]: theme.faqOpen } as CSSProperties}
-            >
-              {index > 0 && (
-                <Separator
-                  className="group-data-open/accordion-item:hidden"
-                  style={{ backgroundColor: theme.separator }}
-                />
-              )}
-              <AccordionTrigger
-                className="group/accordion-trigger px-5 py-5 text-left text-base font-medium hover:no-underline group-aria-expanded/accordion-trigger:text-[#22C55E] data-open:bg-[var(--faq-open)] [&_[data-slot=accordion-trigger-icon]]:hidden"
-                style={{ color: theme.text }}
+        <Accordion
+          value={openFaqs}
+          onValueChange={setOpenFaqs}
+          className="min-w-0"
+        >
+          {items.map((item, index) => {
+            const isOpen = openFaqs.includes(item.id);
+            return (
+              <AccordionItem
+                key={item.id}
+                value={item.id}
+                className={`border-0 ${isOpen ? "rounded-2xl" : ""}`}
+                style={isOpen ? { backgroundColor: theme.faqOpen } : undefined}
               >
-                <span className="group-aria-expanded/accordion-trigger:text-[#22C55E]">
-                  {item.q}
-                </span>
-                <span className="ml-4 text-xl font-light opacity-70 group-aria-expanded/accordion-trigger:hidden group-aria-expanded/accordion-trigger:text-[#22C55E]">
-                  +
-                </span>
-                <span className="ml-4 hidden text-xl font-light text-[#22C55E] group-aria-expanded/accordion-trigger:inline">
-                  −
-                </span>
-              </AccordionTrigger>
-              <AccordionContent
-                className="bg-[var(--faq-open)] px-5 pb-5 text-sm leading-relaxed"
-                style={{ color: theme.text }}
-              >
-                {item.a}
-              </AccordionContent>
-            </AccordionItem>
-          ))}
+                {index > 0 && !isOpen && !openFaqs.includes(items[index - 1]?.id) && (
+                  <Separator style={{ backgroundColor: theme.separator }} />
+                )}
+                <AccordionTrigger
+                  className="gap-3 px-3 py-4 text-left text-sm font-medium hover:no-underline sm:px-5 sm:py-5 sm:text-base [&_[data-slot=accordion-trigger-icon]]:hidden"
+                  style={{ color: isOpen ? GREEN : theme.text }}
+                >
+                  <span className="min-w-0 flex-1 break-words">{item.q}</span>
+                  <span
+                    className="ml-2 shrink-0 text-xl font-light sm:ml-4"
+                    style={{ color: isOpen ? GREEN : theme.text, opacity: isOpen ? 1 : 0.7 }}
+                  >
+                    {isOpen ? "−" : "+"}
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent
+                  className="px-3 pb-5 text-sm leading-relaxed sm:px-5"
+                  style={{ color: theme.text }}
+                >
+                  {item.a}
+                </AccordionContent>
+              </AccordionItem>
+            );
+          })}
         </Accordion>
       </div>
     </section>
@@ -996,7 +1032,7 @@ function EmailCapture({
   return (
     <form
       onSubmit={submit}
-      className="flex w-full max-w-xl items-center rounded-full bg-white p-1.5 shadow-lg"
+      className="flex w-full max-w-xl flex-col gap-2 rounded-3xl bg-white p-1.5 shadow-lg sm:flex-row sm:items-center sm:rounded-full sm:gap-0"
     >
       <input
         type="email"
@@ -1004,11 +1040,11 @@ function EmailCapture({
         value={email}
         onChange={(event) => setEmail(event.target.value)}
         placeholder={placeholder}
-        className="h-11 min-w-0 flex-1 bg-transparent px-4 text-sm text-[#181A1B] outline-none placeholder:text-[#8a837a]"
+        className="h-11 min-w-0 flex-1 rounded-full bg-transparent px-4 text-sm text-[#181A1B] outline-none placeholder:text-[#8a837a]"
       />
       <button
         type="submit"
-        className="inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-[#22C55E] px-5 text-sm font-semibold text-white"
+        className="inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-full bg-[#22C55E] px-5 text-sm font-semibold text-white sm:w-auto"
       >
         {action}
         <ArrowRight className="size-4" />
@@ -1027,12 +1063,12 @@ function Closing({ t }: { t: (es: string, en: string) => string }) {
         sizes="100vw"
         className="object-cover"
       />
-      <div className="absolute inset-0 bg-black/35" />
-      <div className="relative mx-auto flex min-h-[340px] max-w-3xl flex-col items-center justify-center px-5 py-20 text-center">
-        <h2 className="text-3xl font-medium tracking-tight text-white sm:text-5xl">
+      <div className="absolute inset-0 bg-black/40" />
+      <div className="relative mx-auto flex min-h-[300px] max-w-3xl flex-col items-center justify-center px-4 py-14 text-center sm:min-h-[340px] sm:px-8 sm:py-20">
+        <h2 className="text-[1.75rem] leading-tight font-medium tracking-tight text-white sm:text-4xl lg:text-5xl">
           {t("Empezá hoy y llevá tu ganadería al siguiente nivel", "Start today and take your herd to the next level")}
         </h2>
-        <p className="mt-3 text-sm text-white/85 sm:text-base">
+        <p className="mt-3 max-w-xl text-sm text-white/85 sm:text-base">
           {t(
             "Optimizá tu producción con Arreo. Sin instalaciones ni complicaciones.",
             "Improve production with Arreo. No install, no complications.",
@@ -1091,7 +1127,7 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
       className="transition-colors duration-300"
       style={{ backgroundColor: theme.lower, color: theme.text }}
     >
-      <div className="mx-auto max-w-[1180px] px-5 py-16 sm:px-8">
+      <div className="mx-auto max-w-[1180px] px-4 py-12 sm:px-8 sm:py-16">
         <div className="grid gap-10 lg:grid-cols-[1.1fr_2fr]">
           <div>
             <div className="inline-flex items-center gap-2.5">
@@ -1100,7 +1136,7 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
                 Arreo
               </span>
             </div>
-            <p className="mt-4 max-w-xs text-sm leading-relaxed" style={{ color: theme.muted }}>
+            <p className="mt-4 max-w-xs text-sm leading-relaxed" style={{ color: theme.text }}>
               {t(
                 "Gestión ganadera para productores y estancias. Hecho para el campo, con o sin señal.",
                 "Herd management for producers and ranches. Built for the field, online or offline.",
@@ -1144,16 +1180,16 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 sm:gap-8">
             {columns.map((column) => (
-              <div key={column.title}>
+              <div key={column.title} className="min-w-0">
                 <p className="text-xs font-semibold tracking-wide" style={{ color: GREEN }}>
                   {column.title}
                 </p>
-                <ul className="mt-4 space-y-2 text-sm" style={{ color: theme.muted }}>
+                <ul className="mt-4 space-y-2 text-sm" style={{ color: theme.text }}>
                   {column.links.map(([label, href]) => (
                     <li key={label}>
-                      <a href={href} className="transition-colors hover:opacity-80" style={{ color: theme.muted }}>
+                      <a href={href} className="break-words transition-colors hover:opacity-80" style={{ color: theme.text }}>
                         {label}
                       </a>
                     </li>
@@ -1164,21 +1200,21 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
           </div>
         </div>
 
-        <Separator className="my-12" style={{ backgroundColor: theme.separator }} />
+        <Separator className="my-10 sm:my-12" style={{ backgroundColor: theme.separator }} />
 
-        <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr_1fr]">
-          <div>
-            <h3 className="text-3xl font-medium" style={{ color: theme.text }}>
+        <div className="grid gap-8 sm:gap-10 md:grid-cols-2 lg:grid-cols-[1.1fr_1fr_1fr]">
+          <div className="min-w-0 md:col-span-2 lg:col-span-1">
+            <h3 className="text-2xl font-medium sm:text-3xl" style={{ color: theme.text }}>
               {t("Contactanos!", "Contact us!")}
             </h3>
-            <p className="mt-3 max-w-xs text-sm leading-relaxed" style={{ color: theme.muted }}>
+            <p className="mt-3 max-w-xs text-sm leading-relaxed" style={{ color: theme.text }}>
               {t(
                 "¿Tenés alguna pregunta o necesitás asistencia? Estamos para ayudarte.",
                 "Have a question or need a hand? We are here to help.",
               )}
             </p>
             <form
-              className="mt-5 flex max-w-sm items-center rounded-full bg-[#e7e2da] p-1"
+              className="mt-5 flex max-w-sm flex-col gap-2 rounded-3xl bg-[#e7e2da] p-1 sm:flex-row sm:items-center sm:rounded-full sm:gap-0"
               onSubmit={(event) => {
                 event.preventDefault();
                 const data = new FormData(event.currentTarget);
@@ -1191,33 +1227,33 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
                 type="email"
                 required
                 placeholder={t("Ingresa tu email", "Enter your email")}
-                className="h-10 flex-1 bg-transparent px-4 text-sm text-[#181A1B] outline-none placeholder:text-[#6b6560]"
+                className="h-10 min-w-0 flex-1 rounded-full bg-transparent px-4 text-sm text-[#181A1B] outline-none placeholder:text-[#6b6560]"
               />
               <button
                 type="submit"
-                className="h-10 rounded-full px-5 text-sm font-semibold text-white"
+                className="h-10 w-full rounded-full px-5 text-sm font-semibold text-white sm:w-auto"
                 style={{ backgroundColor: INK }}
               >
                 {t("Enviar", "Send")}
               </button>
             </form>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-xs font-semibold tracking-wide" style={{ color: GREEN }}>
               {t("DIRECCIÓN", "ADDRESS")}
             </p>
-            <p className="mt-3 text-sm leading-relaxed" style={{ color: theme.muted }}>
+            <p className="mt-3 text-sm leading-relaxed break-words" style={{ color: theme.text }}>
               1901 Thornridge Cir.
               <br />
               Shiloh, Hawaii 81063
             </p>
           </div>
-          <div className="space-y-6">
+          <div className="space-y-6 min-w-0">
             <div>
               <p className="text-xs font-semibold tracking-wide" style={{ color: GREEN }}>
                 {t("TELÉFONO", "PHONE")}
               </p>
-              <p className="mt-3 text-sm" style={{ color: theme.muted }}>
+              <p className="mt-3 text-sm" style={{ color: theme.text }}>
                 (+591) 71767003
               </p>
             </div>
@@ -1227,8 +1263,8 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
               </p>
               <a
                 href="mailto:arreo@gmail.com"
-                className="mt-3 block text-sm transition-colors hover:opacity-80"
-                style={{ color: theme.muted }}
+                className="mt-3 block text-sm break-all transition-colors hover:opacity-80"
+                style={{ color: theme.text }}
               >
                 arreo@gmail.com
               </a>

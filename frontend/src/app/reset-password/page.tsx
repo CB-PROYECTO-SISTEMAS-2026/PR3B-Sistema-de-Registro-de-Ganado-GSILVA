@@ -4,8 +4,9 @@ import { T, useT } from "@/i18n/LanguageProvider";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { AuthCard, authStyles } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cancelResetRequest, resetPasswordRequest } from "@/features/auth/api";
@@ -67,9 +68,9 @@ function ResetPasswordForm() {
 
   if (!token) {
     return (
-      <p className="text-sm text-destructive">
+      <p className="mt-6 text-center text-sm text-destructive">
         <T text="Este enlace no es válido. Solicita uno nuevo desde" />{" "}
-        <Link href="/forgot-password" className="underline">
+        <Link href="/forgot-password" className={authStyles.link}>
           <T text="recuperar contraseña" />
         </Link>
         .
@@ -79,26 +80,24 @@ function ResetPasswordForm() {
 
   if (cancelled) {
     return (
-      <Card>
-        <CardContent className="text-sm">
+      <div className="mt-6 flex items-start gap-3 rounded-xl border border-[#22C55E]/25 bg-[#22C55E]/10 px-4 py-3 text-sm text-[#1C2A22] dark:text-[#ecf2e6]">
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#22C55E]" />
+        <p>
           <T text="El enlace fue cancelado. Puedes solicitar uno nuevo cuando quieras desde" />{" "}
-          <Link
-            href="/forgot-password"
-            className="font-medium text-primary hover:underline"
-          >
+          <Link href="/forgot-password" className={authStyles.link}>
             <T text="recuperar contraseña" />
           </Link>
           .
-        </CardContent>
-      </Card>
+        </p>
+      </div>
     );
   }
 
   return (
     <>
-      <form onSubmit={handleSubmit} className="mt-8 flex flex-col gap-4">
+      <form onSubmit={handleSubmit} className="mt-6 flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="newPassword">
+          <Label htmlFor="newPassword" className={authStyles.label}>
             <T text="Nueva contraseña" />
           </Label>
           <Input
@@ -111,14 +110,15 @@ function ResetPasswordForm() {
             required
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
+            className={authStyles.input}
           />
-          <span className="text-xs text-muted-foreground">
+          <span className="text-[11px] leading-relaxed" style={{ color: authStyles.muted }}>
             {translate(STRONG_PASSWORD_HINT)}
           </span>
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="confirmPassword">
+          <Label htmlFor="confirmPassword" className={authStyles.label}>
             <T text="Confirmar nueva contraseña" />
           </Label>
           <Input
@@ -129,17 +129,33 @@ function ResetPasswordForm() {
             required
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
+            className={authStyles.input}
           />
         </div>
 
         {error && (
-          <p className="text-sm text-destructive">{translate(error)}</p>
+          <div
+            role="alert"
+            className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive"
+          >
+            <AlertCircle className="size-4 shrink-0" />
+            <span>{translate(error)}</span>
+          </div>
         )}
 
-        <Button type="submit" disabled={isSubmitting} className="mt-2 w-full">
-          {isSubmitting
-            ? translate("Guardando...")
-            : translate("Restablecer contraseña")}
+        <Button
+          type="submit"
+          disabled={isSubmitting}
+          className={authStyles.button}
+        >
+          {isSubmitting ? (
+            <span className="inline-flex items-center gap-2">
+              <Loader2 className="size-4 animate-spin" />
+              {translate("Guardando...")}
+            </span>
+          ) : (
+            translate("Restablecer contraseña")
+          )}
         </Button>
       </form>
 
@@ -148,7 +164,7 @@ function ResetPasswordForm() {
         variant="link"
         onClick={handleCancel}
         disabled={isCancelling}
-        className="mt-4 w-full text-muted-foreground"
+        className="mt-4 w-full text-[#6B7280] hover:text-[#22C55E]"
       >
         {isCancelling
           ? translate("Cancelando...")
@@ -160,19 +176,19 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <div className="flex flex-1 items-center justify-center bg-background px-6 py-16 text-foreground">
-      <div className="w-full max-w-sm">
-        <h1 className="text-2xl font-semibold tracking-tight">
+    <AuthCard active="forgot">
+      <div className="mt-6 text-center">
+        <h1 className="text-xl font-semibold tracking-tight text-[#1C2A22] dark:text-[#ecf2e6]">
           <T text="Nueva contraseña" />
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-2 text-sm" style={{ color: authStyles.muted }}>
           <T text="Define la nueva contraseña de tu cuenta." />
         </p>
-
-        <Suspense fallback={null}>
-          <ResetPasswordForm />
-        </Suspense>
       </div>
-    </div>
+
+      <Suspense fallback={null}>
+        <ResetPasswordForm />
+      </Suspense>
+    </AuthCard>
   );
 }

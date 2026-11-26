@@ -2,38 +2,44 @@
 
 import { T, useLanguage } from "@/i18n/LanguageProvider";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { LanguageSwitcher } from "@/i18n/LanguageSwitcher";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { ArreoLogo } from "@/components/ui/ArreoLogo";
-import { ArrowLeft } from "lucide-react";
+import { ArreoCowMark } from "@/components/ui/ArreoLogo";
+import { ArrowLeft, Mail, UserPlus } from "lucide-react";
+
+const GREEN = "#22C55E";
 
 interface AuthCardProps {
-  active: "login" | "signup";
+  active: "login" | "signup" | "forgot";
   children: ReactNode;
 }
 
 export function AuthCard({ active, children }: AuthCardProps) {
   const { locale } = useLanguage();
   const t = (es: string, en: string) => (locale === "en" ? en : es);
+  const showTabs = active === "login" || active === "signup";
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtml = html.style.overflow;
+    const prevBody = body.style.overflow;
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = prevHtml;
+      body.style.overflow = prevBody;
+    };
+  }, []);
 
   return (
-    <div className="relative flex min-h-screen flex-1 flex-col items-center justify-center overflow-hidden bg-[#f8f8f2] px-4 py-10 text-[#20382b] transition-colors duration-300 sm:px-6 sm:py-16 dark:bg-[#0b130e] dark:text-[#ecf2e6]">
-      {/* Ambient decorative background glow */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 overflow-hidden"
-      >
-        <div className="absolute -top-28 left-1/2 size-96 -translate-x-1/2 rounded-full bg-[#d9ed94]/30 blur-3xl motion-safe:animate-pulse dark:bg-[#9ec468]/10" />
-        <div className="absolute -bottom-24 left-1/4 size-80 rounded-full bg-[#587848]/10 blur-3xl dark:bg-[#d9ed94]/5" />
-      </div>
-
-      <div className="relative z-10 w-full max-w-md">
-        {/* Top bar above card */}
-        <div className="animate-in fade-in slide-in-from-top-3 mb-4 flex items-center justify-between gap-3 duration-500">
+    <div className="relative flex h-dvh max-h-dvh flex-1 flex-col items-center justify-center overflow-y-auto overscroll-none bg-[#F2F1EC] px-4 py-6 text-[#1C2A22] transition-colors duration-500 [scrollbar-width:none] sm:px-6 sm:py-10 dark:bg-[#0b130e] dark:text-[#ecf2e6] [&::-webkit-scrollbar]:hidden">
+      <div className="relative z-10 my-auto w-full max-w-md">
+        <div className="mb-4 flex items-center justify-between gap-3">
           <Link
             href="/"
-            className="group inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#4a594b] transition-colors hover:bg-[#20382b]/5 hover:text-[#20382b] dark:text-[#b8c7b0] dark:hover:bg-white/5 dark:hover:text-white"
+            className="group inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-[#6B7280] transition-colors hover:bg-black/5 hover:text-[#1C2A22] dark:text-[#98a892] dark:hover:bg-white/5 dark:hover:text-[#ecf2e6]"
           >
             <ArrowLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-1" />
             <span>{t("Volver al inicio", "Back to home")}</span>
@@ -45,57 +51,79 @@ export function AuthCard({ active, children }: AuthCardProps) {
           </div>
         </div>
 
-        {/* Centered Auth Card */}
-        <div className="animate-in fade-in zoom-in-95 slide-in-from-bottom-5 relative overflow-hidden rounded-3xl border border-[#dce0d4] bg-white/95 p-6 shadow-2xl shadow-[#20382b]/8 backdrop-blur-xl duration-500 sm:p-8 dark:border-[#24382b] dark:bg-[#142118]/95 dark:shadow-black/50">
-          {/* Top gradient accent bar */}
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#587848] via-[#8db45d] to-[#d9ed94]"
-          />
-
-          {/* Brand Header */}
+        <div className="rounded-3xl bg-white p-6 shadow-[0_12px_40px_rgba(28,42,34,0.08)] transition-colors duration-500 sm:p-8 dark:bg-[#142118] dark:shadow-black/40">
           <div className="flex flex-col items-center gap-2 text-center">
             <Link
               href="/"
-              className="group inline-flex items-center justify-center transition-transform duration-300 hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2.5 transition-transform duration-300 hover:-translate-y-0.5"
             >
-              <ArreoLogo
-                variant="stacked"
-                className="h-14 w-auto text-[#20382b] sm:h-16 dark:text-[#ecf2e6]"
-              />
+              <ArreoCowMark className="size-8 text-[#22C55E]" />
+              <span className="text-2xl font-bold tracking-tight text-[#1C2A22] dark:text-[#ecf2e6]">
+                Arreo
+              </span>
             </Link>
-            <p className="text-xs text-[#657063] dark:text-[#98a892]">
+            <p className="text-sm text-[#6B7280] dark:text-[#98a892]">
               <T text="Sistema de Gestión Integral de Ganado" />
             </p>
           </div>
 
-          {/* Segmented Login / Signup Switcher */}
-          <div className="mt-6 grid grid-cols-2 gap-1.5 rounded-xl border border-[#dce0d4] bg-[#f0f2e9] p-1.5 dark:border-[#24382b] dark:bg-[#0e1811]">
-            <Link
-              href="/login"
-              className={`rounded-lg px-3 py-2 text-center text-xs font-semibold transition-all duration-200 sm:text-sm ${
-                active === "login"
-                  ? "bg-[#20382b] text-white shadow-sm dark:bg-[#d9ed94] dark:text-[#142419]"
-                  : "text-[#4a594b] hover:bg-white/60 hover:text-[#20382b] dark:text-[#b8c7b0] dark:hover:bg-white/5 dark:hover:text-white"
-              }`}
-            >
-              <T text="Iniciar Sesión" />
-            </Link>
-            <Link
-              href="/signup"
-              className={`rounded-lg px-3 py-2 text-center text-xs font-semibold transition-all duration-200 sm:text-sm ${
-                active === "signup"
-                  ? "bg-[#20382b] text-white shadow-sm dark:bg-[#d9ed94] dark:text-[#142419]"
-                  : "text-[#4a594b] hover:bg-white/60 hover:text-[#20382b] dark:text-[#b8c7b0] dark:hover:bg-white/5 dark:hover:text-white"
-              }`}
-            >
-              <T text="Crear cuenta" />
-            </Link>
-          </div>
+          {showTabs && (
+            <div className="relative mt-6 grid grid-cols-2 rounded-full bg-[#EDF4F1] p-1 dark:bg-[#1a2820]">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-[#22C55E] shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{
+                  transform:
+                    active === "signup"
+                      ? "translateX(calc(100% + 4px))"
+                      : "translateX(0)",
+                }}
+              />
+              <Link
+                href="/login"
+                className={`relative z-10 inline-flex items-center justify-center gap-2 rounded-full px-3 py-2.5 text-center text-xs font-semibold transition-colors duration-300 sm:text-sm ${
+                  active === "login"
+                    ? "text-white"
+                    : "text-[#6B7280] hover:text-[#1C2A22] dark:text-[#98a892] dark:hover:text-[#ecf2e6]"
+                }`}
+              >
+                <Mail className="size-3.5 shrink-0" />
+                <T text="Iniciar Sesión" />
+              </Link>
+              <Link
+                href="/signup"
+                className={`relative z-10 inline-flex items-center justify-center gap-2 rounded-full px-3 py-2.5 text-center text-xs font-semibold transition-colors duration-300 sm:text-sm ${
+                  active === "signup"
+                    ? "text-white"
+                    : "text-[#6B7280] hover:text-[#1C2A22] dark:text-[#98a892] dark:hover:text-[#ecf2e6]"
+                }`}
+              >
+                <UserPlus className="size-3.5 shrink-0" />
+                <T text="Crear cuenta" />
+              </Link>
+            </div>
+          )}
 
-          {children}
+          <div
+            key={active}
+            className="animate-in fade-in slide-in-from-bottom-1 fill-mode-both duration-300 ease-out"
+          >
+            {children}
+          </div>
         </div>
       </div>
     </div>
   );
 }
+
+export const authStyles = {
+  green: GREEN,
+  muted: "#6B7280",
+  input:
+    "h-11 rounded-xl border-[#E5E2DB] bg-[#F2F1EC] text-sm text-[#1C2A22] placeholder:text-[#9CA3AF] transition-all duration-200 focus-visible:border-[#22C55E] focus-visible:bg-white focus-visible:ring-[#22C55E]/25 dark:border-[#24382b] dark:bg-[#0f1a13] dark:text-[#ecf2e6] dark:placeholder:text-[#6B7280] dark:focus-visible:border-[#22C55E] dark:focus-visible:bg-[#15231a]",
+  label: "text-sm font-semibold text-[#1C2A22] dark:text-[#ecf2e6]",
+  button:
+    "h-11 w-full rounded-xl bg-[#22C55E] text-sm font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#16A34A] hover:shadow-md disabled:opacity-60 dark:bg-[#22C55E] dark:text-white dark:hover:bg-[#16A34A]",
+  link: "text-sm font-medium text-[#22C55E] underline underline-offset-2 transition-colors hover:text-[#16A34A]",
+  title: "text-sm text-[#9CA3AF] dark:text-[#98a892]",
+};
