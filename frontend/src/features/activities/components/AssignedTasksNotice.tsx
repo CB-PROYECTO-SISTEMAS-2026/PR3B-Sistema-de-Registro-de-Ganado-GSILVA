@@ -195,7 +195,11 @@ export function AssignedTasksNotice() {
               )}
               {visibleTasks.map((task) => {
                 const deadline = task.expirationDate?.slice(0, 10);
-                const overdue = Boolean(deadline && deadline < activityToday());
+                const overdue = Boolean(
+                  task.status === "PENDING" &&
+                    deadline &&
+                    deadline < activityToday(),
+                );
                 return (
                   <article
                     key={task.id}

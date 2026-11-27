@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api/client";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { usePlanAccess } from "@/features/billing/hooks/usePlanAccess";
 import {
+  deleteConversationRequest,
   getConversationRequest,
   listConversationsRequest,
   streamChatMessageRequest,
@@ -83,6 +84,30 @@ export function useChat() {
     setError(null);
     setStreamStatus(null);
   }, []);
+
+  const deleteConversation = useCallback(
+    async (id: string) => {
+      if (!token) return;
+      setError(null);
+      try {
+        await deleteConversationRequest(token, id);
+        setConversations((current) => current.filter((item) => item.id !== id));
+        if (conversationId === id) {
+          setConversationId(null);
+          setMessages([]);
+          setStreamStatus(null);
+        }
+      } catch (err) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "No se pudo eliminar la conversación",
+        );
+        throw err;
+      }
+    },
+    [token, conversationId],
+  );
 
   const send = useCallback(
     async (text: string) => {
@@ -209,6 +234,7 @@ export function useChat() {
     loadConversations,
     openConversation,
     startNew,
+    deleteConversation,
     setError,
   };
 }

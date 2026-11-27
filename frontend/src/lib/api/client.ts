@@ -10,6 +10,18 @@ export class ApiError extends Error {
   }
 }
 
+/** Mensaje amigable cuando falla la red o no hay respuesta del backend. */
+export function connectionApiError(): ApiError {
+  const offline =
+    typeof navigator !== "undefined" && navigator.onLine === false;
+  return new ApiError(
+    offline
+      ? "Sin conexión a internet. Revisá tu red e intentá de nuevo."
+      : "No se pudo conectar con el servidor. Intentá de nuevo en unos momentos.",
+    0,
+  );
+}
+
 interface ApiFetchOptions {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
@@ -43,7 +55,7 @@ export async function apiFetch<T>(
         body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       });
     } catch {
-      throw new ApiError(`No se pudo conectar con el servidor. Inicia el backend en ${API_URL}.`, 0);
+      throw connectionApiError();
     }
   }
 

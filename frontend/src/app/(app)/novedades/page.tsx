@@ -1,7 +1,7 @@
 "use client";
 import { T, useT } from "@/i18n/LanguageProvider";
 
-import { useContext, useEffect, useEffectEvent, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { PowerSyncContext } from "@powersync/react";
 import { useSearchParams } from "next/navigation";
 import { hasPermission } from "@/features/auth/permissions";
@@ -31,6 +31,11 @@ import { useNovelties } from "@/features/novelties/hooks/useNovelties";
 import { NoveltyTable } from "@/features/novelties/components/NoveltyTable";
 import { NoveltyDialog } from "@/features/novelties/components/NoveltyDialog";
 import { NoveltyFilters } from "@/features/novelties/components/NoveltyFilters";
+import {
+  CLIENT_LIST_PAGE_SIZE,
+  SimplePagination,
+  paginateItems,
+} from "@/components/list/ClientListControls";
 
 export default function NovedadesPage() {
   const translate = useT();
@@ -49,6 +54,8 @@ export default function NovedadesPage() {
   const [filterType, setFilterType] = useState<NoveltyType | undefined>();
   const [filterFrom, setFilterFrom] = useState<string | undefined>();
   const [filterTo, setFilterTo] = useState<string | undefined>();
+  const [filterSearch, setFilterSearch] = useState("");
+  const [page, setPage] = useState(1);
 
   const canCreate = hasPermission(user, "novedades:write");
   const canEdit = hasPermission(user, "novedades:write");
@@ -58,10 +65,45 @@ export default function NovedadesPage() {
     type: filterType,
     from: filterFrom,
     to: filterTo,
+    search: filterSearch,
   });
   const useLocal = Boolean(db);
-  const novelties = useLocal ? local.items : remoteNovelties;
+  const filteredRemote = useMemo(() => {
+    const query = filterSearch.trim().toLowerCase();
+    return remoteNovelties.filter((item) => {
+      if (filterType && item.type !== filterType) return false;
+      const day = item.registerDate.slice(0, 10);
+      if (filterFrom && day < filterFrom) return false;
+      if (filterTo && day > filterTo) return false;
+      if (query) {
+        const haystack = [
+          item.title,
+          item.description ?? "",
+          item.location ?? "",
+          item.type,
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }, [remoteNovelties, filterType, filterFrom, filterTo, filterSearch]);
+  const novelties = useLocal ? local.items : filteredRemote;
   const loading = useLocal ? local.isLoading : loadingRemote;
+  const { pageItems, safePage } = paginateItems(
+    novelties,
+    page,
+    CLIENT_LIST_PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [filterType, filterFrom, filterTo, filterSearch]);
+
+  useEffect(() => {
+    if (page !== safePage) setPage(safePage);
+  }, [page, safePage]);
 
   const loadNovelties = async () => {
     if (useLocal || !token) return;
@@ -122,6 +164,14 @@ export default function NovedadesPage() {
 
   useEffect(() => {
     if (!highlightedNoveltyId) return;
+    const index = novelties.findIndex((item) => item.id === highlightedNoveltyId);
+    if (index >= 0) {
+      const targetPage = Math.floor(index / CLIENT_LIST_PAGE_SIZE) + 1;
+      if (targetPage !== page) {
+        setPage(targetPage);
+        return;
+      }
+    }
     const rows = Array.from(
       document.querySelectorAll<HTMLElement>(
         `[data-novelty-id="${highlightedNoveltyId}"]`,
@@ -133,7 +183,7 @@ export default function NovedadesPage() {
     row?.scrollIntoView({ behavior: "smooth", block: "center" });
     const timeout = window.setTimeout(() => setHighlightedNoveltyId(null), 3000);
     return () => window.clearTimeout(timeout);
-  }, [highlightedNoveltyId]);
+  }, [highlightedNoveltyId, novelties, page, pageItems]);
 
   const handleCreate = async (data: CreateNoveltyRequest) => {
     if (!user) return;
@@ -244,6 +294,7 @@ export default function NovedadesPage() {
     setFilterType(undefined);
     setFilterFrom(undefined);
     setFilterTo(undefined);
+    setFilterSearch("");
   };
 
   return (
@@ -288,12 +339,14 @@ export default function NovedadesPage() {
         onFromChange={setFilterFrom}
         to={filterTo}
         onToChange={setFilterTo}
+        search={filterSearch}
+        onSearchChange={setFilterSearch}
         onReset={handleResetFilters}
       />
 
       <Card className="overflow-hidden border-border bg-card p-0">
         <NoveltyTable
-          novelties={novelties}
+          novelties={pageItems}
           currentUserId={user?.id}
           canEdit={canEdit}
           canEditAll={user?.role === "OWNER"}
@@ -302,6 +355,11 @@ export default function NovedadesPage() {
           onEdit={handleEdit}
           onDelete={handleDelete}
           isLoading={loading}
+        />
+        <SimplePagination
+          page={safePage}
+          total={novelties.length}
+          onPageChange={setPage}
         />
       </Card>
 

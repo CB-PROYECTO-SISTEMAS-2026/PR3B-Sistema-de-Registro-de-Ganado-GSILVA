@@ -1,4 +1,4 @@
-import { API_URL, ApiError } from "./client";
+import { API_URL, ApiError, connectionApiError } from "./client";
 
 interface ErrorBody {
   message?: string | string[];
@@ -18,10 +18,15 @@ export async function downloadFile(
   token: string,
   filename: string,
 ): Promise<void> {
-  const response = await fetch(`${API_URL}${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
-    credentials: "include",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
+    });
+  } catch {
+    throw connectionApiError();
+  }
 
   if (!response.ok) {
     await throwApiError(response);
@@ -46,12 +51,17 @@ export async function uploadFile<T>(
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_URL}${path}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    credentials: "include",
-    body: formData,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
+      body: formData,
+    });
+  } catch {
+    throw connectionApiError();
+  }
 
   if (!response.ok) {
     await throwApiError(response);

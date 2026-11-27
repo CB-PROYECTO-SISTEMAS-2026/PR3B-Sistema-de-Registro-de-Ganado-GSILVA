@@ -9,6 +9,7 @@ interface UseNoveltiesOptions {
   type?: NoveltyType;
   from?: string;
   to?: string;
+  search?: string;
 }
 
 interface UseNoveltiesResult {
@@ -65,6 +66,8 @@ export function useNovelties(
       });
     }
 
+    const search = options.search?.trim().toLowerCase() ?? "";
+
     return query.data
       .filter((row) => {
         if (farmId && row.ownerId && row.ownerId !== farmId) return false;
@@ -72,6 +75,17 @@ export function useNovelties(
         const registerDay = (row.registerDate ?? "").slice(0, 10);
         if (options.from && registerDay && registerDay < options.from) return false;
         if (options.to && registerDay && registerDay > options.to) return false;
+        if (search) {
+          const haystack = [
+            row.title ?? "",
+            row.description ?? "",
+            row.location ?? "",
+            row.type ?? "",
+          ]
+            .join(" ")
+            .toLowerCase();
+          if (!haystack.includes(search)) return false;
+        }
         return true;
       })
       .map((row) =>
@@ -91,6 +105,7 @@ export function useNovelties(
     options.type,
     options.from,
     options.to,
+    options.search,
     user,
   ]);
 
