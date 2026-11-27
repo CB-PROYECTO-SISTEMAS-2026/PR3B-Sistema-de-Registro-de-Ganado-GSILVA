@@ -31,7 +31,7 @@ export type SyncConnectionState = {
 
 const SyncConnectionContext = createContext<SyncConnectionState | null>(null);
 
-const PROBE_MS = 2500;
+const PROBE_MS = 4000;
 const POLL_MS = 2000;
 const INTERNET_PROBE_URL = "https://www.gstatic.com/generate_204";
 
@@ -91,15 +91,23 @@ async function probeInternet(): Promise<boolean> {
   });
 }
 
+function isReachableStatus(status: number) {
+  // Cualquier respuesta del API (200, 401, 404…) implica que el servidor está vivo.
+  // Solo 0 / 5xx se tratan como caída (igual que el probe previo a /health).
+  return status > 0 && status < 500;
+}
+
 async function probeApi(): Promise<boolean> {
   return probeWithTimeout(async (signal) => {
+    // /health es público. Si el backend aún no lo desplegó, un 404 igual prueba que el API responde.
     const response = await fetch(`${API_URL}/health?_=${Date.now()}`, {
       method: "GET",
       cache: "no-store",
+      credentials: "omit",
       headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
       signal,
     });
-    return response.ok;
+    return isReachableStatus(response.status);
   });
 }
 

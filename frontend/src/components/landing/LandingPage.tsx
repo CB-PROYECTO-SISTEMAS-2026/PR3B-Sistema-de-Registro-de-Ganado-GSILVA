@@ -39,6 +39,7 @@ import { useLanguage } from "@/i18n/LanguageProvider";
 import { useTheme } from "@/lib/theme/ThemeProvider";
 
 const HERO = "/images/landing/geio-tischler-dQhZPkTaz2Y.jpg";
+const MOBILE_APP_PREVIEW = "/images/landing/arreo-mobile-dashboard.jpeg";
 const SERVICE = "/images/landing/daniel-quiceno-m-4MQtWCxUrYc-unsplash.jpg";
 const ASSISTANT = "/images/landing/jutta-elisabeth-34A64pR3BKQ-unsplash.jpg";
 const CTA = "/images/landing/nareeta-martin-lYswtrZNv1c-unsplash.jpg";
@@ -390,11 +391,14 @@ function PhoneMock({ t }: { t: (es: string, en: string) => string }) {
         <div className="relative h-full w-full overflow-hidden rounded-[2.15rem] bg-black">
           <div className="absolute top-0 left-1/2 z-10 h-[26px] w-[100px] -translate-x-1/2 rounded-b-[14px] bg-[#1a1a1c]" />
           <Image
-            src={SERVICE}
-            alt={t("Vista de Arreo", "Arreo preview")}
+            src={MOBILE_APP_PREVIEW}
+            alt={t(
+              "Panel de Arreo en el celular",
+              "Arreo dashboard on mobile",
+            )}
             fill
             sizes="(min-width: 1024px) 280px, (min-width: 640px) 250px, 210px"
-            className="object-cover object-center"
+            className="object-cover object-top"
             priority
           />
               </div>
