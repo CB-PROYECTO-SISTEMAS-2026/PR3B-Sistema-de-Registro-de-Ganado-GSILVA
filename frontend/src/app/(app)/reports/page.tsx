@@ -52,6 +52,7 @@ function AdminReports() {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
+  const [chartStyle, setChartStyle] = useState<"bar" | "line" | "donut">("bar");
   const [selectedDetail, setSelectedDetail] = useState<{
     columns: AnalyticsReport["columns"];
     row: AnalyticsReport["rows"][number];
@@ -256,9 +257,31 @@ function AdminReports() {
                     ? translate("Peso promedio por mes (kg)")
                     : report.type === "ranking"
                       ? translate("Diez mayores pesos (kg)")
+                      : report.type === "weighting"
+                        ? translate("Peso promedio mensual (kg)")
                       : translate("Resumen de registros")}
                 </h3>
-                <div className="max-h-80 space-y-3 overflow-y-auto">
+                <div className="mb-4 flex flex-wrap gap-2" aria-label={translate("Tipo de gráfica")}>
+                  {([['bar', 'Barras'], ['line', 'Línea'], ['donut', 'Dona']] as const).map(([style, label]) => (
+                    <Button key={style} type="button" size="sm" variant={chartStyle === style ? "default" : "outline"} aria-pressed={chartStyle === style} onClick={() => setChartStyle(style)}>
+                      <T text={label} />
+                    </Button>
+                  ))}
+                </div>
+                {chartStyle === "line" && report.series.length > 1 ? (
+                  <div className="overflow-x-auto">
+                    <svg role="img" aria-label={translate("Gráfica de línea del reporte")} viewBox="0 0 720 240" className="h-56 min-w-[560px] w-full">
+                      <line x1="36" y1="210" x2="700" y2="210" stroke="currentColor" className="text-border" />
+                      <polyline fill="none" stroke="currentColor" strokeWidth="3" className="text-primary" points={report.series.map((item, index) => `${44 + index * (640 / Math.max(1, report.series.length - 1))},${204 - (item.value / max) * 180}`).join(" ")} />
+                      {report.series.map((item, index) => <g key={`${item.label}-${index}`}><circle cx={44 + index * (640 / Math.max(1, report.series.length - 1))} cy={204 - (item.value / max) * 180} r="4" fill="currentColor" className="text-primary" /><text x={44 + index * (640 / Math.max(1, report.series.length - 1))} y="230" textAnchor="middle" fontSize="10" fill="currentColor">{item.label.slice(0, 12)}</text></g>)}
+                    </svg>
+                  </div>
+                ) : chartStyle === "donut" ? (
+                  <div className="flex flex-col items-center gap-5 py-3 sm:flex-row sm:justify-center">
+                    <div role="img" aria-label={translate("Gráfica de dona del reporte")} className="size-44 shrink-0 rounded-full" style={{ background: `conic-gradient(${report.series.map((item, index) => { const start = report.series.slice(0, index).reduce((sum, entry) => sum + entry.value, 0) / Math.max(1, report.series.reduce((sum, entry) => sum + entry.value, 0)) * 100; const end = start + item.value / Math.max(1, report.series.reduce((sum, entry) => sum + entry.value, 0)) * 100; return `var(--chart-${(index % 5) + 1}) ${start}% ${end}%`; }).join(", ")})` }} />
+                    <div className="max-h-56 space-y-2 overflow-y-auto">{report.series.map((item, index) => <div key={`${item.label}-${index}`} className="flex items-center gap-2 text-sm"><span className="size-3 rounded-sm" style={{ backgroundColor: `var(--chart-${(index % 5) + 1})` }} /><span>{translate(item.label)}</span><strong className="ml-auto pl-4 tabular-nums">{item.value.toLocaleString(locale)}</strong></div>)}</div>
+                  </div>
+                ) : <div className="max-h-80 space-y-3 overflow-y-auto">
                   {report.series.map((item, index) => (
                     <div
                       key={`${item.label}-${index}`}
@@ -280,7 +303,7 @@ function AdminReports() {
                       </div>
                     </div>
                   ))}
-                </div>
+                </div>}
               </section>
             )}
           <section className="overflow-hidden rounded-lg border bg-card">
