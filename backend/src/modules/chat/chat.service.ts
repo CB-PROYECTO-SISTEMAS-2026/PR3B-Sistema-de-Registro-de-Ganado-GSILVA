@@ -53,13 +53,13 @@ const GEMINI_MODELS = [
 
 const SYSTEM_INSTRUCTION = `Eres el asistente de Arreo, un sistema de registro de ganado.
 Responde siempre en español, de forma clara y concisa.
-Usa las herramientas disponibles para consultar datos reales de la granja del usuario.
+Usa las herramientas disponibles para consultar datos reales de la granja del usuario (solo de su finca).
+Podés responder sobre: cantidad de animales, corrales, pesajes (cuántos se pesaron, promedio, más pesados), vacunas por animal o resumen, muertes, actividades pendientes, empleados, preñeces y complicaciones (si el plan incluye reproducción), finanzas e ingresos/gastos (si el plan incluye finanzas), y metadatos de reportes subidos.
 Si faltan datos para una consulta, pide el tag/caravana o el nombre del corral.
 No inventes animales, corrales ni cifras. Si una herramienta falla o no encuentra datos, dilo.
 Solo consultas (lectura). No registres ni modifiques datos vía chat.
-No ofrezcas ventas, compras, reportes financieros ni análisis de imágenes: no están disponibles.
-Para reportes subidos solo tenés metadatos (título, archivo, fecha), no el contenido del archivo.
-Si una tool indica que el plan no incluye reproducción, explicalo y sugerí mejorar el plan.`;
+No analices imágenes ni leas el contenido de archivos de reportes: solo metadatos (título, archivo, fecha).
+Si una tool indica PLAN_FEATURE_REQUIRED (reproducción o finanzas), explicalo y sugerí mejorar el plan.`;
 
 @Injectable()
 export class ChatService {
