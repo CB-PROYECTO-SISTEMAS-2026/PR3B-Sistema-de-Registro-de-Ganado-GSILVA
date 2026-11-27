@@ -393,14 +393,17 @@ export function ChatPanel({ className }: ChatPanelProps) {
                   {welcomeName}
                 </h2>
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  <T text="Consultá animales, vacunas, pesajes, reproducción (según tu plan), actividades y reportes subidos. Solo lectura: no registro datos ni analizo imágenes." />
+                  <T text="Consultá animales, pesajes, vacunas, empleados, corrales, actividades, reportes, reproducción y finanzas (según tu plan). Solo lectura: no registro datos ni analizo imágenes." />
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-1.5">
                 {[
-                  "¿Qué actividades están pendientes?",
-                  "¿Cuántas muertes hay registradas?",
-                  "Animales del corral principal",
+                  "¿Cuántos animales tengo?",
+                  "¿Cuáles son los animales más pesados?",
+                  "¿Qué vacas están preñadas?",
+                  "¿Cuántos empleados tengo?",
+                  "Resumen de finanzas",
+                  "¿Qué reportes hay subidos?",
                 ].map((prompt) => {
                   const label = translate(prompt);
                   return (

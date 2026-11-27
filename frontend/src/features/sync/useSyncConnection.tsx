@@ -93,14 +93,13 @@ async function probeInternet(): Promise<boolean> {
 
 async function probeApi(): Promise<boolean> {
   return probeWithTimeout(async (signal) => {
-    const response = await fetch(`${API_URL}/auth/powersync-token?_=${Date.now()}`, {
+    const response = await fetch(`${API_URL}/health?_=${Date.now()}`, {
       method: "GET",
       cache: "no-store",
-      credentials: "include",
       headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
       signal,
     });
-    return response.status > 0 && response.status < 500;
+    return response.ok;
   });
 }
 
