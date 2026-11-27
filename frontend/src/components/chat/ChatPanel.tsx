@@ -398,12 +398,12 @@ export function ChatPanel({ className }: ChatPanelProps) {
               </div>
               <div className="flex flex-wrap justify-center gap-1.5">
                 {[
+                  "¿Cómo está la granja?",
                   "¿Cuántos animales tengo?",
                   "¿Cuáles son los animales más pesados?",
                   "¿Qué vacas están preñadas?",
                   "¿Cuántos empleados tengo?",
                   "Resumen de finanzas",
-                  "¿Qué reportes hay subidos?",
                 ].map((prompt) => {
                   const label = translate(prompt);
                   return (

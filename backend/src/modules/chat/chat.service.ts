@@ -59,7 +59,9 @@ Si faltan datos para una consulta, pide el tag/caravana o el nombre del corral.
 No inventes animales, corrales ni cifras. Si una herramienta falla o no encuentra datos, dilo.
 Solo consultas (lectura). No registres ni modifiques datos vía chat.
 No analices imágenes ni leas el contenido de archivos de reportes: solo metadatos (título, archivo, fecha).
-Si una tool indica PLAN_FEATURE_REQUIRED (reproducción o finanzas), explicalo y sugerí mejorar el plan.`;
+Si una tool indica PLAN_FEATURE_REQUIRED (reproducción o finanzas), explicalo y sugerí mejorar el plan.
+Para preguntas generales sobre la granja usá preferentemente getFarmDashboard (una sola tool).
+Evitá encadenar muchas herramientas en un turno. Si una lista viene truncada, mencioná el totalCount y ofrecé acotar.`;
 
 @Injectable()
 export class ChatService {
@@ -227,14 +229,16 @@ export class ChatService {
       },
     });
 
-    const history = await this.prisma.chatMessage.findMany({
+    const CHAT_HISTORY_LIMIT = 15;
+    const recent = await this.prisma.chatMessage.findMany({
       where: {
         conversationId: conversation.id,
         role: { in: [ChatMessageRole.USER, ChatMessageRole.ASSISTANT] },
       },
-      orderBy: { registerDate: 'asc' },
-      take: 40,
+      orderBy: { registerDate: 'desc' },
+      take: CHAT_HISTORY_LIMIT,
     });
+    const history = recent.reverse();
 
     const contents: GeminiContent[] = history.map((m) => ({
       role: m.role === ChatMessageRole.USER ? 'user' : 'model',
@@ -265,11 +269,17 @@ export class ChatService {
           message: `Consultando datos (${calls.map((c) => c.functionCall!.name).join(', ')})…`,
         });
 
+        const executed = await Promise.all(
+          calls.map(async (part) => {
+            const call = part.functionCall!;
+            const args = (call.args ?? {}) as Record<string, unknown>;
+            const toolResult = await this.tools.execute(userId, ownerId, call.name, args);
+            return { part, call, toolResult };
+          }),
+        );
+
         const functionResponseParts: GeminiPart[] = [];
-        for (const part of calls) {
-          const call = part.functionCall!;
-          const args = (call.args ?? {}) as Record<string, unknown>;
-          const toolResult = await this.tools.execute(userId, ownerId, call.name, args);
+        for (const { call, toolResult } of executed) {
           await this.prisma.chatMessage.create({
             data: {
               id: crypto.randomUUID(),
@@ -278,7 +288,7 @@ export class ChatService {
               role: ChatMessageRole.TOOL,
               content: JSON.stringify(toolResult).slice(0, 8000),
               toolName: call.name,
-              toolPayload: { args, result: toolResult } as object,
+              toolPayload: { args: call.args ?? {}, result: toolResult } as object,
             },
           });
           const responsePayload =
@@ -398,7 +408,7 @@ export class ChatService {
     contents: GeminiContent[],
   ): Promise<GeminiResponse> {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45_000);
+    const timeout = setTimeout(() => controller.abort(), 35_000);
     let response: Response;
     try {
       response = await fetch(

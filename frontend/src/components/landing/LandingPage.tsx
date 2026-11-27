@@ -148,18 +148,18 @@ export function LandingPage() {
 
   return (
     <LandingThemeContext.Provider value={palette}>
-      <div
+    <div
         className="min-h-screen overflow-x-clip transition-colors duration-300 selection:bg-[#22C55E] selection:text-[#0F1011]"
         style={{ backgroundColor: palette.page, color: palette.text }}
-      >
-        <a
-          href="#contenido"
+    >
+      <a
+        href="#contenido"
           className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-[#22C55E] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#0F1011]"
-        >
-          {t("Saltar al contenido", "Skip to content")}
-        </a>
+      >
+        {t("Saltar al contenido", "Skip to content")}
+      </a>
 
-        <header
+      <header
           className="sticky top-0 z-40 border-b transition-colors duration-300"
           style={{
             backgroundColor: palette.header,
@@ -172,23 +172,23 @@ export function LandingPage() {
               <span className="truncate text-lg font-bold tracking-tight sm:text-xl" style={{ color: GREEN }}>
                 Arreo
               </span>
-            </Link>
+          </Link>
 
-            <nav
+          <nav
               className="hidden items-center gap-8 text-sm font-medium lg:flex xl:gap-10"
               style={{ color: palette.headerMuted }}
             >
               {nav.map(([href, label]) => (
-                <a
-                  key={href}
-                  href={href}
+              <a
+                key={href}
+                href={href}
                   className="transition-colors hover:opacity-100"
                   style={{ color: palette.headerMuted }}
-                >
-                  {label}
-                </a>
-              ))}
-            </nav>
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
               <LanguageSwitcher
@@ -198,19 +198,19 @@ export function LandingPage() {
                     : "hidden h-9 border-[#1C2A22]/15 bg-[#F3F5F1] text-[#1C2A22] hover:bg-[#E8EBE5] sm:inline-flex [&_svg]:text-[#1C2A22]/70"
                 }
               />
-              <button
-                type="button"
+            <button
+              type="button"
                 onClick={() => setTheme(isDark ? "light" : "dark")}
-                aria-label={
-                  isDark
-                    ? t("Cambiar a modo claro", "Switch to light mode")
-                    : t("Cambiar a modo oscuro", "Switch to dark mode")
-                }
-                title={
-                  isDark
-                    ? t("Modo claro", "Light mode")
-                    : t("Modo oscuro", "Dark mode")
-                }
+              aria-label={
+                isDark
+                  ? t("Cambiar a modo claro", "Switch to light mode")
+                  : t("Cambiar a modo oscuro", "Switch to dark mode")
+              }
+              title={
+                isDark
+                  ? t("Modo claro", "Light mode")
+                  : t("Modo oscuro", "Dark mode")
+              }
                 className="inline-flex size-9 items-center justify-center rounded-lg border transition-colors"
                 style={{
                   borderColor: palette.headerControlBorder,
@@ -219,31 +219,31 @@ export function LandingPage() {
                 }}
               >
                 {isDark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-              </button>
-              <Link
-                href="/signup"
+            </button>
+            <Link
+              href="/signup"
                 className="hidden items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold text-white shadow-sm transition-transform hover:scale-[1.02] sm:inline-flex sm:px-4 sm:text-sm"
                 style={{ backgroundColor: GREEN }}
-              >
+            >
                 {t("Comenzar Gratis", "Start free")}
                 <ArrowRight className="size-4" />
-              </Link>
-              <button
-                type="button"
+            </Link>
+            <button
+              type="button"
                 className="inline-flex size-9 items-center justify-center rounded-full lg:hidden"
                 style={{ color: palette.headerText }}
                 aria-label={
                   menuOpen ? t("Cerrar menú", "Close menu") : t("Abrir menú", "Open menu")
                 }
-                aria-expanded={menuOpen}
+              aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((open) => !open)}
-              >
-                {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
-              </button>
-            </div>
+            >
+              {menuOpen ? <X className="size-5" /> : <Menu className="size-5" />}
+            </button>
           </div>
-          {menuOpen && (
-            <nav
+        </div>
+        {menuOpen && (
+          <nav
               className="border-t px-4 py-3 sm:px-5 lg:hidden"
               style={{ borderColor: palette.headerBorder }}
             >
@@ -266,21 +266,21 @@ export function LandingPage() {
                       : "h-9 w-full border-[#1C2A22]/15 bg-[#F3F5F1] text-[#1C2A22] hover:bg-[#E8EBE5] sm:w-auto [&_svg]:text-[#1C2A22]/70"
                   }
                 />
-                <Link
-                  href="/signup"
-                  onClick={() => setMenuOpen(false)}
+              <Link
+                href="/signup"
+                onClick={() => setMenuOpen(false)}
                   className="inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold text-white sm:hidden"
                   style={{ backgroundColor: GREEN }}
-                >
+              >
                   {t("Comenzar Gratis", "Start free")}
                   <ArrowRight className="size-4" />
-                </Link>
-              </div>
-            </nav>
-          )}
-        </header>
+              </Link>
+            </div>
+          </nav>
+        )}
+      </header>
 
-        <main id="contenido">
+      <main id="contenido">
           <Hero t={t} />
           <Assistant t={t} />
           <Offline t={t} />
@@ -298,12 +298,12 @@ export function LandingPage() {
 function Hero({ t }: { t: (es: string, en: string) => string }) {
   return (
     <section className="relative isolate min-h-[min(100svh,820px)] overflow-hidden">
-      <Image
+          <Image
         src={HERO}
         alt={t("Hato caminando en un pastizal al sol", "Herd walking a sunlit pasture")}
         fill
         priority
-        sizes="100vw"
+            sizes="100vw"
         className="-z-10 object-cover object-[center_78%]"
       />
       <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-black/70 via-black/40 to-black/45" />
@@ -312,25 +312,25 @@ function Hero({ t }: { t: (es: string, en: string) => string }) {
         <div className="w-full max-w-[640px]">
           <h1 className="text-[clamp(2.25rem,8vw,5.25rem)] leading-[0.95] font-extrabold tracking-[-0.04em] text-white uppercase">
             {t("El control total de tu ganadería", "Total control of your herd")}
-          </h1>
+              </h1>
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap">
-            <Link
-              href="/signup"
+                <Link
+                  href="/signup"
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white sm:px-6"
               style={{ backgroundColor: GREEN }}
             >
               {t("Comenzar Gratis", "Start free")}
               <ArrowRight className="size-4" />
-            </Link>
-            <a
+                </Link>
+                <a
               href="#funciones"
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white sm:px-6"
               style={{ backgroundColor: INK }}
-            >
+                >
               {t("Explorar Funciones", "Explore features")}
               <ArrowRight className="size-4" />
-            </a>
-          </div>
+                </a>
+              </div>
 
           <div className="mt-8 sm:mt-10">
             <Separator className="bg-white/25" />
@@ -397,8 +397,8 @@ function PhoneMock({ t }: { t: (es: string, en: string) => string }) {
             className="object-cover object-center"
             priority
           />
-        </div>
-      </div>
+              </div>
+            </div>
     </div>
   );
 }
@@ -412,7 +412,7 @@ function Badge({ children }: { children: string }) {
     >
       <Sparkles className="size-3.5" />
       {children}
-    </span>
+                </span>
   );
 }
 
@@ -469,7 +469,7 @@ function Assistant({ t }: { t: (es: string, en: string) => string }) {
                   style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
                 >
                   <Check className="size-3" />
-                </span>
+                  </span>
                 <span style={{ color: theme.muted }}>{point}</span>
               </li>
             ))}
@@ -481,7 +481,7 @@ function Assistant({ t }: { t: (es: string, en: string) => string }) {
           >
             {t("Probar el Chat IA", "Try the AI chat")}
           </Link>
-        </div>
+                </div>
         <div className="relative aspect-[16/11] w-full overflow-hidden rounded-2xl">
           <Image
             src={ASSISTANT}
@@ -490,9 +490,9 @@ function Assistant({ t }: { t: (es: string, en: string) => string }) {
             sizes="(min-width: 1024px) 540px, 100vw"
             className="object-cover"
           />
-        </div>
-      </div>
-    </section>
+              </div>
+          </div>
+        </section>
   );
 }
 
@@ -505,9 +505,9 @@ function Offline({ t }: { t: (es: string, en: string) => string }) {
       text: t(
         "Registrá animales, movimientos y vacunaciones sin necesidad de internet.",
         "Record animals, movements and vaccinations without internet.",
-      ),
-    },
-    {
+                ),
+              },
+              {
       icon: Leaf,
       title: t("Modo Campo", "Field mode"),
       text: t(
@@ -521,9 +521,9 @@ function Offline({ t }: { t: (es: string, en: string) => string }) {
       text: t(
         "Todos tus datos se sincronizan automáticamente cuando recuperás la conexión.",
         "Your data syncs automatically when you are back online.",
-      ),
-    },
-    {
+                ),
+              },
+              {
       icon: ShieldCheck,
       title: t("Datos seguros", "Safe data"),
       text: t(
@@ -543,13 +543,13 @@ function Offline({ t }: { t: (es: string, en: string) => string }) {
           >
             <WifiOff className="size-3.5" />
             {t("Funciona sin conexión", "Works offline")}
-          </span>
+              </span>
           <h2
             className="mt-5 text-[1.75rem] leading-tight font-bold tracking-tight sm:text-3xl lg:text-4xl"
             style={{ color: theme.text }}
           >
             {t("Sin señal? No hay problema", "No signal? No problem")}
-          </h2>
+              </h2>
           <p
             className="mx-auto mt-3 max-w-xl px-1 text-sm leading-relaxed"
             style={{ color: theme.muted }}
@@ -557,9 +557,9 @@ function Offline({ t }: { t: (es: string, en: string) => string }) {
             {t(
               "Arreo funciona incluso cuando no tenés internet. Registrá datos en el campo y se sincroniza automáticamente cuando volvés a conectarte.",
               "Arreo keeps working without internet. Record data in the field and it syncs when you reconnect.",
-            )}
-          </p>
-        </div>
+              )}
+            </p>
+          </div>
 
         <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {cards.map(({ icon: Icon, title, text }) => (
@@ -585,7 +585,7 @@ function Offline({ t }: { t: (es: string, en: string) => string }) {
               </p>
             </div>
           ))}
-        </div>
+                </div>
       </div>
     </section>
   );
@@ -641,7 +641,7 @@ function Services({ t }: { t: (es: string, en: string) => string }) {
     },
   ];
 
-  return (
+                  return (
     <section className="transition-colors duration-300" style={{ backgroundColor: theme.lower }}>
       <div className="mx-auto max-w-[860px] px-4 py-12 sm:px-8 sm:py-16 lg:py-20">
         <div className="text-center">
@@ -666,7 +666,7 @@ function Services({ t }: { t: (es: string, en: string) => string }) {
               "One platform that replaces spreadsheets, notebooks and disconnected systems with the tools to run your herd.",
             )}
           </p>
-        </div>
+                </div>
 
         <Accordion defaultValue={["corrales"]} className="mt-10 w-full">
           {items.map((item) => (
@@ -686,11 +686,11 @@ function Services({ t }: { t: (es: string, en: string) => string }) {
                     style={{ color: theme.muted }}
                   >
                     {item.index}
-                  </span>
+                              </span>
                   <span className="min-w-0 font-semibold break-words group-aria-expanded/accordion-trigger:text-[#22C55E]">
                     {item.title}
-                  </span>
-                </span>
+                          </span>
+                              </span>
                 <span className="ml-2 shrink-0 text-xl font-light opacity-70 group-aria-expanded/accordion-trigger:hidden group-aria-expanded/accordion-trigger:text-[#22C55E] sm:ml-4">
                   +
                 </span>
@@ -710,12 +710,12 @@ function Services({ t }: { t: (es: string, en: string) => string }) {
                     sizes="(min-width: 1024px) 860px, 100vw"
                     className="object-cover"
                   />
-                </div>
+                            </div>
               </AccordionContent>
             </AccordionItem>
-          ))}
+                          ))}
         </Accordion>
-      </div>
+                        </div>
     </section>
   );
 }
@@ -835,13 +835,13 @@ function Pricing({ t }: { t: (es: string, en: string) => string }) {
         <div className="mt-8 grid gap-4 sm:mt-10 md:grid-cols-2">
           <PlanCard plan={first} trialLabel={trial} />
           <PlanCard plan={second} trialLabel={trial} />
-        </div>
+                          </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {rest.map((plan) => (
             <PlanCard key={plan.name} plan={plan} trialLabel={trial} />
-          ))}
-        </div>
-      </div>
+                      ))}
+                    </div>
+                </div>
     </section>
   );
 }
@@ -883,7 +883,7 @@ function PlanCard({ plan, trialLabel }: { plan: Plan; trialLabel: string }) {
           </li>
         ))}
       </ul>
-      <Link
+            <Link
         href={plan.href}
         className="mt-6 inline-flex items-center justify-center rounded-full border px-4 py-2.5 text-sm font-semibold"
         style={
@@ -893,7 +893,7 @@ function PlanCard({ plan, trialLabel }: { plan: Plan; trialLabel: string }) {
         }
       >
         {plan.cta}
-      </Link>
+            </Link>
     </article>
   );
 }
@@ -946,7 +946,7 @@ function Faq({ t }: { t: (es: string, en: string) => string }) {
   const [openFaqs, setOpenFaqs] = useState<string[]>(["que-es"]);
 
   return (
-    <section
+        <section
       id="recursos"
       className="scroll-mt-24 transition-colors duration-300"
       style={{ backgroundColor: theme.lower }}
@@ -961,14 +961,14 @@ function Faq({ t }: { t: (es: string, en: string) => string }) {
             style={{ color: theme.text }}
           >
             {t("Preguntas Frecuentes", "Frequently asked questions")}
-          </h2>
+                </h2>
           <p className="mt-4 text-sm leading-relaxed" style={{ color: theme.muted }}>
-            {t(
+                {t(
               "Ofrecemos un rango de funcionalidades para satisfacer las necesidades de la ganadería moderna.",
               "A range of tools for the way modern livestock operations work.",
-            )}
-          </p>
-        </div>
+                )}
+              </p>
+            </div>
         <Accordion
           value={openFaqs}
           onValueChange={setOpenFaqs}
@@ -1008,8 +1008,8 @@ function Faq({ t }: { t: (es: string, en: string) => string }) {
             );
           })}
         </Accordion>
-      </div>
-    </section>
+          </div>
+        </section>
   );
 }
 
@@ -1067,19 +1067,19 @@ function Closing({ t }: { t: (es: string, en: string) => string }) {
       <div className="relative mx-auto flex min-h-[300px] max-w-3xl flex-col items-center justify-center px-4 py-14 text-center sm:min-h-[340px] sm:px-8 sm:py-20">
         <h2 className="text-[1.75rem] leading-tight font-medium tracking-tight text-white sm:text-4xl lg:text-5xl">
           {t("Empezá hoy y llevá tu ganadería al siguiente nivel", "Start today and take your herd to the next level")}
-        </h2>
+            </h2>
         <p className="mt-3 max-w-xl text-sm text-white/85 sm:text-base">
-          {t(
+              {t(
             "Optimizá tu producción con Arreo. Sin instalaciones ni complicaciones.",
             "Improve production with Arreo. No install, no complications.",
-          )}
-        </p>
+              )}
+            </p>
         <div className="mt-6 w-full max-w-xl">
           <EmailCapture
             placeholder="tu@email.com"
             action={t("Crear cuenta", "Create account")}
           />
-        </div>
+          </div>
       </div>
     </section>
   );
@@ -1134,8 +1134,8 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
               <ArreoCowMark className="size-8 text-[#22C55E]" />
               <span className="text-xl font-bold" style={{ color: GREEN }}>
                 Arreo
-              </span>
-            </div>
+                </span>
+          </div>
             <p className="mt-4 max-w-xs text-sm leading-relaxed" style={{ color: theme.text }}>
               {t(
                 "Gestión ganadera para productores y estancias. Hecho para el campo, con o sin señal.",
@@ -1195,7 +1195,7 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
                     </li>
                   ))}
                 </ul>
-              </div>
+          </div>
             ))}
           </div>
         </div>
@@ -1267,8 +1267,8 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
                 style={{ color: theme.text }}
               >
                 arreo@gmail.com
-              </a>
-            </div>
+          </a>
+        </div>
           </div>
         </div>
 
@@ -1276,7 +1276,7 @@ function Footer({ t }: { t: (es: string, en: string) => string }) {
         <p className="py-6 text-center text-xs" style={{ color: theme.muted }}>
           © Copyright {new Date().getFullYear()}, All Rights Reserved
         </p>
-      </div>
+    </div>
     </footer>
   );
 }

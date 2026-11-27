@@ -1,8 +1,10 @@
 ﻿import { ForbiddenException, Injectable } from '@nestjs/common';
+import { Prisma } from '../../../generated/prisma/client';
 import { PrismaService } from '../../../common/prisma/prisma.service';
 import { PlanAccessService } from '../../billing/plan-access.service';
 import type { FunctionDeclaration } from '@google/generative-ai';
 import { SchemaType } from '@google/generative-ai';
+import { compactToolPayload } from './compact-tool-payload';
 
 type ToolArgs = Record<string, unknown>;
 
@@ -14,6 +16,24 @@ export class ChatTools {
   ) {}
 
   readonly declarations: FunctionDeclaration[] = [
+    {
+      name: 'getFarmDashboard',
+      description:
+        'Panel rápido en una sola consulta: animales, corrales, empleados, actividades pendientes (total + muestra) y resumen de pesajes. Preferir para preguntas generales sobre la granja.',
+      parameters: {
+        type: SchemaType.OBJECT,
+        properties: {
+          pendingLimit: {
+            type: SchemaType.NUMBER,
+            description: 'Máximo de actividades pendientes a listar (default 10)',
+          },
+          topWeights: {
+            type: SchemaType.NUMBER,
+            description: 'Cantidad de animales más pesados (default 5)',
+          },
+        },
+      },
+    },
     {
       name: 'getFarmSummary',
       description:
@@ -225,44 +245,66 @@ export class ChatTools {
     name: string,
     args: ToolArgs,
   ): Promise<unknown> {
+    let result: unknown;
     switch (name) {
+      case 'getFarmDashboard':
+        result = await this.getFarmDashboard(ownerId, args);
+        break;
       case 'getFarmSummary':
-        return this.getFarmSummary(ownerId);
+        result = await this.getFarmSummary(ownerId);
+        break;
       case 'getCorralsSummary':
-        return this.getCorralsSummary(ownerId, args);
+        result = await this.getCorralsSummary(ownerId, args);
+        break;
       case 'getAnimalsByCorral':
-        return this.getAnimalsByCorral(ownerId, args);
+        result = await this.getAnimalsByCorral(ownerId, args);
+        break;
       case 'getAnimalDetail':
-        return this.getAnimalDetail(ownerId, args);
+        result = await this.getAnimalDetail(ownerId, args);
+        break;
       case 'getVaccinationHistory':
-        return this.getVaccinationHistory(ownerId, args);
+        result = await this.getVaccinationHistory(ownerId, args);
+        break;
       case 'getVaccinationSummary':
-        return this.getVaccinationSummary(ownerId, args);
+        result = await this.getVaccinationSummary(ownerId, args);
+        break;
       case 'getDeaths':
-        return this.getDeaths(ownerId, args);
+        result = await this.getDeaths(ownerId, args);
+        break;
       case 'getActivitiesByAnimal':
-        return this.getActivitiesByAnimal(ownerId, args);
+        result = await this.getActivitiesByAnimal(ownerId, args);
+        break;
       case 'getPending':
-        return this.getPending(ownerId, args);
+        result = await this.getPending(ownerId, args);
+        break;
       case 'getWeightHistory':
-        return this.getWeightHistory(ownerId, args);
+        result = await this.getWeightHistory(ownerId, args);
+        break;
       case 'getWeightSummary':
-        return this.getWeightSummary(ownerId, args);
+        result = await this.getWeightSummary(ownerId, args);
+        break;
       case 'getBreedings':
-        return this.getBreedings(userId, ownerId, args);
+        result = await this.getBreedings(userId, ownerId, args);
+        break;
       case 'getPregnantAnimals':
-        return this.getPregnantAnimals(userId, ownerId, args);
+        result = await this.getPregnantAnimals(userId, ownerId, args);
+        break;
       case 'getStaff':
-        return this.getStaff(ownerId);
+        result = await this.getStaff(ownerId);
+        break;
       case 'getFinanceSummary':
-        return this.getFinanceSummary(userId, ownerId, args);
+        result = await this.getFinanceSummary(userId, ownerId, args);
+        break;
       case 'getFinanceTransactions':
-        return this.getFinanceTransactions(userId, ownerId, args);
+        result = await this.getFinanceTransactions(userId, ownerId, args);
+        break;
       case 'getReports':
-        return this.getReports(ownerId, args);
+        result = await this.getReports(ownerId, args);
+        break;
       default:
-        return { error: `Herramienta desconocida: ${name}` };
+        result = { error: `Herramienta desconocida: ${name}` };
     }
+    return compactToolPayload(result);
   }
 
   private farmAnimalWhere(ownerId: string) {
@@ -345,6 +387,25 @@ export class ChatTools {
         Death: true,
       },
     });
+  }
+
+  private async getFarmDashboard(ownerId: string, args: ToolArgs) {
+    const pendingLimit =
+      typeof args.pendingLimit === 'number' && args.pendingLimit > 0
+        ? Math.min(args.pendingLimit, 20)
+        : 10;
+    const topWeights =
+      typeof args.topWeights === 'number' && args.topWeights > 0
+        ? Math.min(args.topWeights, 15)
+        : 5;
+
+    const [summary, weights, pending] = await Promise.all([
+      this.getFarmSummary(ownerId),
+      this.getWeightSummary(ownerId, { top: topWeights }),
+      this.getPending(ownerId, { limit: pendingLimit }),
+    ]);
+
+    return { summary, weights, pending };
   }
 
   private async getFarmSummary(ownerId: string) {
@@ -510,33 +571,38 @@ export class ChatTools {
     const vaccineName =
       typeof args.vaccineName === 'string' ? args.vaccineName.trim() : '';
 
-    const vaccinations = await this.prisma.vaccination.findMany({
-      where: {
-        OR: [{ userId: ownerId }, { User: { userId: ownerId } }],
-        ...(date ? { date } : {}),
-        ...(vaccineName
-          ? {
-              VaccinationDetail: {
-                some: {
-                  Vaccine: { name: { contains: vaccineName, mode: 'insensitive' } },
-                },
+    const vaccinationWhere = {
+      OR: [{ userId: ownerId }, { User: { userId: ownerId } }],
+      ...(date ? { date } : {}),
+      ...(vaccineName
+        ? {
+            VaccinationDetail: {
+              some: {
+                Vaccine: { name: { contains: vaccineName, mode: 'insensitive' } },
               },
-            }
-          : {}),
-      },
-      include: {
-        Animal: { select: { id: true, tag: true, name: true, status: true } },
-        VaccinationDetail: {
-          include: {
-            Vaccine: {
-              select: { id: true, name: true, dose: true, administrationRoute: true },
+            },
+          }
+        : {}),
+    };
+
+    const [totalCount, vaccinations] = await Promise.all([
+      this.prisma.vaccination.count({ where: vaccinationWhere }),
+      this.prisma.vaccination.findMany({
+        where: vaccinationWhere,
+        include: {
+          Animal: { select: { id: true, tag: true, name: true, status: true } },
+          VaccinationDetail: {
+            include: {
+              Vaccine: {
+                select: { id: true, name: true, dose: true, administrationRoute: true },
+              },
             },
           },
         },
-      },
-      orderBy: { date: 'desc' },
-      take: limit,
-    });
+        orderBy: { date: 'desc' },
+        take: limit,
+      }),
+    ]);
 
     const byVaccine = new Map<string, number>();
     for (const v of vaccinations) {
@@ -547,7 +613,9 @@ export class ChatTools {
     }
 
     return {
+      totalCount,
       count: vaccinations.length,
+      truncated: totalCount > vaccinations.length,
       animalsVaccinated: new Set(vaccinations.map((v) => v.animalId)).size,
       byVaccine: [...byVaccine.entries()].map(([name, applications]) => ({
         name,
@@ -570,19 +638,24 @@ export class ChatTools {
     const { date } = this.parseDateRange(args);
     const limit = this.parseLimit(args, 20, 50);
 
-    const deaths = await this.prisma.death.findMany({
-      where: {
-        OR: [{ userId: ownerId }, { User: { userId: ownerId } }],
-        ...(date ? { date } : {}),
-      },
-      include: {
-        Animal: { select: { id: true, tag: true, name: true, breed: true } },
-      },
-      orderBy: { date: 'desc' },
-      take: limit,
-    });
+    const deathWhere = {
+      OR: [{ userId: ownerId }, { User: { userId: ownerId } }],
+      ...(date ? { date } : {}),
+    };
 
-    return { count: deaths.length, deaths };
+    const [totalCount, deaths] = await Promise.all([
+      this.prisma.death.count({ where: deathWhere }),
+      this.prisma.death.findMany({
+        where: deathWhere,
+        include: {
+          Animal: { select: { id: true, tag: true, name: true, breed: true } },
+        },
+        orderBy: { date: 'desc' },
+        take: limit,
+      }),
+    ]);
+
+    return { totalCount, count: deaths.length, truncated: totalCount > deaths.length, deaths };
   }
 
   private async getActivitiesByAnimal(ownerId: string, args: ToolArgs) {
@@ -617,28 +690,37 @@ export class ChatTools {
 
   private async getPending(ownerId: string, args: ToolArgs) {
     const limit = this.parseLimit(args, 20, 50);
+    const pendingWhere = {
+      status: 'PENDING' as const,
+      OR: [{ userId: ownerId }, { User_Activity_userIdToUser: { userId: ownerId } }],
+    };
 
-    const activities = await this.prisma.activity.findMany({
-      where: {
-        status: 'PENDING',
-        OR: [{ userId: ownerId }, { User_Activity_userIdToUser: { userId: ownerId } }],
-      },
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        status: true,
-        category: true,
-        priority: true,
-        expirationDate: true,
-        Animal: { select: { id: true, tag: true, name: true } },
-        Corral: { select: { id: true, name: true } },
-      },
-      orderBy: [{ expirationDate: 'asc' }, { registerDate: 'desc' }],
-      take: limit,
-    });
+    const [totalCount, activities] = await Promise.all([
+      this.prisma.activity.count({ where: pendingWhere }),
+      this.prisma.activity.findMany({
+        where: pendingWhere,
+        select: {
+          id: true,
+          title: true,
+          description: true,
+          status: true,
+          category: true,
+          priority: true,
+          expirationDate: true,
+          Animal: { select: { id: true, tag: true, name: true } },
+          Corral: { select: { id: true, name: true } },
+        },
+        orderBy: [{ expirationDate: 'asc' }, { registerDate: 'desc' }],
+        take: limit,
+      }),
+    ]);
 
-    return { count: activities.length, activities };
+    return {
+      totalCount,
+      count: activities.length,
+      truncated: totalCount > activities.length,
+      activities,
+    };
   }
 
   private async getWeightHistory(ownerId: string, args: ToolArgs) {
@@ -680,61 +762,82 @@ export class ChatTools {
     const top =
       typeof args.top === 'number' && args.top > 0 ? Math.min(args.top, 30) : 10;
 
-    const details = await this.prisma.weightingDetail.findMany({
-      where: {
-        Weighting: this.farmUserWhere(ownerId),
-        Animal: { ...this.farmAnimalWhere(ownerId), status: 'ACTIVE' },
-      },
-      select: {
-        weight: true,
-        date: true,
-        animalId: true,
-        Animal: { select: { id: true, tag: true, name: true, breed: true, gender: true } },
-        Weighting: { select: { date: true } },
-      },
-      orderBy: [{ date: 'desc' }, { Weighting: { date: 'desc' } }],
-    });
+    type LatestWeightRow = {
+      animalId: string;
+      weight: number;
+      weighedAt: Date;
+      tag: string;
+      name: string | null;
+      breed: string | null;
+      gender: string;
+    };
 
-    const latestByAnimal = new Map<
-      string,
-      {
-        animal: (typeof details)[number]['Animal'];
-        weightKg: number;
-        date: Date;
-      }
-    >();
+    const detailWhere = {
+      Weighting: this.farmUserWhere(ownerId),
+      Animal: { ...this.farmAnimalWhere(ownerId), status: 'ACTIVE' as const },
+    };
 
-    for (const d of details) {
-      if (latestByAnimal.has(d.animalId)) continue;
-      latestByAnimal.set(d.animalId, {
-        animal: d.Animal,
-        weightKg: d.weight,
-        date: d.date ?? d.Weighting.date,
-      });
-    }
+    const [rows, sessions, recordCount] = await Promise.all([
+      this.prisma.$queryRaw<LatestWeightRow[]>(Prisma.sql`
+        SELECT DISTINCT ON (wd."animalId")
+          wd."animalId" AS "animalId",
+          wd.weight::double precision AS weight,
+          COALESCE(wd.date, w.date) AS "weighedAt",
+          a.tag,
+          a.name,
+          a.breed::text AS breed,
+          a.gender::text AS gender
+        FROM "WeightingDetail" wd
+        INNER JOIN "Weighting" w ON w.id = wd."weightingId"
+        INNER JOIN "Animal" a ON a.id = wd."animalId"
+        WHERE a.status = 'ACTIVE'
+          AND (
+            a."userId" = ${ownerId}::uuid
+            OR EXISTS (
+              SELECT 1 FROM "User" u
+              WHERE u.id = a."userId" AND u."userId" = ${ownerId}::uuid
+            )
+          )
+          AND (
+            w."userId" = ${ownerId}::uuid
+            OR EXISTS (
+              SELECT 1 FROM "User" u
+              WHERE u.id = w."userId" AND u."userId" = ${ownerId}::uuid
+            )
+          )
+        ORDER BY wd."animalId", COALESCE(wd.date, w.date) DESC NULLS LAST
+      `),
+      this.prisma.weighting.count({ where: this.farmUserWhere(ownerId) }),
+      this.prisma.weightingDetail.count({ where: detailWhere }),
+    ]);
 
-    const latest = [...latestByAnimal.values()];
     const averageWeightKg =
-      latest.length > 0
-        ? Math.round(
-            (latest.reduce((sum, item) => sum + item.weightKg, 0) / latest.length) * 100,
-          ) / 100
+      rows.length > 0
+        ? Math.round((rows.reduce((sum, row) => sum + row.weight, 0) / rows.length) * 100) /
+            100
         : null;
 
-    const heaviest = [...latest]
-      .sort((a, b) => b.weightKg - a.weightKg)
-      .slice(0, top);
-
-    const sessions = await this.prisma.weighting.count({
-      where: this.farmUserWhere(ownerId),
-    });
+    const heaviest = [...rows]
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, top)
+      .map((row) => ({
+        weightKg: row.weight,
+        date: row.weighedAt,
+        animal: {
+          id: row.animalId,
+          tag: row.tag,
+          name: row.name,
+          breed: row.breed,
+          gender: row.gender,
+        },
+      }));
 
     return {
-      animalsWeighed: latest.length,
+      animalsWeighed: rows.length,
       weighingSessions: sessions,
-      weighingRecords: details.length,
+      weighingRecords: recordCount,
       averageWeightKg,
-      note: 'El promedio y los más pesados usan el último peso registrado de cada animal activo.',
+      note: 'Promedio y ranking con el último peso por animal activo.',
       heaviest,
     };
   }
@@ -886,11 +989,18 @@ export class ChatTools {
     });
 
     const employees = users.filter((u) => u.id !== ownerId);
+    const employeeSample = employees.slice(0, 25);
     return {
       totalActiveUsers: users.length,
       employeesCount: employees.length,
-      owner: users.find((u) => u.id === ownerId) ?? null,
-      employees,
+      owner: users.find((u) => u.id === ownerId)
+        ? {
+            id: ownerId,
+            role: users.find((u) => u.id === ownerId)?.role,
+          }
+        : null,
+      employees: employeeSample,
+      employeesTruncated: employees.length > employeeSample.length,
       byRole: users.reduce<Record<string, number>>((acc, u) => {
         acc[u.role] = (acc[u.role] ?? 0) + 1;
         return acc;
