@@ -91,28 +91,20 @@ async function probeInternet(): Promise<boolean> {
   });
 }
 
-function isReachableStatus(status: number) {
-  // Cualquier respuesta del API (200, 401, 404…) implica que el servidor está vivo.
-  // Solo 0 / 5xx se tratan como caída (igual que el probe previo a /health).
-  return status > 0 && status < 500;
-}
-
 async function probeApi(): Promise<boolean> {
   return probeWithTimeout(async (signal) => {
-    // /health es público. Si el backend aún no lo desplegó, un 404 igual prueba que el API responde.
-    const response = await fetch(`${API_URL}/health?_=${Date.now()}`, {
+    // Mismo origen: el SW no manda esto al host de Render (ahí NetworkFirst lanza no-response).
+    const response = await fetch(`/api/reachability?_=${Date.now()}`, {
       method: "GET",
       cache: "no-store",
-      credentials: "omit",
-      headers: { "Cache-Control": "no-cache", Pragma: "no-cache" },
+      credentials: "same-origin",
       signal,
     });
-    return isReachableStatus(response.status);
+    return response.ok;
   });
 }
 
 async function probeReachable(): Promise<boolean> {
-  if (typeof navigator !== "undefined" && !navigator.onLine) return false;
   const apiOk = await probeApi();
   if (!apiOk) return false;
   // En local el backend responde sin WAN; hay que comprobar internet de verdad.
@@ -147,7 +139,7 @@ function useSyncConnectionState(): SyncConnectionState {
     getOnlineSnapshot,
     getOnlineServerSnapshot,
   );
-  const [remoteReachable, setRemoteReachable] = useState(false);
+  const [remoteReachable, setRemoteReachable] = useState(true);
   const [psStatus, setPsStatus] = useState<SyncStatus | null>(
     db?.currentStatus ?? null,
   );
@@ -159,16 +151,8 @@ function useSyncConnectionState(): SyncConnectionState {
   const [reconnectHandoff, setReconnectHandoff] = useState(false);
 
   useEffect(() => {
-    if (!browserOnline) {
-      setRemoteReachable(false);
-      return;
-    }
     let cancelled = false;
     const run = async () => {
-      if (!navigator.onLine) {
-        if (!cancelled) setRemoteReachable(false);
-        return;
-      }
       const ok = await probeReachable();
       if (!cancelled) setRemoteReachable(ok);
     };
@@ -190,7 +174,10 @@ function useSyncConnectionState(): SyncConnectionState {
 
   const downloading = Boolean(psStatus?.downloading);
   const uploading = Boolean(psStatus?.uploading);
-  const connected = browserOnline && remoteReachable;
+  const psConnected = Boolean(psStatus?.connected);
+  // PowerSync ya conectado, o el probe same-origin al API. No exigir navigator.onLine:
+  // Brave a veces lo deja en false con la red real arriba.
+  const connected = remoteReachable || psConnected;
 
   useEffect(() => {
     const wasConnected = previousConnected.current;
