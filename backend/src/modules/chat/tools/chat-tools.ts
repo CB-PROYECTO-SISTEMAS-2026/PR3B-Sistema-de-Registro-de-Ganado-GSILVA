@@ -571,14 +571,16 @@ export class ChatTools {
     const vaccineName =
       typeof args.vaccineName === 'string' ? args.vaccineName.trim() : '';
 
-    const vaccinationWhere = {
+    const vaccinationWhere: Prisma.VaccinationWhereInput = {
       OR: [{ userId: ownerId }, { User: { userId: ownerId } }],
       ...(date ? { date } : {}),
       ...(vaccineName
         ? {
             VaccinationDetail: {
               some: {
-                Vaccine: { name: { contains: vaccineName, mode: 'insensitive' } },
+                Vaccine: {
+                  name: { contains: vaccineName, mode: 'insensitive' },
+                },
               },
             },
           }

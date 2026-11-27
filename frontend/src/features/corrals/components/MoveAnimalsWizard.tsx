@@ -367,13 +367,13 @@ export function MoveAnimalsWizard({
       open={open}
       onOpenChange={(next) => (next ? onOpenChange(true) : close())}
     >
-      <DialogPopup className="flex max-h-[85vh] flex-col gap-0 overflow-hidden border-border bg-card p-0">
-        <div className="flex items-center gap-3 px-6 pt-6 pr-14">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-            <Move className="size-5" />
+      <DialogPopup className="flex h-[min(92dvh,100%)] max-h-[92dvh] w-[calc(100%-1rem)] max-w-3xl flex-col gap-0 overflow-hidden border-border bg-card p-0 sm:h-auto sm:max-h-[85vh] sm:w-[calc(100%-2rem)]">
+        <div className="flex items-center gap-2.5 px-4 pt-4 pr-12 sm:gap-3 sm:px-6 sm:pt-6 sm:pr-14">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted sm:size-10">
+            <Move className="size-4 sm:size-5" />
           </span>
           <div className="min-w-0">
-            <DialogTitle className="text-xl">
+            <DialogTitle className="text-base leading-snug sm:text-xl">
               <T text="Mover Animales entre Corrales" />
             </DialogTitle>
             <DialogDescription className="sr-only">
@@ -391,36 +391,36 @@ export function MoveAnimalsWizard({
         >
           <TabsList
             variant="line"
-            className="h-auto w-full justify-between gap-2 border-b px-6 py-4 group-data-horizontal/tabs:h-auto"
+            className="h-auto w-full justify-between gap-1 border-b px-3 py-3 group-data-horizontal/tabs:h-auto sm:gap-2 sm:px-6 sm:py-4"
           >
             {STEPS.map((item, index) => {
               const done = index < stepIndex;
               return (
                 <div
                   key={item.id}
-                  className="flex flex-1 items-center gap-2 last:flex-none"
+                  className="flex min-w-0 flex-1 items-center gap-1 last:flex-none sm:gap-2"
                 >
                   <TabsTrigger
                     value={item.id}
                     disabled={!canReach(item.id)}
-                    className="h-auto flex-none gap-2 px-0 after:hidden"
+                    className="h-auto min-w-0 flex-none gap-1.5 px-0 text-xs after:hidden sm:gap-2 sm:text-sm"
                   >
                     <span
                       className={cn(
-                        "flex size-8 items-center justify-center rounded-full border text-xs font-semibold",
+                        "flex size-7 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold sm:size-8 sm:text-xs",
                         index === stepIndex &&
                           "border-primary bg-primary text-primary-foreground",
                         done && "border-primary/40 bg-primary/10 text-primary",
                       )}
                     >
-                      {done ? <Check className="size-4" /> : index + 1}
+                      {done ? <Check className="size-3.5 sm:size-4" /> : index + 1}
                     </span>
-                    {translate(item.label)}
+                    <span className="truncate">{translate(item.label)}</span>
                   </TabsTrigger>
                   {index < STEPS.length - 1 && (
                     <span
                       className={cn(
-                        "h-px flex-1 bg-border",
+                        "hidden h-px min-w-2 flex-1 bg-border sm:block",
                         done && "bg-primary/40",
                       )}
                     />
@@ -430,12 +430,12 @@ export function MoveAnimalsWizard({
             })}
           </TabsList>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-            <TabsContent value="destino" className="flex flex-col gap-4">
-              <p className="text-muted-foreground">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+            <TabsContent value="destino" className="flex flex-col gap-3 sm:gap-4">
+              <p className="text-sm text-muted-foreground sm:text-base">
                 <T text="Seleccioná el corral al que querés mover los animales." />
               </p>
-              <div className="grid grid-cols-1 gap-3">
+              <div className="grid grid-cols-1 gap-2.5 sm:gap-3">
                 <DestinationCard
                   icon={<MapPinOff className="size-5" />}
                   title={translate("Sin corral asignado")}
@@ -461,8 +461,8 @@ export function MoveAnimalsWizard({
               </div>
             </TabsContent>
 
-            <TabsContent value="animales" className="flex flex-col gap-4">
-              <p className="text-muted-foreground">
+            <TabsContent value="animales" className="flex flex-col gap-3 sm:gap-4">
+              <p className="text-sm text-muted-foreground sm:text-base">
                 <T text="Seleccioná los animales que querés mover a" />{" "}
                 <span className="font-medium text-foreground">
                   {translate(destinationName)}
@@ -477,7 +477,7 @@ export function MoveAnimalsWizard({
                   </>
                 )}
               </p>
-              <div className="grid grid-cols-2 gap-3 rounded-xl border bg-muted/20 p-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border bg-muted/20 p-3 sm:grid-cols-2 md:grid-cols-3">
                 <div className="flex flex-col gap-1.5">
                   <Label className="text-xs">
                     <T text="Origen" />
@@ -556,7 +556,7 @@ export function MoveAnimalsWizard({
                     placeholder={translate("Sin límite")}
                   />
                 </div>
-                <div className="flex items-end">
+                <div className="flex items-end sm:col-span-2 md:col-span-1">
                   <Button
                     type="button"
                     variant="ghost"
@@ -577,8 +577,8 @@ export function MoveAnimalsWizard({
                 )}
               </div>
 
-              <div className="flex gap-3">
-                <div className="relative flex-1">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                <div className="relative min-w-0 flex-1">
                   <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     value={search}
@@ -590,13 +590,16 @@ export function MoveAnimalsWizard({
                 <Button
                   type="button"
                   variant="outline"
+                  className="w-full shrink-0 sm:w-auto"
                   onClick={toggleAllVisible}
                   disabled={visible.length === 0}
                 >
                   <ListChecks className="size-4" />
-                  {allVisibleSelected
-                    ? translate("Quitar selección")
-                    : translate("Seleccionar todos")}
+                  <span className="truncate">
+                    {allVisibleSelected
+                      ? translate("Quitar selección")
+                      : translate("Seleccionar todos")}
+                  </span>
                 </Button>
               </div>
 
@@ -610,7 +613,7 @@ export function MoveAnimalsWizard({
               </p>
 
               {visible.length === 0 ? (
-                <p className="rounded-xl border p-6 text-center text-muted-foreground">
+                <p className="rounded-xl border p-4 text-center text-sm text-muted-foreground sm:p-6 sm:text-base">
                   {eligible.length === 0
                     ? translate("No hay animales para mover a este destino.")
                     : translate("Ningún animal coincide con los filtros.")}
@@ -624,13 +627,13 @@ export function MoveAnimalsWizard({
                       <li key={animal.id}>
                         <label
                           className={cn(
-                            "flex cursor-pointer items-center gap-3 px-4 py-3 hover:bg-muted/50",
+                            "flex cursor-pointer items-start gap-3 px-3 py-3 hover:bg-muted/50 sm:items-center sm:px-4",
                             blocked && "cursor-not-allowed opacity-50",
                           )}
                         >
                           <input
                             type="checkbox"
-                            className="size-4 accent-primary"
+                            className="mt-1 size-4 shrink-0 accent-primary sm:mt-0"
                             checked={checked}
                             disabled={blocked}
                             onChange={() => toggleAnimal(animal.id)}
@@ -658,8 +661,17 @@ export function MoveAnimalsWizard({
                                 .filter(Boolean)
                                 .join(" · ")}
                             </span>
+                            <Badge
+                              variant="secondary"
+                              className="mt-1.5 max-w-full truncate sm:hidden"
+                            >
+                              {translate(corralName(animal.currentCorralId))}
+                            </Badge>
                           </span>
-                          <Badge variant="secondary">
+                          <Badge
+                            variant="secondary"
+                            className="hidden max-w-[40%] shrink-0 truncate sm:inline-flex"
+                          >
                             {translate(corralName(animal.currentCorralId))}
                           </Badge>
                         </label>
@@ -669,22 +681,24 @@ export function MoveAnimalsWizard({
                 </ul>
               )}
               {isFull && destinationCorral && (
-                <p className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
-                  <TriangleAlert className="size-4" />
-                  <T text="Alcanzaste la capacidad de" />
-                  {destinationCorral.name}.
+                <p className="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400 sm:items-center">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0 sm:mt-0" />
+                  <span>
+                    <T text="Alcanzaste la capacidad de" />{" "}
+                    {destinationCorral.name}.
+                  </span>
                 </p>
               )}
             </TabsContent>
 
-            <TabsContent value="confirmar" className="flex flex-col gap-5">
-              <p className="text-muted-foreground">
+            <TabsContent value="confirmar" className="flex flex-col gap-4 sm:gap-5">
+              <p className="text-sm text-muted-foreground sm:text-base">
                 <T text="Revisá los detalles y confirmá el traslado." />
               </p>
 
-              <div className="rounded-xl border p-5">
-                <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-4">
-                  <div className="flex flex-col gap-2">
+              <div className="rounded-xl border p-4 sm:p-5">
+                <div className="flex flex-col gap-4 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-start">
+                  <div className="flex min-w-0 flex-col gap-2">
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                       <T text="Origen" />
                     </p>
@@ -696,16 +710,23 @@ export function MoveAnimalsWizard({
                         <span className="truncate font-medium">
                           {translate(group.name)}
                         </span>
-                        <Badge variant="outline">{group.count}</Badge>
+                        <Badge variant="outline" className="shrink-0">
+                          {group.count}
+                        </Badge>
                       </p>
                     ))}
                   </div>
-                  <ArrowRight className="mt-6 size-5 text-muted-foreground" />
-                  <div className="flex flex-col gap-2">
+                  <div
+                    className="flex justify-center text-muted-foreground sm:mt-6"
+                    aria-hidden
+                  >
+                    <ArrowRight className="size-5 rotate-90 sm:rotate-0" />
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-2">
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                       <T text="Destino" />
                     </p>
-                    <p className="text-sm font-medium">
+                    <p className="truncate text-sm font-medium">
                       {translate(destinationName)}
                     </p>
                     {destinationCorral && (
@@ -719,8 +740,8 @@ export function MoveAnimalsWizard({
                     )}
                   </div>
                 </div>
-                <div className="mt-5 border-t pt-4 text-center">
-                  <p className="text-3xl font-semibold">
+                <div className="mt-4 border-t pt-4 text-center sm:mt-5">
+                  <p className="text-2xl font-semibold sm:text-3xl">
                     {selectedAnimals.length}
                   </p>
                   <p className="text-sm text-muted-foreground">
@@ -745,7 +766,7 @@ export function MoveAnimalsWizard({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[180px_1fr]">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,180px)_1fr]">
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="transfer-date">
                     <T text="Fecha" />
@@ -757,6 +778,7 @@ export function MoveAnimalsWizard({
                     required
                     value={date}
                     onChange={(event) => setDate(event.target.value)}
+                    className="w-full min-w-0"
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -792,11 +814,12 @@ export function MoveAnimalsWizard({
           </div>
         </Tabs>
 
-        <div className="flex items-center justify-between gap-3 border-t px-6 py-4">
+        <div className="flex flex-col-reverse gap-2 border-t px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-4">
           {stepIndex > 0 ? (
             <Button
               type="button"
               variant="outline"
+              className="w-full sm:w-auto"
               onClick={goBack}
               disabled={isSubmitting}
             >
@@ -804,12 +827,13 @@ export function MoveAnimalsWizard({
               <T text="Atrás" />
             </Button>
           ) : (
-            <span />
+            <span className="hidden sm:block" />
           )}
-          <div className="flex gap-3">
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:gap-3">
             <Button
               type="button"
               variant="outline"
+              className="w-full sm:w-auto"
               onClick={close}
               disabled={isSubmitting}
             >
@@ -818,17 +842,21 @@ export function MoveAnimalsWizard({
             {step === "confirmar" ? (
               <Button
                 type="button"
+                className="w-full sm:w-auto"
                 onClick={confirm}
                 disabled={isSubmitting || selectedAnimals.length === 0 || !date}
               >
-                <Move className="size-4" />
-                {isSubmitting
-                  ? translate("Moviendo...")
-                  : translate(`Confirmar traslado (${selectedAnimals.length})`)}
+                <Move className="size-4 shrink-0" />
+                <span className="truncate">
+                  {isSubmitting
+                    ? translate("Moviendo...")
+                    : translate(`Confirmar traslado (${selectedAnimals.length})`)}
+                </span>
               </Button>
             ) : (
               <Button
                 type="button"
+                className="w-full sm:w-auto"
                 onClick={goNext}
                 disabled={!canReach(STEPS[stepIndex + 1].id)}
               >
@@ -869,20 +897,20 @@ function DestinationCard({
       disabled={disabled}
       aria-pressed={selected}
       className={cn(
-        "flex items-center gap-3 rounded-xl border p-4 text-left transition hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50",
+        "flex items-center gap-3 rounded-xl border p-3 text-left transition hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50 sm:p-4",
         selected && "border-primary ring-1 ring-primary",
       )}
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted sm:size-10">
         {icon}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{title}</span>
-        <span className="block truncate text-sm text-muted-foreground">
+        <span className="block truncate text-xs text-muted-foreground sm:text-sm">
           {subtitle}
         </span>
       </span>
-      {selected && <Check className="size-4 text-primary" />}
+      {selected && <Check className="size-4 shrink-0 text-primary" />}
     </button>
   );
 }
