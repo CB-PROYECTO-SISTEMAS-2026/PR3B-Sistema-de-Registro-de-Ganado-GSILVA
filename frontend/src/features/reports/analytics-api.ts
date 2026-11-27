@@ -3,7 +3,7 @@ import { downloadFile } from "@/lib/api/files";
 
 export const reportTypes = {
   reproduction: "Reproducción", production: "Producción", evolution: "Evolución",
-  mortality: "Mortalidad", vaccines: "Vacunas", finance: "Finanzas", ranking: "Ranking del rodeo",
+  mortality: "Mortalidad", vaccines: "Vacunas", finance: "Finanzas", ranking: "Ranking del rodeo", weighting: "Pesaje",
 } as const;
 export type ReportType = keyof typeof reportTypes;
 export interface ReportQuery { type: ReportType; from: string; to: string }

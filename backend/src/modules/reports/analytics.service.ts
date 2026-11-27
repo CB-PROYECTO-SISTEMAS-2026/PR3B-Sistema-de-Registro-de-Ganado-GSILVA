@@ -20,7 +20,7 @@ export interface AnalyticsReport {
 
 const titles: Record<ReportType, string> = {
   reproduction: 'Reproducción', production: 'Producción registrada', evolution: 'Evolución de peso',
-  mortality: 'Mortalidad', vaccines: 'Vacunas', finance: 'Finanzas de la granja', ranking: 'Ranking por peso del rodeo',
+  mortality: 'Mortalidad', vaccines: 'Vacunas', finance: 'Finanzas de la granja', ranking: 'Ranking por peso del rodeo', weighting: 'Reporte de pesajes',
 };
 const day = (date: Date) => date.toISOString().slice(0, 10);
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -65,7 +65,7 @@ export class AnalyticsService {
         report.series = calvings.map((item) => ({ label: `${day(item.date)} · ${item.Breeding.Mother.tag}`, value: item.Animals.length }));
         report.notes.push('Producción disponible: partos y terneros vinculados a esos partos. La base no registra leche, rendimiento de carne ni volúmenes comerciales; no es posible calcular esa producción.', 'Los terneros eliminados del sistema no pueden reconstruirse a partir del esquema actual.');
       }
-    } else if (query.type === 'evolution' || query.type === 'ranking') {
+    } else if (query.type === 'evolution' || query.type === 'ranking' || query.type === 'weighting') {
       const samples = await this.prisma.weightingDetail.findMany({
         where: {
           Animal: { userId, ...(query.type === 'ranking' ? { status: 'ACTIVE' as const } : {}) },
@@ -77,6 +77,24 @@ export class AnalyticsService {
       });
       const evolution = weightEvolution(samples);
       const gains = evolution.filter((item) => item.gain !== null);
+      if (query.type === 'weighting') {
+        const monthly = new Map<string, { sum: number; count: number }>();
+        for (const sample of samples) {
+          const month = day(sample.date ?? sample.Weighting.date).slice(0, 7);
+          const current = monthly.get(month) ?? { sum: 0, count: 0 };
+          current.sum += sample.weight; current.count += 1; monthly.set(month, current);
+        }
+        report.metrics = [
+          { label: 'Pesajes registrados', value: samples.length },
+          { label: 'Animales pesados', value: new Set(samples.map((sample) => sample.animalId)).size },
+          { label: 'Peso promedio', value: samples.length ? round(samples.reduce((sum, sample) => sum + sample.weight, 0) / samples.length) : 0, unit: 'kg' },
+          { label: 'Peso máximo', value: samples.length ? Math.max(...samples.map((sample) => sample.weight)) : 0, unit: 'kg' },
+        ];
+        columns([['date', 'Fecha'], ['tag', 'Caravana'], ['name', 'Nombre'], ['weight', 'Peso (kg)']]);
+        report.rows = samples.map((sample) => ({ date: day(sample.date ?? sample.Weighting.date), tag: sample.Animal.tag, name: sample.Animal.name, weight: sample.weight }));
+        report.series = [...monthly].sort(([a], [b]) => a.localeCompare(b)).map(([label, item]) => ({ label, value: round(item.sum / item.count) }));
+        report.notes.push('Se muestran las mediciones de peso registradas dentro del período. La gráfica resume el peso promedio de las mediciones de cada mes.');
+      } else {
       report.metrics = [{ label: 'Animales con pesaje', value: evolution.length }, { label: 'Mediciones', value: samples.length }, { label: 'Peso promedio más reciente', value: evolution.length ? round(evolution.reduce((sum, item) => sum + item.lastWeight, 0) / evolution.length) : 0, unit: 'kg' }];
       if (query.type === 'ranking') {
         columns([['position', 'Posición'], ['tag', 'Caravana'], ['name', 'Nombre'], ['lastWeight', 'Último peso (kg)'], ['lastDate', 'Fecha del pesaje']]);
@@ -96,6 +114,7 @@ export class AnalyticsService {
         }
         report.series = [...months].sort(([a], [b]) => a.localeCompare(b)).map(([label, item]) => ({ label, value: round(item.sum / item.count) }));
         report.notes.push('La variación compara el primer y último pesaje de cada animal en días distintos. Sin dos días de medición, se muestra “Sin datos”. El gráfico muestra el promedio mensual de las mediciones, no la ganancia de un grupo fijo.');
+      }
       }
     } else if (query.type === 'mortality') {
       const deaths = await this.prisma.death.findMany({ where: { Animal: { userId }, date: period.dates }, include: { Animal: { select: { tag: true, name: true } } }, orderBy: [{ date: 'desc' }, { id: 'asc' }] });

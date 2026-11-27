@@ -1,6 +1,6 @@
 import { IsIn, IsOptional, Matches } from 'class-validator';
 
-export const REPORT_TYPES = ['reproduction', 'production', 'evolution', 'mortality', 'vaccines', 'finance', 'ranking'] as const;
+export const REPORT_TYPES = ['reproduction', 'production', 'evolution', 'mortality', 'vaccines', 'finance', 'ranking', 'weighting'] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
 export class AnalyticsQueryDto {
