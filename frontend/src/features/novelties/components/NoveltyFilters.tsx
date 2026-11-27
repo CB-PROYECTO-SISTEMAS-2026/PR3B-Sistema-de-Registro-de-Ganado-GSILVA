@@ -11,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { SearchField } from "@/components/list/ClientListControls";
 import { NoveltyType } from "../api";
 
 interface NoveltyFiltersProps {
@@ -20,6 +21,8 @@ interface NoveltyFiltersProps {
   onFromChange?: (date: string | undefined) => void;
   to?: string;
   onToChange?: (date: string | undefined) => void;
+  search?: string;
+  onSearchChange?: (value: string) => void;
   onReset?: () => void;
 }
 
@@ -38,6 +41,8 @@ export function NoveltyFilters({
   onFromChange,
   to,
   onToChange,
+  search = "",
+  onSearchChange,
   onReset,
 }: NoveltyFiltersProps) {
   const translate = useT();
@@ -46,6 +51,13 @@ export function NoveltyFilters({
       <h3 className="text-xs font-semibold text-foreground sm:text-sm">
         <T text="Filtros" />
       </h3>
+
+      <SearchField
+        value={search}
+        onChange={(value) => onSearchChange?.(value)}
+        placeholder={translate("Buscar novedades...")}
+        aria-label={translate("Buscar por título, descripción o ubicación")}
+      />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <div className="space-y-2">

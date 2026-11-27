@@ -7,15 +7,28 @@ import {
   ArrowUp,
   Bot,
   CornerDownLeft,
+  Loader2,
   MessageSquare,
   Mic,
   MicOff,
   PanelLeft,
   Plus,
   Search,
+  Trash2,
   UserRoundPlus,
   X,
 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { ArreoLogo } from "@/components/ui/ArreoLogo";
 import { ChatMarkdown } from "@/components/chat/ChatMarkdown";
@@ -57,6 +70,7 @@ export function ChatPanel({ className }: ChatPanelProps) {
     loadConversations,
     openConversation,
     startNew,
+    deleteConversation,
   } = useChat();
   const welcomeName = user?.firstName?.trim() || "productor";
   const [draft, setDraft] = useState("");
@@ -65,6 +79,9 @@ export function ChatPanel({ className }: ChatPanelProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchIndex, setSearchIndex] = useState(0);
+  const [pendingDelete, setPendingDelete] =
+    useState<ChatConversationSummary | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -133,6 +150,19 @@ export function ChatPanel({ className }: ChatPanelProps) {
     setHistoryOpen(false);
     setSearchOpen(false);
     setSearchQuery("");
+  };
+
+  const confirmDelete = async () => {
+    if (!pendingDelete || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteConversation(pendingDelete.id);
+      setPendingDelete(null);
+    } catch {
+      // error already set in useChat
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const openSearch = () => {
@@ -216,23 +246,36 @@ export function ChatPanel({ className }: ChatPanelProps) {
           <ul className="space-y-0.5">
             {conversations.map((c) => {
               const active = c.id === conversationId;
+              const title = c.title?.trim() || translate("Conversación");
               return (
-                <li key={c.id}>
+                <li key={c.id} className="group relative">
                   <button
                     type="button"
                     onClick={() => void handleOpenConversation(c.id)}
                     className={cn(
-                      "w-full rounded-lg px-2.5 py-2 text-left transition-colors",
+                      "w-full rounded-lg py-2 pr-9 pl-2.5 text-left transition-colors",
                       active ? "bg-muted text-foreground" : "hover:bg-muted/70",
                     )}
                   >
                     <span className="line-clamp-2 text-sm leading-snug">
-                      {c.title?.trim() || translate("Conversación")}
+                      {title}
                     </span>
                     <span className="mt-0.5 block text-[11px] text-sidebar-foreground/50">
                       {formatChatDate(c.updateDate)}
                       {c.messageCount > 0 ? ` · ${c.messageCount} msgs` : ""}
                     </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setPendingDelete(c);
+                    }}
+                    className="absolute top-1.5 right-1.5 inline-flex size-7 items-center justify-center rounded-md text-sidebar-foreground/50 opacity-100 transition-colors hover:bg-destructive/10 hover:text-destructive md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                    title={translate("Eliminar conversación")}
+                    aria-label={translate("Eliminar conversación")}
+                  >
+                    <Trash2 className="size-3.5" />
                   </button>
                 </li>
               );
@@ -496,6 +539,62 @@ export function ChatPanel({ className }: ChatPanelProps) {
           </div>
         </div>
       </div>
+
+      <AlertDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setPendingDelete(null);
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+              <Trash2 />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              <T text="¿Eliminar conversación?" />
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDelete ? (
+                <>
+                  <T text="Se eliminará" />{" "}
+                  <strong>
+                    “
+                    {pendingDelete.title?.trim() ||
+                      translate("Conversación")}
+                    ”
+                  </strong>{" "}
+                  <T text="y todos sus mensajes. Esta acción no se puede deshacer." />
+                </>
+              ) : (
+                <T text="Se eliminará la conversación y todos sus mensajes. Esta acción no se puede deshacer." />
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel variant="outline" disabled={isDeleting}>
+              <T text="Cancelar" />
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDelete();
+              }}
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  {translate("Eliminando...")}
+                </>
+              ) : (
+                translate("Eliminar")
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {searchOpen && (
         <div

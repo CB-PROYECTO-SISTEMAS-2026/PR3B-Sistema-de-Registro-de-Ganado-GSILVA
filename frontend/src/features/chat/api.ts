@@ -1,4 +1,4 @@
-import { API_URL, ApiError, apiFetch } from "@/lib/api/client";
+import { API_URL, ApiError, apiFetch, connectionApiError } from "@/lib/api/client";
 import type {
   ChatConversationDetail,
   ChatConversationSummary,
@@ -16,6 +16,16 @@ export function getConversationRequest(token: string, id: string) {
   return apiFetch<ChatConversationDetail>(`/chat/conversations/${id}`, {
     token,
   });
+}
+
+export function deleteConversationRequest(token: string, id: string) {
+  return apiFetch<{ deleted: boolean; id: string }>(
+    `/chat/conversations/${id}`,
+    {
+      token,
+      method: "DELETE",
+    },
+  );
 }
 
 export function sendChatMessageRequest(
@@ -46,10 +56,7 @@ export async function streamChatMessageRequest(
       body: JSON.stringify(body),
     });
   } catch {
-    throw new ApiError(
-      `No se pudo conectar con el servidor. Inicia el backend en ${API_URL}.`,
-      0,
-    );
+    throw connectionApiError();
   }
 
   if (!response.ok) {

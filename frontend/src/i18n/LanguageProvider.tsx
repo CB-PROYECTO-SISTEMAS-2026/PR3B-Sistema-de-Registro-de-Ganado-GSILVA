@@ -179,11 +179,11 @@ function translateDynamicPattern(
   let m: RegExpMatchArray | null;
 
   if (
-    (m = text.match(
+    text.match(
       /^No se pudo conectar con el servidor\. Inicia el backend en (.+)\.$/,
-    ))
+    )
   ) {
-    return `Could not connect to the server. Start the backend at ${m[1]}.`;
+    return "Could not reach the server. Please try again in a moment.";
   }
   if (
     (m = text.match(

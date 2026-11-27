@@ -3,7 +3,15 @@ import { useLocale } from "next-intl";
 import { T, useT } from "@/i18n/LanguageProvider";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { BarChart3, Download, FileText } from "lucide-react";
+import {
+  BarChart3,
+  CalendarRange,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileText,
+  Loader2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,6 +32,8 @@ import {
   type ReportType,
 } from "@/features/reports/analytics-api";
 
+const DETAIL_PAGE_SIZE = 10;
+
 function initialPeriod(): ReportQuery {
   const today = activityToday();
   const start = new Date(`${today}T12:00:00Z`);
@@ -35,9 +45,31 @@ function initialPeriod(): ReportQuery {
   };
 }
 
+function formatCell(
+  value: string | number | null | undefined,
+  locale: string,
+  translate: (value: string) => string,
+) {
+  if (value === null || value === undefined) {
+    return (
+      <span className="text-muted-foreground">
+        <T text="Sin datos" />
+      </span>
+    );
+  }
+  if (typeof value === "number") {
+    return value.toLocaleString(locale);
+  }
+  return translate(String(value));
+}
+
 export default function ReportsPage() {
   const { user } = useAuth();
-  return ['OWNER', 'PARTNER'].includes(user?.role ?? '') ? <AdminReports /> : <StaffReportsWorkspace />;
+  return ["OWNER", "PARTNER"].includes(user?.role ?? "") ? (
+    <AdminReports />
+  ) : (
+    <StaffReportsWorkspace />
+  );
 }
 
 function AdminReports() {
@@ -96,6 +128,7 @@ function AdminReports() {
     }
     setQuery({ ...query, from, to });
   }
+
   async function download() {
     if (!token || !report) return;
     setExporting(true);
@@ -116,14 +149,23 @@ function AdminReports() {
       setExporting(false);
     }
   }
+
   const max = Math.max(1, ...(report?.series.map((item) => item.value) ?? []));
-  const pageCount = Math.max(1, Math.ceil((report?.rows.length ?? 0) / 20));
+  const pageCount = Math.max(
+    1,
+    Math.ceil((report?.rows.length ?? 0) / DETAIL_PAGE_SIZE),
+  );
+  const pageRows =
+    report?.rows.slice(
+      (page - 1) * DETAIL_PAGE_SIZE,
+      page * DETAIL_PAGE_SIZE,
+    ) ?? [];
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:space-y-6 sm:px-6 sm:py-8">
-      <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="min-w-0">
-          <p className="text-xs text-primary sm:text-sm">
+          <p className="text-xs font-medium text-primary sm:text-sm">
             <T text="Análisis de tu granja" />
           </p>
           <h1 className="text-lg font-semibold tracking-tight sm:text-xl md:text-2xl">
@@ -135,171 +177,297 @@ function AdminReports() {
         </div>
         <Button
           size="sm"
-          className="h-8 w-full text-xs sm:text-sm md:w-auto"
+          className="h-10 w-full sm:h-9 sm:w-auto"
           disabled={!report || loading || exporting}
           onClick={() => void download()}
         >
-          <Download className="h-4 w-4" />
+          {exporting ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Download className="size-4" />
+          )}
           {exporting
             ? translate("Exportando...")
             : translate("Exportar Excel")}
         </Button>
       </header>
+
       <div
-        className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible"
         aria-label={translate("Tipo de reporte")}
+        role="tablist"
       >
-        {Object.entries(reportTypes).map(([type, label]) => (
-          <Button
-            key={type}
-            className="min-w-0 whitespace-normal px-2 text-center sm:px-4"
-            variant={query.type === type ? "default" : "outline"}
-            aria-pressed={query.type === type}
-            onClick={() => setQuery({ ...query, type: type as ReportType })}
-          >
-            {translate(label)}
-          </Button>
-        ))}
+        {Object.entries(reportTypes).map(([type, label]) => {
+          const active = query.type === type;
+          return (
+            <button
+              key={type}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setQuery({ ...query, type: type as ReportType })}
+              className={`shrink-0 rounded-full border px-3 py-2 text-xs font-medium transition-colors sm:px-3.5 sm:text-sm ${
+                active
+                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              {translate(label)}
+            </button>
+          );
+        })}
       </div>
+
       <form
         onSubmit={apply}
-        className="grid w-full grid-cols-1 items-end gap-3 rounded-lg border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-4"
+        className="rounded-2xl border bg-card p-3 shadow-sm sm:p-4"
       >
-        <label className="min-w-0 text-sm font-medium">
-          <T text="Desde" />
-          <input
-            required
-            type="date"
-            min="1900-01-01"
-            max={to || activityToday()}
-            value={from}
-            onChange={(event) => setFrom(event.target.value)}
-            className="mt-1 block w-full min-w-0 max-w-full appearance-none rounded-md border bg-background px-3 py-2"
-          />
-        </label>
-        <label className="min-w-0 text-sm font-medium">
-          <T text="Hasta" />
-          <input
-            required
-            type="date"
-            min={from || "1900-01-01"}
-            max={activityToday()}
-            value={to}
-            onChange={(event) => setTo(event.target.value)}
-            className="mt-1 block w-full min-w-0 max-w-full appearance-none rounded-md border bg-background px-3 py-2"
-          />
-        </label>
-        <Button className="w-full sm:w-auto" type="submit" disabled={loading}>
-          <T text="Generar reporte" />
-        </Button>
+        <div className="mb-3 flex items-center gap-2 text-sm font-medium">
+          <CalendarRange className="size-4 text-primary" />
+          <T text="Período" />
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+          <label className="min-w-0 text-xs font-medium text-muted-foreground sm:text-sm">
+            <T text="Desde" />
+            <input
+              required
+              type="date"
+              min="1900-01-01"
+              max={to || activityToday()}
+              value={from}
+              onChange={(event) => setFrom(event.target.value)}
+              className="mt-1.5 block h-11 w-full min-w-0 appearance-none rounded-xl border bg-background px-3 text-sm text-foreground"
+            />
+          </label>
+          <label className="min-w-0 text-xs font-medium text-muted-foreground sm:text-sm">
+            <T text="Hasta" />
+            <input
+              required
+              type="date"
+              min={from || "1900-01-01"}
+              max={activityToday()}
+              value={to}
+              onChange={(event) => setTo(event.target.value)}
+              className="mt-1.5 block h-11 w-full min-w-0 appearance-none rounded-xl border bg-background px-3 text-sm text-foreground"
+            />
+          </label>
+          <Button
+            className="h-11 w-full rounded-xl sm:w-auto"
+            type="submit"
+            disabled={loading}
+          >
+            {loading ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                <T text="Generando..." />
+              </>
+            ) : (
+              <T text="Generar reporte" />
+            )}
+          </Button>
+        </div>
       </form>
+
       {error && (
         <p
           role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+          className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
         >
           {translate(error)}
         </p>
       )}
+
       {loading && (
-        <p role="status" className="py-12 text-center text-muted-foreground">
-          <T text="Consultando los registros de la granja..." />
-        </p>
+        <div
+          role="status"
+          className="flex flex-col items-center justify-center gap-3 rounded-2xl border bg-card py-16"
+        >
+          <Loader2 className="size-6 animate-spin text-primary" />
+          <p className="text-sm text-muted-foreground">
+            <T text="Consultando los registros de la granja..." />
+          </p>
+        </div>
       )}
+
       {!loading && report && (
         <>
-          <div className="min-w-0">
-            <h2 className="break-words text-base font-semibold sm:text-xl">
-              {translate(report.title)}
-            </h2>
-            <p className="text-xs text-muted-foreground sm:text-sm">
-              {report.from} <T text="al" /> {report.to} <T text="· Generado" />{" "}
-              {new Date(report.generatedAt).toLocaleString(locale, {
-                timeZone: "America/La_Paz",
-              })}
-            </p>
+          <div className="flex flex-col gap-1 rounded-2xl border bg-card p-3 sm:flex-row sm:items-end sm:justify-between sm:p-4">
+            <div className="min-w-0">
+              <h2 className="break-words text-base font-semibold sm:text-xl">
+                {translate(report.title)}
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
+                {report.from} <T text="al" /> {report.to}
+                <span className="mx-1.5 text-border">·</span>
+                <T text="Generado" />{" "}
+                {new Date(report.generatedAt).toLocaleString(locale, {
+                  timeZone: "America/La_Paz",
+                })}
+              </p>
+            </div>
           </div>
-          <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+
+          <section className="grid grid-cols-2 gap-2.5 sm:gap-3 xl:grid-cols-4">
             {report.metrics.map((metric) => (
               <article
                 key={`${metric.label}-${metric.unit ?? ""}`}
-                className="rounded-lg border bg-card p-3 sm:p-5"
+                className="rounded-2xl border bg-card p-3 shadow-sm sm:p-4"
               >
-                <p className="text-xs text-muted-foreground sm:text-sm">
+                <p className="line-clamp-2 text-[11px] font-medium text-muted-foreground sm:text-xs">
                   {translate(metric.label)}
                 </p>
-                <p className="mt-1 text-xl font-semibold sm:mt-2 sm:text-2xl">
+                <p className="mt-2 text-xl font-semibold tracking-tight sm:text-2xl">
                   {metric.value.toLocaleString(locale, {
                     maximumFractionDigits: 2,
-                  })}{" "}
-                  <span className="text-sm sm:text-base">{translate(metric.unit)}</span>
+                  })}
+                  {metric.unit ? (
+                    <span className="ml-1 text-xs font-medium text-muted-foreground sm:text-sm">
+                      {translate(metric.unit)}
+                    </span>
+                  ) : null}
                 </p>
               </article>
             ))}
           </section>
-          <section className="space-y-2 rounded-lg border bg-muted/30 p-3 sm:p-4">
-            <h3 className="text-xs font-semibold sm:text-sm">
-              <T text="Alcance de este reporte" />
-            </h3>
-            {report.notes.map((note) => (
-              <p key={translate(note)} className="text-xs text-muted-foreground sm:text-sm">
-                {translate(note)}
-              </p>
-            ))}
-          </section>
+
+          {report.notes.length > 0 && (
+            <section className="space-y-2 rounded-2xl border border-dashed bg-muted/20 p-3 sm:p-4">
+              <h3 className="text-xs font-semibold sm:text-sm">
+                <T text="Alcance de este reporte" />
+              </h3>
+              {report.notes.map((note) => (
+                <p
+                  key={translate(note)}
+                  className="text-xs leading-relaxed text-muted-foreground sm:text-sm"
+                >
+                  {translate(note)}
+                </p>
+              ))}
+            </section>
+          )}
+
           {report.series.length > 0 &&
             report.series.some((item) => item.value > 0) && (
-              <section className="rounded-lg border bg-card p-3 sm:p-5">
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold sm:mb-4 sm:text-base">
-                  <BarChart3 className="h-4 w-4 shrink-0 text-primary" />
+              <section className="rounded-2xl border bg-card p-3 shadow-sm sm:p-5">
+                <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold sm:text-base">
+                  <BarChart3 className="size-4 shrink-0 text-primary" />
                   {report.type === "evolution"
                     ? translate("Peso promedio por mes (kg)")
                     : report.type === "ranking"
                       ? translate("Diez mayores pesos (kg)")
                       : translate("Resumen de registros")}
                 </h3>
-                <div className="max-h-80 space-y-3 overflow-y-auto">
+                <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
                   {report.series.map((item, index) => (
                     <div
                       key={`${item.label}-${index}`}
-                      className="grid grid-cols-1 gap-1 text-xs sm:grid-cols-[minmax(6rem,1fr)_2fr_auto] sm:items-center sm:gap-3 sm:text-sm"
+                      className="space-y-1.5"
                     >
-                      <span className="break-words">
-                        {translate(item.label)}
-                      </span>
-                      <div className="flex items-center gap-2 sm:contents">
-                        <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted sm:h-3 sm:flex-none">
-                          <div
-                            className="h-full rounded-full bg-primary"
-                            style={{ width: `${(item.value / max) * 100}%` }}
-                          />
-                        </div>
-                        <span className="shrink-0 tabular-nums">
+                      <div className="flex items-baseline justify-between gap-3 text-xs sm:text-sm">
+                        <span className="min-w-0 break-words font-medium">
+                          {translate(item.label)}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-muted-foreground">
                           {item.value.toLocaleString(locale)}
                         </span>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-muted sm:h-2.5">
+                        <div
+                          className="h-full rounded-full bg-primary transition-[width] duration-300"
+                          style={{ width: `${(item.value / max) * 100}%` }}
+                        />
                       </div>
                     </div>
                   ))}
                 </div>
               </section>
             )}
-          <section className="overflow-hidden rounded-lg border bg-card">
-            <h3 className="border-b p-3 text-sm font-semibold sm:p-4 sm:text-base">
-              <T text="Detalle ·" /> {report.rows.length} <T text="registros" />
-            </h3>
+
+          <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+            <div className="flex items-center justify-between gap-2 border-b px-3 py-3 sm:px-4">
+              <h3 className="text-sm font-semibold sm:text-base">
+                <T text="Detalle" />
+                <span className="ml-1.5 font-normal text-muted-foreground">
+                  · {report.rows.length} <T text="registros" />
+                </span>
+              </h3>
+            </div>
+
             {report.rows.length === 0 ? (
-              <p className="p-6 text-center text-sm text-muted-foreground sm:p-10">
+              <p className="p-8 text-center text-sm text-muted-foreground sm:p-12">
                 <T text="No hay registros para este reporte en el período seleccionado." />
               </p>
             ) : (
               <>
-                <div className="max-w-full overflow-x-auto overscroll-x-contain">
+                {/* Mobile: card list */}
+                <div className="divide-y md:hidden">
+                  {pageRows.map((row, index) => {
+                    const primary = report.columns[0];
+                    const secondary = report.columns.slice(1, 4);
+                    return (
+                      <article
+                        key={(page - 1) * DETAIL_PAGE_SIZE + index}
+                        className="space-y-2.5 p-3"
+                      >
+                        {primary && (
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[11px] text-muted-foreground">
+                                {translate(primary.label)}
+                              </p>
+                              <p className="mt-0.5 break-words text-sm font-medium">
+                                {formatCell(
+                                  row[primary.key],
+                                  locale,
+                                  translate,
+                                )}
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-8 shrink-0"
+                              onClick={() =>
+                                setSelectedDetail({
+                                  columns: report.columns,
+                                  row,
+                                })
+                              }
+                            >
+                              <T text="Ver" />
+                            </Button>
+                          </div>
+                        )}
+                        <dl className="grid grid-cols-2 gap-2">
+                          {secondary.map((column) => (
+                            <div key={column.key} className="min-w-0">
+                              <dt className="text-[11px] text-muted-foreground">
+                                {translate(column.label)}
+                              </dt>
+                              <dd className="mt-0.5 break-words text-xs">
+                                {formatCell(
+                                  row[column.key],
+                                  locale,
+                                  translate,
+                                )}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop: table */}
+                <div className="hidden max-w-full overflow-x-auto overscroll-x-contain md:block">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-muted/40">
                       <tr>
                         <th
                           scope="col"
-                          className="sticky left-0 z-10 min-w-32 bg-muted/40 px-3 py-3"
+                          className="sticky left-0 z-10 min-w-28 bg-muted/40 px-3 py-3"
                         >
                           <span className="sr-only">
                             <T text="Ver detalle" />
@@ -309,7 +477,7 @@ function AdminReports() {
                           <th
                             key={column.key}
                             scope="col"
-                            className="whitespace-nowrap px-3 py-2.5 text-xs font-medium sm:px-4 sm:py-3 sm:text-sm"
+                            className="whitespace-nowrap px-3 py-3 text-xs font-medium sm:px-4 sm:text-sm"
                           >
                             {translate(column.label)}
                           </th>
@@ -317,113 +485,122 @@ function AdminReports() {
                       </tr>
                     </thead>
                     <tbody>
-                      {report.rows
-                        .slice((page - 1) * 20, page * 20)
-                        .map((row, index) => (
-                          <tr key={(page - 1) * 20 + index} className="border-t">
-                            <td className="sticky left-0 z-10 bg-card px-3 py-2">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                className="min-h-11 whitespace-nowrap px-3"
-                                onClick={() =>
-                                  setSelectedDetail({
-                                    columns: report.columns,
-                                    row,
-                                  })
-                                }
-                              >
-                                <T text="Ver detalle" />
-                              </Button>
+                      {pageRows.map((row, index) => (
+                        <tr
+                          key={(page - 1) * DETAIL_PAGE_SIZE + index}
+                          className="border-t"
+                        >
+                          <td className="sticky left-0 z-10 bg-card px-3 py-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                setSelectedDetail({
+                                  columns: report.columns,
+                                  row,
+                                })
+                              }
+                            >
+                              <T text="Ver detalle" />
+                            </Button>
+                          </td>
+                          {report.columns.map((column) => (
+                            <td
+                              key={column.key}
+                              className="break-words px-4 py-3 [overflow-wrap:anywhere]"
+                            >
+                              {formatCell(
+                                row[column.key],
+                                locale,
+                                translate,
+                              )}
                             </td>
-                            {report.columns.map((column) => (
-                              <td
-                                key={column.key}
-                                className="break-words px-4 py-3 [overflow-wrap:anywhere]"
-                              >
-                                {row[column.key] === null ||
-                                row[column.key] === undefined ? (
-                                  <span className="text-muted-foreground">
-                                    <T text="Sin datos" />
-                                  </span>
-                                ) : typeof row[column.key] === "number" ? (
-                                  Number(row[column.key]).toLocaleString(locale)
-                                ) : (
-                                  translate(String(row[column.key]))
-                                )}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
+                          ))}
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
-                <div className="flex flex-col gap-2 border-t p-3 sm:flex-row sm:items-center sm:justify-end sm:gap-3">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full sm:w-auto"
-                    disabled={page <= 1}
-                    onClick={() => setPage(page - 1)}
-                  >
-                    <T text="Anterior" />
-                  </Button>
-                  <span className="text-center text-sm">
-                    {page} / {pageCount}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full sm:w-auto"
-                    disabled={page >= pageCount}
-                    onClick={() => setPage(page + 1)}
-                  >
-                    <T text="Siguiente" />
-                  </Button>
-                </div>
+
+                {report.rows.length > DETAIL_PAGE_SIZE && (
+                  <div className="flex flex-col gap-3 border-t p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+                    <p className="text-center text-xs text-muted-foreground sm:text-left sm:text-sm">
+                      <T text="Mostrando" />{" "}
+                      {(page - 1) * DETAIL_PAGE_SIZE + 1}
+                      {"–"}
+                      {Math.min(page * DETAIL_PAGE_SIZE, report.rows.length)}{" "}
+                      <T text="de" /> {report.rows.length}
+                    </p>
+                    <div className="grid grid-cols-3 items-center gap-2 sm:flex">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9"
+                        disabled={page <= 1}
+                        onClick={() => setPage(page - 1)}
+                      >
+                        <ChevronLeft className="size-4" />
+                        <span className="hidden sm:inline">
+                          <T text="Anterior" />
+                        </span>
+                      </Button>
+                      <span className="text-center text-xs font-medium sm:min-w-20 sm:text-sm">
+                        {page} / {pageCount}
+                      </span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 justify-self-end"
+                        disabled={page >= pageCount}
+                        onClick={() => setPage(page + 1)}
+                      >
+                        <span className="hidden sm:inline">
+                          <T text="Siguiente" />
+                        </span>
+                        <ChevronRight className="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </section>
+
           <Dialog
             open={selectedDetail !== null}
             onOpenChange={(open) => {
               if (!open) setSelectedDetail(null);
             }}
           >
-            <DialogPopup className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-xl flex-col overflow-hidden p-0">
+            <DialogPopup className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-xl flex-col overflow-hidden p-0">
               <div className="shrink-0 border-b p-4 pr-12">
                 <DialogTitle className="break-words">
                   <T text="Ver detalle" />
                 </DialogTitle>
               </div>
-              <dl className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              <dl className="min-h-0 flex-1 space-y-0 overflow-y-auto p-2 sm:p-3">
                 {selectedDetail?.columns.map((column) => {
                   const value = selectedDetail.row[column.key];
                   return (
                     <div
                       key={column.key}
-                      className="grid gap-1 border-b pb-3 last:border-0 sm:grid-cols-[minmax(8rem,0.8fr)_minmax(0,1.2fr)] sm:gap-4"
+                      className="grid gap-1 rounded-xl px-3 py-3 odd:bg-muted/30 sm:grid-cols-[minmax(8rem,0.85fr)_minmax(0,1.15fr)] sm:gap-4"
                     >
-                      <dt className="text-sm font-medium text-muted-foreground">
+                      <dt className="text-xs font-medium text-muted-foreground sm:text-sm">
                         {translate(column.label)}
                       </dt>
                       <dd className="min-w-0 break-words text-sm [overflow-wrap:anywhere]">
-                        {value === null || value === undefined ? (
-                          <T text="Sin datos" />
-                        ) : typeof value === "number" ? (
-                          value.toLocaleString(locale)
-                        ) : (
-                          value
-                        )}
+                        {formatCell(value, locale, translate)}
                       </dd>
                     </div>
                   );
                 })}
               </dl>
-              <div className="shrink-0 border-t p-4">
+              <div className="shrink-0 border-t p-3 sm:p-4">
                 <Button
                   type="button"
-                  className="w-full sm:w-auto"
+                  className="h-11 w-full sm:h-9 sm:w-auto"
                   onClick={() => setSelectedDetail(null)}
                 >
                   <T text="Cerrar" />
@@ -431,21 +608,28 @@ function AdminReports() {
               </div>
             </DialogPopup>
           </Dialog>
+
           <p className="text-xs text-muted-foreground">
             <T text="La exportación incluye todos los registros del resultado, los indicadores y las notas de alcance." />
           </p>
         </>
       )}
-      <details className="rounded-lg border bg-card">
-        <summary className="cursor-pointer p-3 text-sm font-semibold sm:p-4 sm:text-base">
-          <FileText className="mr-2 inline h-4 w-4" />
-          <T text="Documentos de campo de la granja" />
+
+      <details className="group overflow-hidden rounded-2xl border bg-card open:shadow-sm">
+        <summary className="flex cursor-pointer list-none items-center gap-2 p-3 text-sm font-semibold marker:content-none sm:p-4 sm:text-base [&::-webkit-details-marker]:hidden">
+          <FileText className="size-4 shrink-0 text-primary" />
+          <span className="min-w-0 flex-1">
+            <T text="Documentos de campo de la granja" />
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
         </summary>
-        {user?.role === "PARTNER" ? (
-          <PartnerDocuments />
-        ) : (
-          <StaffReportsWorkspace embedded />
-        )}
+        <div className="border-t">
+          {user?.role === "PARTNER" ? (
+            <PartnerDocuments />
+          ) : (
+            <StaffReportsWorkspace embedded />
+          )}
+        </div>
       </details>
     </div>
   );

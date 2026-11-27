@@ -2,13 +2,30 @@
 import { hasPermission } from "@/features/auth/permissions";
 import { T, useT } from "@/i18n/LanguageProvider";
 
-import { Move, Plus, Warehouse } from "lucide-react";
+import { Loader2, Move, Plus, Trash2, Warehouse } from "lucide-react";
 import { PowerSyncContext } from "@powersync/react";
-import { useContext, useState, type FormEvent } from "react";
+import { useContext, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  CLIENT_LIST_PAGE_SIZE,
+  SearchField,
+  SimplePagination,
+  paginateItems,
+} from "@/components/list/ClientListControls";
 import { farmIdOf } from "@/features/auth/farm";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { usePlanLimits } from "@/features/billing/hooks/usePlanLimits";
@@ -53,6 +70,44 @@ export default function CorralesPage() {
   const [sizeError, setSizeError] = useState<string | null>(null);
   const [capacityError, setCapacityError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [pendingDeactivate, setPendingDeactivate] = useState<Corral | null>(
+    null,
+  );
+  const [isDeactivating, setIsDeactivating] = useState(false);
+
+  const filteredCorrals = useMemo(() => {
+    const items = list?.items ?? [];
+    const query = search.trim().toLowerCase();
+    if (!query) return items;
+    return items.filter((corral) => {
+      const haystack = [
+        corral.name,
+        String(corral.capacity),
+        String(corral.animalesActuales),
+        String(corral.size),
+        corral.status,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [list?.items, search]);
+
+  const { pageItems, safePage } = paginateItems(
+    filteredCorrals,
+    page,
+    CLIENT_LIST_PAGE_SIZE,
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
+  useEffect(() => {
+    if (page !== safePage) setPage(safePage);
+  }, [page, safePage]);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
@@ -179,21 +234,27 @@ export default function CorralesPage() {
     setIsCreateOpen(true);
   }
 
-  async function handleDeactivate(corral: Corral) {
-    if (!window.confirm(translate(`¿Desactivar el corral “${corral.name}”?`)))
-      return;
+  async function confirmDeactivate() {
+    if (!pendingDeactivate) return;
+    setIsDeactivating(true);
+    setFormError(null);
     try {
       if (db) {
-        await deactivateCorral(db, corral.id);
+        await deactivateCorral(db, pendingDeactivate.id);
       } else if (token) {
-        await updateCorralRequest(token, corral.id, { status: "INACTIVE" });
+        await updateCorralRequest(token, pendingDeactivate.id, {
+          status: "INACTIVE",
+        });
       }
+      setPendingDeactivate(null);
     } catch (err) {
       setFormError(
         err instanceof ApiError
           ? err.message
           : "No se pudo desactivar el corral",
       );
+    } finally {
+      setIsDeactivating(false);
     }
   }
 
@@ -334,15 +395,24 @@ export default function CorralesPage() {
       </div>
 
       <Card className="mt-6 gap-0 py-0">
-        <CardHeader className="border-b py-3 sm:py-4">
+        <CardHeader className="space-y-3 border-b py-3 sm:py-4">
           <CardTitle className="text-base sm:text-lg">
             <T text="Listado de Corrales" />
+            <span className="ml-1.5 font-normal text-muted-foreground">
+              ({filteredCorrals.length})
+            </span>
           </CardTitle>
+          <SearchField
+            value={search}
+            onChange={setSearch}
+            placeholder={translate("Buscar corrales...")}
+            aria-label={translate("Buscar por nombre, capacidad u ocupación")}
+          />
         </CardHeader>
 
-        {error && (
+        {(error || (formError && !isCreateOpen)) && (
           <p className="px-3 pt-3 text-sm text-destructive sm:px-4">
-            {translate(error)}
+            {translate(formError && !isCreateOpen ? formError : error)}
           </p>
         )}
 
@@ -351,21 +421,28 @@ export default function CorralesPage() {
             <p className="text-sm text-muted-foreground">
               <T text="Cargando corrales..." />
             </p>
-          ) : list?.items.length ? (
-            list.items.map((corral) => (
+          ) : pageItems.length ? (
+            pageItems.map((corral) => (
               <CorralListItem
                 key={corral.id}
                 corral={corral}
                 onEdit={canWrite ? openEdit : undefined}
-                onDeactivate={canWrite ? handleDeactivate : undefined}
+                onDeactivate={canWrite ? setPendingDeactivate : undefined}
               />
             ))
           ) : (
             <p className="text-sm text-muted-foreground">
-              <T text="No hay corrales registrados todavía." />
+              {search.trim()
+                ? translate("No hay corrales que coincidan con la búsqueda.")
+                : translate("No hay corrales registrados todavía.")}
             </p>
           )}
         </div>
+        <SimplePagination
+          page={safePage}
+          total={filteredCorrals.length}
+          onPageChange={setPage}
+        />
       </Card>
 
       {isCreateOpen && (
@@ -502,6 +579,57 @@ export default function CorralesPage() {
           </div>
         </div>
       )}
+
+      <AlertDialog
+        open={pendingDeactivate !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeactivating) setPendingDeactivate(null);
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+              <Trash2 />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              <T text="¿Eliminar corral?" />
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDeactivate ? (
+                <>
+                  <T text="El corral" />{" "}
+                  <strong>“{pendingDeactivate.name}”</strong>{" "}
+                  <T text="se desactivará y dejará de aparecer en el listado." />
+                </>
+              ) : (
+                <T text="El corral se desactivará y dejará de aparecer en el listado." />
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel variant="outline" disabled={isDeactivating}>
+              <T text="Cancelar" />
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeactivating}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDeactivate();
+              }}
+            >
+              {isDeactivating ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  {translate("Eliminando...")}
+                </>
+              ) : (
+                translate("Eliminar")
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

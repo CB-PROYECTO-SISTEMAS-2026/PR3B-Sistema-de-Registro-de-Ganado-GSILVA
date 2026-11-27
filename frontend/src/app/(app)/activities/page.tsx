@@ -5,18 +5,21 @@ import { T, useT } from "@/i18n/LanguageProvider";
 import { activityToday, deadlineMaximum } from "@/features/activities/dates";
 
 import { PowerSyncContext } from "@powersync/react";
-import { useCallback, useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
   Activity as ActivityIcon,
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ClipboardPen,
   Clock3,
   EllipsisVertical,
   Loader2,
   Pencil,
   Plus,
+  Search,
   Syringe,
   Trash2,
   TrendingUp,
@@ -129,22 +132,38 @@ function mergeActivities(remote: Activity[], local: Activity[]): Activity[] {
         current.User_Activity_responsibleIdToUser,
     });
   }
-  return [...byId.values()].sort((a, b) => {
-    const status = a.status.localeCompare(b.status);
-    if (status !== 0) return status;
-    return (a.expirationDate ?? "").localeCompare(b.expirationDate ?? "");
-  });
+  return [...byId.values()].sort((a, b) =>
+    (b.registerDate ?? "").localeCompare(a.registerDate ?? ""),
+  );
 }
+
+const ACTIVITY_PAGE_SIZE = 10;
 
 function applyActivityFilters(
   items: Activity[],
-  filters: { priority: string; category: string; mine: string },
+  filters: { priority: string; category: string; mine: string; search: string },
   userId?: string,
 ) {
+  const query = filters.search.trim().toLowerCase();
   return items.filter((item) => {
     if (filters.priority && item.priority !== filters.priority) return false;
     if (!matchesCategoryFilter(item, filters.category)) return false;
     if (filters.mine === "true" && item.responsibleId !== userId) return false;
+    if (query) {
+      const responsible = item.User_Activity_responsibleIdToUser
+        ? `${item.User_Activity_responsibleIdToUser.firstName} ${item.User_Activity_responsibleIdToUser.lastName}`
+        : "";
+      const haystack = [
+        item.title,
+        item.description ?? "",
+        item.Animal?.tag ?? "",
+        responsible,
+        categoryLabels[displayCategory(item)] ?? "",
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
     return true;
   });
 }
@@ -184,7 +203,9 @@ export default function ActivitiesPage() {
     priority: "",
     category: "",
     mine: "",
+    search: "",
   });
+  const [page, setPage] = useState(1);
   const [showForm, setShowForm] = useState(false);
   const [editingActivityId, setEditingActivityId] = useState<string | null>(
     null,
@@ -238,18 +259,47 @@ export default function ActivitiesPage() {
   const offline =
     typeof navigator !== "undefined" && !navigator.onLine;
   const preferLocal = Boolean(db) && (offline || !useRemote);
-  const activities = applyActivityFilters(
-    mergeActivities(remoteActivities, localActivities).map((item) => {
-      const edit = activityEdits[item.id];
-      return edit ? { ...item, ...edit } : item;
-    }),
-    filters,
-    user?.id,
+  const activities = useMemo(
+    () =>
+      applyActivityFilters(
+        mergeActivities(remoteActivities, localActivities).map((item) => {
+          const edit = activityEdits[item.id];
+          return edit ? { ...item, ...edit } : item;
+        }),
+        filters,
+        user?.id,
+      ),
+    [remoteActivities, localActivities, activityEdits, filters, user?.id],
   );
+  const totalPages = Math.max(1, Math.ceil(activities.length / ACTIVITY_PAGE_SIZE));
+  const pageItems = useMemo(() => {
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * ACTIVITY_PAGE_SIZE;
+    return activities.slice(start, start + ACTIVITY_PAGE_SIZE);
+  }, [activities, page, totalPages]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [filters.priority, filters.category, filters.mine, filters.search]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   useEffect(() => {
     const target = window.location.hash.slice(1);
-    if (target.startsWith("activity-")) document.getElementById(target)?.scrollIntoView({ block: "center" });
-  }, [activities]);
+    if (!target.startsWith("activity-")) return;
+    const activityId = target.slice("activity-".length);
+    const index = activities.findIndex((item) => item.id === activityId);
+    if (index >= 0) {
+      const targetPage = Math.floor(index / ACTIVITY_PAGE_SIZE) + 1;
+      if (targetPage !== page) {
+        setPage(targetPage);
+        return;
+      }
+    }
+    document.getElementById(target)?.scrollIntoView({ block: "center" });
+  }, [activities, page, pageItems]);
 
   const load = useCallback(async () => {
     const farmId = user ? farmIdOf(user) : null;
@@ -1098,6 +1148,16 @@ export default function ActivitiesPage() {
           </form>
         </DialogPopup>
       </Dialog>
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={filters.search}
+          onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+          placeholder={translate("Buscar actividades...")}
+          className="h-10 truncate pl-9"
+          aria-label={translate("Buscar por título, descripción, arete o responsable")}
+        />
+      </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap">
         <select
           className="h-9 w-full rounded-lg border bg-background px-3 text-sm lg:w-auto"
@@ -1156,7 +1216,7 @@ export default function ActivitiesPage() {
               <T text="No hay actividades con estos filtros." />
             </p>
           ) : (
-            activities.map((item) => (
+            pageItems.map((item) => (
               <div
                 key={item.id}
                 id={`activity-${item.id}`}
@@ -1305,6 +1365,50 @@ export default function ActivitiesPage() {
             ))
           )}
         </div>
+        {activities.length > ACTIVITY_PAGE_SIZE && (
+          <div className="flex flex-col gap-3 border-t p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+            <p className="text-center text-xs text-muted-foreground sm:text-left sm:text-sm">
+              <T text="Mostrando" />{" "}
+              {(Math.min(page, totalPages) - 1) * ACTIVITY_PAGE_SIZE + 1}
+              {"–"}
+              {Math.min(Math.min(page, totalPages) * ACTIVITY_PAGE_SIZE, activities.length)}{" "}
+              <T text="de" /> {activities.length}
+            </p>
+            <div className="grid grid-cols-3 items-center gap-2 sm:flex sm:justify-end">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9"
+                disabled={page <= 1}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                <ChevronLeft className="size-4" />
+                <span className="hidden sm:inline">
+                  <T text="Anterior" />
+                </span>
+              </Button>
+              <p className="text-center text-xs font-medium sm:min-w-24 sm:text-sm">
+                {Math.min(page, totalPages)} / {totalPages}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-9 justify-self-end"
+                disabled={page >= totalPages}
+                onClick={() =>
+                  setPage((current) => Math.min(totalPages, current + 1))
+                }
+              >
+                <span className="hidden sm:inline">
+                  <T text="Siguiente" />
+                </span>
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       <AlertDialog

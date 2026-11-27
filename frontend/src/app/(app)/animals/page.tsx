@@ -6,6 +6,7 @@ import {
   Activity,
   EllipsisVertical,
   Eye,
+  Loader2,
   Pencil,
   Plus,
   ShoppingCart,
@@ -17,6 +18,17 @@ import {
 import Link from "next/link";
 import { useContext, useMemo, useState } from "react";
 import { StatCard } from "@/components/dashboard/StatCard";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -86,6 +98,10 @@ function AnimalsLocalView() {
   const [page, setPage] = useState(1);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [deathAnimal, setDeathAnimal] = useState<Animal | null>(null);
+  const [pendingDeactivate, setPendingDeactivate] = useState<Animal | null>(
+    null,
+  );
+  const [isDeactivating, setIsDeactivating] = useState(false);
 
   const { list, summary, isLoading, error, refresh } = useAnimals({
     search: search || undefined,
@@ -96,18 +112,15 @@ function AnimalsLocalView() {
     limit: PAGE_SIZE,
   });
 
-  async function handleDeactivate(animal: Animal) {
-    if (!db) return;
-    if (
-      !confirm(
-        translate(
-          `¿Dar de baja al animal ${animal.tag}? El registro se conservará con estado inactivo.`,
-        ),
-      )
-    ) {
-      return;
+  async function confirmDeactivate() {
+    if (!db || !pendingDeactivate) return;
+    setIsDeactivating(true);
+    try {
+      await deactivateAnimal(db, pendingDeactivate.id);
+      setPendingDeactivate(null);
+    } finally {
+      setIsDeactivating(false);
     }
-    await deactivateAnimal(db, animal.id);
   }
 
   const columns = useMemo<ColumnDef<Animal>[]>(
@@ -182,7 +195,7 @@ function AnimalsLocalView() {
               animal={row.original}
               onSelect={setSelected}
               onRegisterDeath={setDeathAnimal}
-              onDeactivate={handleDeactivate}
+              onDeactivate={setPendingDeactivate}
             />
           </div>
         ),
@@ -383,7 +396,7 @@ function AnimalsLocalView() {
                         animal={animal}
                         onSelect={setSelected}
                         onRegisterDeath={setDeathAnimal}
-                        onDeactivate={handleDeactivate}
+                        onDeactivate={setPendingDeactivate}
                       />
                     </div>
                   </div>
@@ -448,6 +461,59 @@ function AnimalsLocalView() {
           if (!open) setDeathAnimal(null);
         }}
       />
+
+      <AlertDialog
+        open={pendingDeactivate !== null}
+        onOpenChange={(open) => {
+          if (!open && !isDeactivating) setPendingDeactivate(null);
+        }}
+      >
+        <AlertDialogContent size="sm">
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
+              <Trash2 />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              <T text="¿Dar de baja al animal?" />
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDeactivate ? (
+                <>
+                  <T text="El animal" />{" "}
+                  <strong>
+                    {pendingDeactivate.name || pendingDeactivate.tag}
+                  </strong>{" "}
+                  <T text="pasará a estado inactivo. El registro se conservará." />
+                </>
+              ) : (
+                <T text="El registro se conservará con estado inactivo." />
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel variant="outline" disabled={isDeactivating}>
+              <T text="Cancelar" />
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeactivating}
+              onClick={(event) => {
+                event.preventDefault();
+                void confirmDeactivate();
+              }}
+            >
+              {isDeactivating ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  {translate("Dando de baja...")}
+                </>
+              ) : (
+                translate("Dar de baja")
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

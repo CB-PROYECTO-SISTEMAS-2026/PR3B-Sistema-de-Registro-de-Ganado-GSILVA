@@ -1,4 +1,4 @@
-import { apiFetch, API_URL, ApiError } from "@/lib/api/client";
+import { apiFetch, API_URL, ApiError, connectionApiError } from "@/lib/api/client";
 import { downloadFile } from "@/lib/api/files";
 
 export interface ReportFile {
@@ -39,7 +39,7 @@ export async function uploadReportRequest(
       body: formData,
     });
   } catch {
-    throw new ApiError(`No se pudo conectar con el servidor. Inicia el backend en ${API_URL}.`, 0);
+    throw connectionApiError();
   }
   const body = await response.json().catch(() => null) as ReportErrorBody | null;
   if (!response.ok) {

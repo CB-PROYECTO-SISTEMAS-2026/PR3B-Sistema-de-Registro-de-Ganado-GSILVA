@@ -29,7 +29,7 @@ export class BackendConnector implements PowerSyncBackendConnector {
       }
       if (error instanceof ApiError && error.status === 0) {
         throw new Error(
-          `No se pudo conectar con ${API_URL} para obtener credenciales PowerSync.`,
+          "Sin conexión con el servidor. La sincronización se reintentará al recuperar la red.",
         );
       }
       throw error;
@@ -1161,7 +1161,7 @@ async function request(
     });
   } catch {
     throw new Error(
-      `Sin conexión con ${apiUrl}${path}; se reintentará al recuperar red.`,
+      "Sin conexión con el servidor. Los cambios se reintentarán al recuperar la red.",
     );
   }
 
@@ -1182,7 +1182,7 @@ async function request(
 
   if (unavailable) {
     throw new Error(
-      `API temporalmente no disponible (${method} ${path}); se reintentará.`,
+      "El servidor no está disponible por ahora. Se reintentará automáticamente.",
     );
   }
 

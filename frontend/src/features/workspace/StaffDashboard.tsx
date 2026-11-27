@@ -196,10 +196,21 @@ export function StaffDashboard() {
                       </p>
                     )}
                     <p
-                      className={`text-[11px] sm:text-xs ${task.expirationDate && task.expirationDate.slice(0, 10) < activityToday() ? "font-medium text-destructive" : "text-muted-foreground"}`}
+                      className={`text-[11px] sm:text-xs ${
+                        task.status === "PENDING" &&
+                        task.expirationDate &&
+                        task.expirationDate.slice(0, 10) < activityToday()
+                          ? "font-medium text-destructive"
+                          : "text-muted-foreground"
+                      }`}
                     >
                       {task.expirationDate
-                        ? `${translate(task.expirationDate.slice(0, 10) < activityToday() ? "Vencida" : "Vence")}: ${task.expirationDate.slice(0, 10)}`
+                        ? `${translate(
+                            task.status === "PENDING" &&
+                              task.expirationDate.slice(0, 10) < activityToday()
+                              ? "Vencida"
+                              : "Vence",
+                          )}: ${task.expirationDate.slice(0, 10)}`
                         : translate("Sin fecha de expiración")}
                     </p>
                   </article>

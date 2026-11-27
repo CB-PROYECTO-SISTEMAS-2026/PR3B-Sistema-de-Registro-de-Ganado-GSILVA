@@ -195,14 +195,14 @@ export function StaffReportsWorkspace({
           {translate(notice)}
         </p>
       )}
-      <div className="grid items-start gap-4 lg:grid-cols-[0.9fr_1.1fr] lg:gap-5">
+      <div className="grid items-start gap-4 lg:grid-cols-[0.95fr_1.05fr] lg:gap-5">
         <form
           onSubmit={handleUpload}
-          className="space-y-4 rounded-lg border bg-card p-3 sm:p-5"
+          className="space-y-4 rounded-2xl border bg-card p-3 shadow-sm sm:p-5"
         >
           <div className="flex items-center gap-3">
-            <span className="rounded-md bg-primary/10 p-2 text-primary">
-              <Upload className="h-4 w-4 sm:h-5 sm:w-5" />
+            <span className="rounded-xl bg-primary/10 p-2.5 text-primary">
+              <Upload className="size-4 sm:size-5" />
             </span>
             <div className="min-w-0">
               <h2 className="text-sm font-semibold sm:text-base">
@@ -213,8 +213,8 @@ export function StaffReportsWorkspace({
               </p>
             </div>
           </div>
-          <label className="flex min-h-32 cursor-pointer flex-col items-center justify-center gap-3 rounded-md border border-dashed bg-muted/20 p-4 text-center hover:bg-muted/40 sm:min-h-36">
-            <FileText className="h-6 w-6 text-muted-foreground sm:h-7 sm:w-7" />
+          <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed bg-muted/20 p-4 text-center transition-colors hover:bg-muted/40 active:bg-muted/50 sm:min-h-36 sm:gap-3">
+            <FileText className="size-6 text-muted-foreground sm:size-7" />
             <span className="break-all text-sm font-medium">
               {file?.name ?? translate("Selecciona un archivo")}
             </span>
@@ -238,7 +238,7 @@ export function StaffReportsWorkspace({
               maxLength={120}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              className="mt-1.5 h-10 w-full rounded-md border bg-background px-3 font-normal"
+              className="mt-1.5 h-11 w-full rounded-xl border bg-background px-3 text-sm font-normal"
               placeholder={translate("Ej. Registro sanitario de octubre")}
             />
           </label>
@@ -251,7 +251,7 @@ export function StaffReportsWorkspace({
               maxLength={1000}
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              className="mt-1.5 min-h-20 w-full rounded-md border bg-background p-3 font-normal"
+              className="mt-1.5 min-h-20 w-full rounded-xl border bg-background p-3 text-sm font-normal"
               placeholder={translate(
                 "Añade contexto para la administración...",
               )}
@@ -260,7 +260,7 @@ export function StaffReportsWorkspace({
           <Button
             type="submit"
             disabled={isUploading || !file || file.size > MAX_REPORT_SIZE}
-            className="w-full"
+            className="h-11 w-full rounded-xl"
           >
             {isUploading ? (
               <>
@@ -275,7 +275,7 @@ export function StaffReportsWorkspace({
             )}
           </Button>
         </form>
-        <section className="overflow-hidden rounded-lg border bg-card">
+        <section className="overflow-hidden rounded-2xl border bg-card shadow-sm">
           <div className="flex items-center justify-between gap-3 border-b p-3 sm:p-5">
             <div className="min-w-0">
               <h2 className="text-sm font-semibold sm:text-base">
@@ -287,15 +287,16 @@ export function StaffReportsWorkspace({
                 {reports.length} <T text="archivo(s) guardados" />
               </p>
             </div>
-            <FileText className="h-5 w-5 shrink-0 text-primary" />
+            <FileText className="size-5 shrink-0 text-primary" />
           </div>
           {isLoading ? (
-            <p className="p-6 text-center text-sm text-muted-foreground sm:p-8">
+            <div className="flex items-center justify-center gap-2 p-8 text-sm text-muted-foreground">
+              <LoaderCircle className="size-4 animate-spin" />
               <T text="Cargando reportes..." />
-            </p>
+            </div>
           ) : reports.length === 0 ? (
-            <div className="flex min-h-44 flex-col items-center justify-center px-5 text-center sm:min-h-52">
-              <FileText className="mb-3 h-8 w-8 text-muted-foreground/60" />
+            <div className="flex min-h-40 flex-col items-center justify-center px-5 text-center sm:min-h-52">
+              <FileText className="mb-3 size-8 text-muted-foreground/60" />
               <p className="text-sm font-medium">
                 <T text="Aún no hay reportes" />
               </p>
@@ -308,17 +309,17 @@ export function StaffReportsWorkspace({
               {reports.map((report) => (
                 <article
                   key={report.id}
-                  className="flex items-start justify-between gap-3 p-3 sm:p-4"
+                  className="flex items-start justify-between gap-2 p-3 sm:gap-3 sm:p-4"
                 >
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <span className="rounded-md bg-muted p-2 text-muted-foreground">
-                      <FileText className="h-4 w-4" />
+                  <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:gap-3">
+                    <span className="rounded-xl bg-muted p-2 text-muted-foreground">
+                      <FileText className="size-4" />
                     </span>
                     <div className="min-w-0">
                       <h3 className="break-words text-sm font-medium">
                         {report.title}
                       </h3>
-                      <p className="mt-0.5 break-words text-[11px] text-muted-foreground sm:text-xs">
+                      <p className="mt-0.5 break-words text-[11px] leading-relaxed text-muted-foreground sm:text-xs">
                         {user?.role === "OWNER"
                           ? `${report.UploadedBy.firstName} ${report.UploadedBy.lastName} · `
                           : ""}
@@ -339,7 +340,7 @@ export function StaffReportsWorkspace({
                       aria-label={`${translate("Acciones")} · ${report.title}`}
                       title={translate("Acciones")}
                       disabled={activeReportId === report.id}
-                      className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+                      className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50 sm:size-8 sm:rounded-lg"
                     >
                       <EllipsisVertical className="size-4" />
                     </DropdownMenuTrigger>

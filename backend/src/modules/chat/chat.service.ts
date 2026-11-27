@@ -125,6 +125,16 @@ export class ChatService {
     return conversation;
   }
 
+  async deleteConversation(userId: string, conversationId: string) {
+    const conversation = await this.prisma.chatConversation.findFirst({
+      where: { id: conversationId, userId },
+      select: { id: true },
+    });
+    if (!conversation) throw new NotFoundException('Conversación no encontrada');
+    await this.prisma.chatConversation.delete({ where: { id: conversationId } });
+    return { deleted: true, id: conversationId };
+  }
+
   async sendMessage(userId: string, dto: SendChatMessageDto) {
     let result: Awaited<ReturnType<ChatService['runTurn']>> | undefined;
     await this.runTurn(userId, dto, async (event) => {

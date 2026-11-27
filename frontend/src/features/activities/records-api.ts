@@ -1,5 +1,5 @@
 import type { ActivityFieldsValue, ActivityFieldsUpdate } from "./components/ActivityFields";
-import { API_URL, ApiError, apiFetch } from "@/lib/api/client";
+import { API_URL, ApiError, apiFetch, connectionApiError } from "@/lib/api/client";
 import { downloadFile } from "@/lib/api/files";
 import type { AnimalListFilters, AnimalListResponse } from "@/features/herd/types";
 
@@ -279,8 +279,25 @@ export async function importWeightingsRequest(token: string, file: File, fields:
   const body = new FormData();
   body.append("file", file);
   for (const [key, value] of Object.entries(fields)) if (value) body.append(key, value);
-  const response = await fetch(`${API_URL}/weightings/import`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, credentials: "include", body });
-  const result = await response.json();
-  if (!response.ok) throw new ApiError(Array.isArray(result.message) ? result.message.join(", ") : result.message ?? "No se pudo importar el archivo.", response.status);
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/weightings/import`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
+      body,
+    });
+  } catch {
+    throw connectionApiError();
+  }
+  const result = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new ApiError(
+      Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : (result?.message ?? "No se pudo importar el archivo."),
+      response.status,
+    );
+  }
   return result as ImportReport;
 }

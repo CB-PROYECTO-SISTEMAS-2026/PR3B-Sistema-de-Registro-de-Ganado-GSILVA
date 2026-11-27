@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Post,
@@ -27,6 +28,14 @@ export class ChatController {
   @Get('conversations/:id')
   getOne(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.chatService.getConversation(user.role === 'PARTNER' ? user.farmId : user.id, id);
+  }
+
+  @Delete('conversations/:id')
+  deleteOne(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.chatService.deleteConversation(
+      user.role === 'PARTNER' ? user.farmId : user.id,
+      id,
+    );
   }
 
   @Post()
