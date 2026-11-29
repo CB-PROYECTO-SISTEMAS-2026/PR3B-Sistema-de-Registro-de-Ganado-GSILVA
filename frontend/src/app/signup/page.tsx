@@ -137,7 +137,9 @@ export default function SignupPage() {
               }}
             />
             {nameErrors.firstName && (
-              <p className="text-xs text-destructive">{nameErrors.firstName}</p>
+              <p className="text-xs text-destructive">
+                {translate(nameErrors.firstName)}
+              </p>
             )}
           </div>
           <div className="flex flex-col gap-1.5">
@@ -159,7 +161,9 @@ export default function SignupPage() {
               }}
             />
             {nameErrors.secondName && (
-              <p className="text-xs text-destructive">{nameErrors.secondName}</p>
+              <p className="text-xs text-destructive">
+                {translate(nameErrors.secondName)}
+              </p>
             )}
           </div>
         </div>
@@ -182,7 +186,9 @@ export default function SignupPage() {
             }}
           />
           {nameErrors.lastName && (
-            <p className="text-xs text-destructive">{nameErrors.lastName}</p>
+            <p className="text-xs text-destructive">
+              {translate(nameErrors.lastName)}
+            </p>
           )}
         </div>
 
