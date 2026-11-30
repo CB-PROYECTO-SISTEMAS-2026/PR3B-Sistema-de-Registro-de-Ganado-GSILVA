@@ -1,10 +1,11 @@
 # Documentación de Arreo
 
 Fuente de verdad funcional: **[estado-actual.md](estado-actual.md)** (rama `dev`, noviembre 2026).
-Usala para armar casos de QA. Los demás archivos son guías operativas o notas históricas.
+Para generar pruebas con **TestSprite**, usá **[PRD-TestSprite.md](PRD-TestSprite.md)** (flujos, criterios de aceptación y casos negativos). Los demás archivos son guías operativas o notas históricas.
 
 | Documento | Uso |
 | --- | --- |
+| [PRD-TestSprite.md](PRD-TestSprite.md) | PRD **TestSprite MAX**: Given/When/Then, strings UI, fixtures, API y prioridades P0–P2 |
 | [estado-actual.md](estado-actual.md) | Inventario vigente: pantallas, roles, planes, API, offline, asistente, límites |
 | [levantar-proyecto.md](levantar-proyecto.md) | Cómo correr backend, PowerSync y frontend en local |
 | [billing-integracion.md](billing-integracion.md) | Cómo un módulo consulta el plan (Stripe ya está cableado) |
