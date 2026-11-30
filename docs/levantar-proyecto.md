@@ -1,5 +1,7 @@
 # Levantar el proyecto en local (con PowerSync)
 
+> Guía operativa vigente. Qué hace cada pantalla: [estado-actual.md](estado-actual.md).
+
 Guía paso a paso para correr Arreo en tu máquina: backend NestJS, PowerSync en Docker y frontend Next.js con modo offline.
 
 ```

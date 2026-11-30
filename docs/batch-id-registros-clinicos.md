@@ -1,5 +1,7 @@
 # `batchId` en registros clínicos multi-animal
 
+> Sigue vigente. Inventario del producto: [estado-actual.md](estado-actual.md).
+
 ## Para qué sirve
 
 `batchId` agrupa varios registros clínicos hermanos que se crearon en **una misma carga** (mismo momento de registro), cuando el modelo de datos guarda **un animal por fila** y no una tabla de detalle como el pesaje.

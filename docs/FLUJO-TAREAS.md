@@ -1,5 +1,7 @@
 # Asignación y finalización de actividades
 
+> Sigue vigente para planificar, completar y reabrir tareas. Contexto del resto del sistema: [estado-actual.md](estado-actual.md).
+
 Corrección del 13 de noviembre de 2026; alcance: actividades, asignación y vistas de tareas.
 
 ## Causa

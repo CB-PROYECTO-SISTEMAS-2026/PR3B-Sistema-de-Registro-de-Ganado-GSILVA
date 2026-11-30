@@ -2,6 +2,8 @@
 **Sistema de Registro de Ganado — PR3B**
 **Fecha:** Septiembre 2026
 
+> **Histórico.** Decisiones de arranque. Roles, módulos (`sales`, `purchases`, `ADMIN`) y el alcance del chat de esta acta no describen el código de `dev`. Para QA usá [estado-actual.md](estado-actual.md).
+
 ---
 
 ## 1. Base de datos offline

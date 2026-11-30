@@ -1,10 +1,9 @@
 # Configuración de la base de datos local (PowerSync)
 
 **Proyecto:** PR3B — Sistema de Registro de Ganado  
-**Fecha:** septiembre 2026  
-**Alcance de este recorte:** bajar `Corral` y `Animal` desde Neon a SQLite en el navegador. El upload (dispositivo → NestJS → Postgres) todavía no está implementado.
+**Fecha de la guía de setup:** septiembre 2026
 
-Documenta lo que se configuró en esta sesión. La arquitectura general está en `docs/arquitectura.md` y `docs/decisiones-arquitectura.md`.
+> El recorte original (solo bajar Corral y Animal, sin upload) **ya no aplica**. Hoy la cola del dispositivo sube a NestJS y PowerSync baja Corral, Animal, Activity, Transfer y registros clínicos según `backend/powersync/sync-config.yaml`. Los pasos de Docker, Neon y JWT de abajo siguen siendo la guía de entorno. El comportamiento de producto está en [estado-actual.md](estado-actual.md).
 
 ---
 
@@ -16,7 +15,7 @@ Documenta lo que se configuró en esta sesión. La arquitectura general está en
 | Docker local | Motor PowerSync + Postgres de *storage* interno | `backend/powersync/` |
 | Navegador | SQLite gestionado por el SDK | `frontend/src/lib/powersync/schema.ts` |
 
-Flujo actual (solo lectura remota → local):
+Flujo (la bajada es esta; la subida la hace el conector del frontend contra NestJS, no un `POST /sync`):
 
 ```
 Neon (Corral, Animal)
@@ -26,7 +25,7 @@ Neon (Corral, Animal)
   → SQLite en el dispositivo
 ```
 
-Escritura offline: la app puede hacer `INSERT` en SQLite. Esos cambios quedan en cola hasta que exista el módulo NestJS `/sync`. `uploadData` reintenta y no descarta la cola.
+Escritura offline: la app hace `INSERT` en SQLite. El conector sube esa cola a los endpoints de Nest (animales, corrales, actividades, traslados). `uploadData` reintenta y no descarta la cola. No hay un módulo `/sync`.
 
 No sincronizar: `User.password`, billing, chat, reportes. `User` no está en la publication.
 

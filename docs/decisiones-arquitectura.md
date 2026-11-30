@@ -2,6 +2,8 @@
 **Sistema de Registro de Ganado — PR3B**
 **Fecha:** Septiembre 2026
 
+> **Histórico (por qué se eligió el stack).** El deploy de este equipo sale de `dev`. La PWA usa Serwist, no `next-pwa`. No uses este archivo como lista de pantallas. Ver [estado-actual.md](estado-actual.md).
+
 ---
 
 ## Contexto

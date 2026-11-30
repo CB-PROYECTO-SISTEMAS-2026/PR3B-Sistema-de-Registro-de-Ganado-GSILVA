@@ -3,6 +3,8 @@
 **Sistema de Registro de Ganado**
 **Fecha:** Septiembre 2026
 
+> **Diseño inicial.** El árbol de carpetas y varios módulos (`sales`, `purchases`, `health` como módulo propio, PWA con `next-pwa`, hosting solo en Vercel/`main`) no coinciden con el repositorio. El mapa vigente está en [estado-actual.md](estado-actual.md).
+
 ---
 
 ## Patrón de arquitectura

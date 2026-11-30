@@ -1,5 +1,7 @@
 # Integrar tu módulo con los planes de suscripción
 
+> Guía de desarrollo. La tabla de planes coincide con el producto actual. Inventario funcional: [estado-actual.md](estado-actual.md).
+
 Guía para quien desarrolla un módulo que depende del plan de la granja (modo offline, chatbot, finanzas, reproducción, tareas). El módulo `billing` ya resuelve **qué permite cada plan**; tu módulo solo pregunta y decide qué hacer.
 
 > No necesitás saber nada de Stripe. Si mañana cambian los planes o los precios, tu código sigue funcionando igual.
