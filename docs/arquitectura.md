@@ -597,7 +597,7 @@ En Stripe existen solo los planes pagos, con precios identificados por **lookup 
 
 ### Reglas
 
-- La suscripción pertenece al **OWNER**; WORKER, VETERINARIAN y PARTNER heredan el plan de su dueño.
+- La suscripción pertenece al **OWNER**; WORKER y PARTNER heredan el plan de su dueño. (`VETERINARIAN` es legado y equivale a WORKER.)
 - Sin suscripción vigente → plan **Esencial**.
 - Si se cancela o deja de pagar, vuelve a Esencial **sin borrar datos**: solo se impide crear más de lo que permite el plan.
 - La base local solo cambia por **webhooks** de Stripe, nunca por la redirección de éxito.

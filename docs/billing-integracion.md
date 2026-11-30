@@ -20,7 +20,7 @@ Los planes viven en la tabla `Subscription` y se editan en `backend/prisma/seed/
 | `FINANCE` — ventas y compras | ❌ | ❌ | ✅ | ✅ |
 | Mensajes del asistente IA por mes | 20 | 100 | 500 | 2.000 |
 
-El plan pertenece al **OWNER**. Los trabajadores, veterinarios y socios heredan el plan de su OWNER: pasá siempre el `id` del usuario logueado, `billing` resuelve el dueño.
+El plan pertenece al **OWNER**. Los trabajadores y socios heredan el plan de su OWNER: pasá siempre el `id` del usuario logueado, `billing` resuelve el dueño. (`VETERINARIAN` es legado y se comporta como trabajador.)
 
 ---
 

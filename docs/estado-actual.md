@@ -27,15 +27,16 @@ Salud pública del API: `GET /health` → `{ status: "ok" }`. El navegador no de
 
 ## 2. Roles
 
-Enum `UserRole`: `OWNER`, `WORKER`, `VETERINARIAN`, `PARTNER`.  
+Roles de producto: `OWNER`, `WORKER`, `PARTNER`.  
 No existe el valor `ADMIN` en el esquema. En la interfaz, OWNER se muestra como **Administrador**.
 
 | Rol | Etiqueta | Qué puede hacer |
 | --- | --- | --- |
 | `OWNER` | Administrador | Toda la granja, usuarios, plan, configuración, escritura |
-| `WORKER` | Trabajador | Espacio propio: tablero, actividades (sus tareas), reportes propios, novedades, configuración de cuenta. Corrales / finanzas / novedades extra si el rol personalizado trae `*:read` o `*:write` |
-| `VETERINARIAN` | Veterinario | Igual que trabajador en navegación base; biblioteca de documentos propia |
+| `WORKER` | Trabajador | Espacio propio: tablero, actividades (sus tareas), reportes propios (solo los que subió), novedades, configuración de cuenta. Corrales / finanzas / novedades extra si el rol personalizado trae `*:read` o `*:write` |
 | `PARTNER` | Socio | Consulta de la granja. No puede crear ni editar. Las URLs `/new` y `/edit` están bloqueadas. El backend rechaza POST, PUT, PATCH y DELETE de un Socio (salvo auth/logout). No envía mensajes al asistente; puede ver el historial del administrador. Ve logros de la granja. No cambia el plan |
+
+**`VETERINARIAN` no debe usarse.** Sigue en el enum Prisma y en algunas pantallas/tests por legado, pero **no tiene ninguna capacidad propia**: el código lo trata igual que `WORKER` (mismos permisos temporales, misma navegación, misma biblioteca de documentos “solo los míos”). Para QA y altas nuevas, usá `WORKER`. No armar casos que dependan de un “rol veterinario” distinto.
 
 Permisos configurables de rol personalizado (no cubren todo el sistema): lectura/escritura de **corrales**, **novedades** y **finanzas**. Un rol vacío no hereda permisos por accidente. “Guardia” es un nombre de rol custom sobre `WORKER`, no un valor del enum.
 
@@ -45,7 +46,7 @@ La granja se aísla por el dueño: `farmId` / `User.userId` del staff apunta al 
 
 ## 3. Planes (Stripe)
 
-Definidos en `backend/prisma/seed/plans.ts`. Lo heredan trabajador, veterinario y socio.
+Definidos en `backend/prisma/seed/plans.ts`. Lo heredan trabajador y socio (y cualquier cuenta legacy `VETERINARIAN`, que se comporta como trabajador).
 
 | Función | Esencial | Productor | Estancia | Empresa Ganadera |
 | --- | --- | --- | --- | --- |
@@ -154,7 +155,7 @@ Listar, crear, editar, baja lógica. Roles custom con permisos de corrales, nove
 
 Dos cosas distintas:
 
-1. **Biblioteca** (`Report`): subir, listar, descargar y borrar documentos. El veterinario ve los suyos; el administrador ve la granja; el socio consulta y descarga, no guarda.
+1. **Biblioteca** (`Report`): subir, listar, descargar y borrar documentos. El trabajador ve solo los que subió; el administrador ve la granja; el socio consulta y descarga, no guarda.
 2. **Análisis** (`GET /reports/analytics` y `.../export`): siete tipos, período inclusivo, gráfico si hay datos, Excel con resumen y detalle. Consultar o exportar **no crea** un `Report`.
 
 | Tipo | Qué mide | Qué no inventa |
@@ -255,7 +256,7 @@ No existen los módulos de diseño viejos `sales` ni `purchases`. El dinero de l
 ## 8. Datos mínimos para una pasada de QA
 
 1. OWNER con plan que tenga reproducción, tareas, finanzas y offline (Estancia o Empresa) y otro con Esencial, para ver compuertas.
-2. Trabajador, veterinario y socio de esa misma granja.
+2. Trabajador y socio de esa misma granja.
 3. Al menos dos corrales, uno con cupo libre y uno lleno.
 4. Animales activos de ambos sexos, uno sin corral, uno vendido o muerto.
 5. Una actividad pendiente asignada al trabajador y una ya completada con pesaje o vacuna.
