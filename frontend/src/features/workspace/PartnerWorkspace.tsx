@@ -340,11 +340,11 @@ export function PartnerWorkspace({
     <div data-partner-read-only="true">
       <div
         role="status"
-        className="flex items-center gap-2 border-b bg-primary/5 px-6 py-3 text-sm"
+        className="flex flex-wrap items-start gap-x-2 gap-y-1 border-b bg-primary/5 px-3 py-3 text-xs sm:items-center sm:px-6 sm:text-sm"
       >
         <Eye className="h-4 w-4" />
         <T text="Socio · Solo lectura" />
-        <span className="text-muted-foreground">
+        <span className="basis-full text-muted-foreground sm:basis-auto">
           <T text="Puedes consultar la granja; no puedes modificar datos." />
         </span>
       </div>
@@ -384,13 +384,14 @@ function PartnerReadView({ pathname }: { pathname: string }) {
     };
   }, [token, pathname, refresh]);
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-6">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-3xl font-semibold">
+    <div className="mx-auto w-full max-w-6xl space-y-4 p-3 sm:space-y-5 sm:p-6">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <h1 className="break-words text-2xl font-semibold sm:text-3xl">
           <T text={view?.title ?? "Consulta de la granja"} />
         </h1>
         <Button
           variant="outline"
+          className="w-full sm:w-auto"
           onClick={() => setRefresh((value) => value + 1)}
         >
           <T text="Actualizar" />
@@ -456,11 +457,11 @@ function ReadTable({ section }: { section: Section }) {
   }
   return (
     <section className="rounded-lg border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-        <h2 className="font-semibold">
+      <div className="flex flex-col gap-3 border-b p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+        <h2 className="min-w-0 break-words font-semibold">
           <T text={section.title} /> ({rows.length})
         </h2>
-        <label className="text-sm">
+        <label className="flex w-full flex-col gap-1 text-sm sm:w-auto sm:flex-row sm:items-center sm:gap-2">
           <T text="Buscar" />
           <input
             aria-label={`Buscar en ${section.title}`}
@@ -469,7 +470,7 @@ function ReadTable({ section }: { section: Section }) {
               setSearch(event.target.value);
               setPage(1);
             }}
-            className="ml-2 rounded-md border bg-background px-3 py-2"
+            className="min-w-0 rounded-md border bg-background px-3 py-2 sm:ml-2"
           />
         </label>
       </div>
@@ -478,8 +479,8 @@ function ReadTable({ section }: { section: Section }) {
           {error}
         </p>
       )}
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
+      <div className="hidden overflow-x-auto md:block">
+        <table className="w-full min-w-max text-left text-sm">
           <thead>
             <tr>
               {section.columns.map(([key, label]) => (
@@ -515,7 +516,38 @@ function ReadTable({ section }: { section: Section }) {
           </p>
         )}
       </div>
-      <div className="flex justify-end gap-3 border-t p-3">
+      <div className="space-y-2 p-3 md:hidden">
+        {rows.slice((page - 1) * 20, page * 20).map((row, index) => (
+          <article
+            key={String(row.id ?? index)}
+            className="space-y-3 rounded-md border p-3"
+          >
+            <dl className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
+              {section.columns.map(([key, label]) => (
+                <div key={key} className="min-w-0">
+                  <dt className="text-xs font-medium text-muted-foreground">
+                    <T text={label} />
+                  </dt>
+                  <dd className="break-words text-sm">{text(valueAt(row, key))}</dd>
+                </div>
+              ))}
+            </dl>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => void detail(row)}
+            >
+              <T text="Ver detalle" />
+            </Button>
+          </article>
+        ))}
+        {!rows.length && (
+          <p className="p-5 text-center text-sm text-muted-foreground">
+            <T text="No hay registros con estos filtros." />
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-2 border-t p-3 sm:justify-end sm:gap-3">
         <Button
           variant="outline"
           disabled={page <= 1}
@@ -523,7 +555,7 @@ function ReadTable({ section }: { section: Section }) {
         >
           <T text="Anterior" />
         </Button>
-        <span>
+        <span className="px-1 text-sm tabular-nums">
           {page} / {Math.max(1, Math.ceil(rows.length / 20))}
         </span>
         <Button
@@ -540,7 +572,7 @@ function ReadTable({ section }: { section: Section }) {
           if (!open) setSelected(null);
         }}
       >
-        <DialogPopup className="max-h-[85vh] max-w-3xl overflow-y-auto">
+        <DialogPopup className="max-h-[85vh] w-[calc(100vw-2rem)] max-w-3xl overflow-y-auto">
           <DialogTitle>
             <T text="Detalle de consulta" />
           </DialogTitle>
@@ -687,7 +719,7 @@ export function PartnerDocuments() {
     }
   }
   return (
-    <div className="space-y-3 p-4">
+    <div className="space-y-3 p-3 sm:p-4">
       {error && (
         <p role="alert" className="text-destructive">
           {error}
@@ -701,15 +733,19 @@ export function PartnerDocuments() {
       {rows.map((row) => (
         <article
           key={String(row.id)}
-          className="flex items-center justify-between gap-4 rounded-lg border p-4"
+          className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-4"
         >
           <div>
-            <h3 className="font-medium">{text(row.title)}</h3>
+            <h3 className="break-words font-medium">{text(row.title)}</h3>
             <p className="text-sm text-muted-foreground">
               {text(row.description)}
             </p>
           </div>
-          <Button variant="outline" onClick={() => void download(row)}>
+          <Button
+            variant="outline"
+            className="w-full shrink-0 sm:w-auto"
+            onClick={() => void download(row)}
+          >
             <Download />
             <T text="Descargar" />
           </Button>
