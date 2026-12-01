@@ -25,7 +25,21 @@ CREATE PUBLICATION powersync FOR TABLE
   "Novelty",
   "User" (id, "firstName", "secondName", "lastName", email, role, status, "userId", "registerDate", "updateDate");
 
--- Si la publication ya existe, agregá tablas así (correr en Neon):
+-- Bases ya publicadas: agregar Novelty si falta (idempotente).
+-- Sin Novelty en la publication, el alta offline aparece y luego desaparece del listado.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'powersync')
+     AND NOT EXISTS (
+       SELECT 1 FROM pg_publication_tables
+       WHERE pubname = 'powersync' AND schemaname = 'public' AND tablename = 'Novelty'
+     )
+  THEN
+    EXECUTE 'ALTER PUBLICATION powersync ADD TABLE "Novelty"';
+  END IF;
+END $$;
+
+-- Otras tablas (descomentar si faltan en publications viejas):
 -- ALTER PUBLICATION powersync ADD TABLE "Vaccine";
 -- ALTER PUBLICATION powersync ADD TABLE "Vaccination";
 -- ALTER PUBLICATION powersync ADD TABLE "VaccinationDetail";
@@ -35,5 +49,6 @@ CREATE PUBLICATION powersync FOR TABLE
 -- ALTER PUBLICATION powersync ADD TABLE "Calving";
 -- ALTER PUBLICATION powersync ADD TABLE "PregnancyCheck";
 -- ALTER PUBLICATION powersync ADD TABLE "PregnancyLoss";
--- ALTER PUBLICATION powersync ADD TABLE "Novelty";
 -- ALTER PUBLICATION powersync ADD TABLE "User" (id, "firstName", "secondName", "lastName", email, role, status, "userId", "registerDate", "updateDate");
+
+-- Verificar: SELECT tablename FROM pg_publication_tables WHERE pubname = 'powersync' AND tablename = 'Novelty';

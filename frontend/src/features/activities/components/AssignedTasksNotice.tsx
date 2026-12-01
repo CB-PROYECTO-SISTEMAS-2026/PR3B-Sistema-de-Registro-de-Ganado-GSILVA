@@ -2,7 +2,7 @@
 import { useLocale } from "next-intl";
 import { T, useT } from "@/i18n/LanguageProvider";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { listActivities, type Activity, type ActivityPriority } from "../api";
 import { activityToday } from "../dates";
+import { useActivities } from "../hooks/useActivities";
 
 const priorities: Record<ActivityPriority, string> = {
   HIGH: "Alta",
@@ -27,20 +28,50 @@ const priorityOrder: Record<ActivityPriority, number> = {
   LOW: 2,
 };
 
+function mergeMine(remote: Activity[], local: Activity[], userId: string) {
+  const byId = new Map<string, Activity>();
+  for (const item of remote) {
+    if (item.responsibleId === userId) byId.set(item.id, item);
+  }
+  for (const item of local) {
+    if (item.responsibleId !== userId) continue;
+    const current = byId.get(item.id);
+    byId.set(item.id, current ? { ...current, ...item } : item);
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) =>
+      (a.expirationDate?.slice(0, 10) ?? "9999-12-31").localeCompare(
+        b.expirationDate?.slice(0, 10) ?? "9999-12-31",
+      ) || priorityOrder[a.priority] - priorityOrder[b.priority],
+  );
+}
+
 export function AssignedTasksNotice() {
   const locale = useLocale();
   const translate = useT();
   const { token, user } = useAuth();
-  const [tasks, setTasks] = useState<Activity[]>([]);
+  const [remoteTasks, setRemoteTasks] = useState<Activity[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [view, setView] = useState("PENDING");
-  const pendingCount = tasks.filter(task => task.status === "PENDING").length;
-  const visibleTasks = tasks.filter(task => view === "ALL" || task.status === view);
   const seen = useRef(new Set<string>());
   const userId = user?.id;
+  const { activities: localActivities } = useActivities({
+    priority: "",
+    category: "",
+    mine: "true",
+  });
+
+  const tasks = useMemo(
+    () => (userId ? mergeMine(remoteTasks, localActivities, userId) : []),
+    [remoteTasks, localActivities, userId],
+  );
+  const pendingCount = tasks.filter((task) => task.status === "PENDING").length;
+  const visibleTasks = tasks.filter(
+    (task) => view === "ALL" || task.status === view,
+  );
 
   useEffect(() => {
     if (!token || !userId) return;
@@ -65,29 +96,8 @@ export function AssignedTasksNotice() {
       try {
         const items = await listActivities(token!, { mine: "true" });
         if (cancelled) return;
-        const assigned = items.filter(
-          (item) => item.responsibleId === userId,
-        );
-        assigned.sort(
-          (a, b) =>
-            (a.expirationDate?.slice(0, 10) ?? "9999-12-31").localeCompare(
-              b.expirationDate?.slice(0, 10) ?? "9999-12-31",
-            ) || priorityOrder[a.priority] - priorityOrder[b.priority],
-        );
-        setTasks(assigned);
+        setRemoteTasks(items);
         setError(false);
-        if (assigned.some((item) => item.status === "PENDING" && !seen.current.has(item.id))) {
-          setOpen(true);
-          assigned.forEach((item) => seen.current.add(item.id));
-          try {
-            sessionStorage.setItem(
-              storageKey,
-              JSON.stringify([...seen.current]),
-            );
-          } catch {
-            /* Storage is optional. */
-          }
-        }
       } catch {
         if (!cancelled) setError(true);
       } finally {
@@ -114,6 +124,22 @@ export function AssignedTasksNotice() {
       window.removeEventListener("arreo:activities-changed", reload);
     };
   }, [token, userId, refresh]);
+
+  useEffect(() => {
+    if (!userId || tasks.length === 0) return;
+    const storageKey = `arreo:assigned-tasks:${userId}`;
+    const freshPending = tasks.some(
+      (item) => item.status === "PENDING" && !seen.current.has(item.id),
+    );
+    if (!freshPending) return;
+    setOpen(true);
+    tasks.forEach((item) => seen.current.add(item.id));
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify([...seen.current]));
+    } catch {
+      /* Storage is optional. */
+    }
+  }, [tasks, userId]);
 
   return (
     <>
@@ -153,10 +179,43 @@ export function AssignedTasksNotice() {
             <T text="Mis tareas asignadas" />
           </DialogTitle>
           <DialogDescription>
-            Actividades asignadas a tu nombre y su estado actual. El contador muestra solo las pendientes.
+            Actividades asignadas a tu nombre y su estado actual. El contador
+            muestra solo las pendientes.
           </DialogDescription>
-          <div className="mt-4 flex flex-wrap gap-2">{[["PENDING", "Pendientes"], ["COMPLETED", "Completadas"], ["ALL", "Todas"]].map(([value, label]) => <Button key={value} variant={view === value ? "default" : "outline"} onClick={() => setView(value)} aria-pressed={view === value}>{label} ({tasks.filter(task => value === "ALL" || task.status === value).length})</Button>)}</div>
-          {!loading && !error && pendingCount === 0 && tasks.some(task => task.status === "COMPLETED") && <p className="mt-3 text-sm text-muted-foreground">Tienes actividades asignadas que ya figuran como completadas. Puedes consultarlas en Completadas; si hay un error en el registro clínico, usa Corregir registro en Actividades.</p>}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {(
+              [
+                ["PENDING", "Pendientes"],
+                ["COMPLETED", "Completadas"],
+                ["ALL", "Todas"],
+              ] as const
+            ).map(([value, label]) => (
+              <Button
+                key={value}
+                variant={view === value ? "default" : "outline"}
+                onClick={() => setView(value)}
+                aria-pressed={view === value}
+              >
+                {label} (
+                {
+                  tasks.filter(
+                    (task) => value === "ALL" || task.status === value,
+                  ).length
+                }
+                )
+              </Button>
+            ))}
+          </div>
+          {!loading &&
+            !error &&
+            pendingCount === 0 &&
+            tasks.some((task) => task.status === "COMPLETED") && (
+              <p className="mt-3 text-sm text-muted-foreground">
+                Tienes actividades asignadas que ya figuran como completadas.
+                Puedes consultarlas en Completadas; si hay un error en el
+                registro clínico, usa Corregir registro en Actividades.
+              </p>
+            )}
           {loading && (
             <p role="status" className="mt-4 text-sm text-muted-foreground">
               <T text="Consultando tus tareas..." />
@@ -206,7 +265,13 @@ export function AssignedTasksNotice() {
                     className="space-y-2 rounded-lg border p-4"
                   >
                     <h3 className="break-words font-medium">{task.title}</h3>
-                    <p className="text-sm font-semibold">{task.status === "PENDING" ? "Pendiente" : task.status === "COMPLETED" ? "Completada" : "Cancelada"}</p>
+                    <p className="text-sm font-semibold">
+                      {task.status === "PENDING"
+                        ? "Pendiente"
+                        : task.status === "COMPLETED"
+                          ? "Completada"
+                          : "Cancelada"}
+                    </p>
                     {task.description && (
                       <p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">
                         {task.description}
@@ -229,7 +294,15 @@ export function AssignedTasksNotice() {
                           : translate("Sin fecha de expiración")}
                       </span>
                     </div>
-                    <Link href={`/activities#activity-${task.id}`} onClick={() => setOpen(false)} className="inline-block text-sm text-primary">{task.status === "PENDING" ? "Ir a completar actividad" : "Ver actividad"}</Link>
+                    <Link
+                      href={`/activities#activity-${task.id}`}
+                      onClick={() => setOpen(false)}
+                      className="inline-block text-sm text-primary"
+                    >
+                      {task.status === "PENDING"
+                        ? "Ir a completar actividad"
+                        : "Ver actividad"}
+                    </Link>
                   </article>
                 );
               })}

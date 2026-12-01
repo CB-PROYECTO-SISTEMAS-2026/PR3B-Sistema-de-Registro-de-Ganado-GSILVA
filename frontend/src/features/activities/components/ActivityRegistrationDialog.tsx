@@ -143,6 +143,7 @@ export function ActivityRegistrationDialog({
   });
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
@@ -495,11 +496,13 @@ export function ActivityRegistrationDialog({
   }
 
   async function submitAssignment() {
+    if (submittingRef.current) return;
     const category = categoryFromStage(stage);
     if (!category) {
       setError("Selecciona un tipo de actividad.");
       return;
     }
+    submittingRef.current = true;
     setIsSubmitting(true);
     setError(null);
     try {
@@ -537,6 +540,7 @@ export function ActivityRegistrationDialog({
             : "No se pudo asignar la actividad.",
       );
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }

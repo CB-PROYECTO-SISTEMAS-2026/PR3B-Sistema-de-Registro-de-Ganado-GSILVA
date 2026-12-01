@@ -11,7 +11,7 @@ import {
 } from "./ActivityFields";
 import { ActivityStepper, type ActivityWizardStep } from "./ActivityStepper";
 import { PreviewActivityStep } from "./steps/PreviewActivityStep";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { PowerSyncContext } from "@powersync/react";
 import {
   ArrowLeft,
@@ -212,6 +212,7 @@ export function ReproductiveRegistrationDialog({
   const [editingCalfIndex, setEditingCalfIndex] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmArmed, setConfirmArmed] = useState(false);
 
@@ -485,7 +486,8 @@ export function ReproductiveRegistrationDialog({
   }
 
   async function submitAssignment() {
-    if (!recordType) return;
+    if (!recordType || submittingRef.current) return;
+    submittingRef.current = true;
     setIsSubmitting(true);
     setError(null);
     try {
@@ -522,6 +524,7 @@ export function ReproductiveRegistrationDialog({
             : "No se pudo asignar la actividad.",
       );
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }

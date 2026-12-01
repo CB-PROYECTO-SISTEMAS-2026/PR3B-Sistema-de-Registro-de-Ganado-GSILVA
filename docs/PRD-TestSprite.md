@@ -29,7 +29,9 @@
 | Health | `GET {API}/health` → `200` body `{ "status": "ok" }` |
 | FE reachability | `GET {WEB}/api/reachability` → `200` when API up |
 | Locale cookie | `arreo-locale=es-419` or `arreo-locale=en` |
+| Auth presence cookie | After login: `arreo-auth=1`. Unauthenticated `GET /animals` (and other app routes) **redirect to `/login`** (not 404). |
 | Setup guide | [levantar-proyecto.md](levantar-proyecto.md) |
+| Parallel runs | **Do not** run two TestSprite suites against the same farm at once — shared counters/baselines will look blocked/failed. |
 
 **Stack:** Next.js PWA (Serwist) · NestJS + Prisma JWT · PostgreSQL Neon · PowerSync · Stripe · Gemini read-only chat.
 

@@ -89,8 +89,20 @@ export default function NovedadesPage() {
       return true;
     });
   }, [remoteNovelties, filterType, filterFrom, filterTo, filterSearch]);
-  const novelties = useLocal ? local.items : filteredRemote;
-  const loading = useLocal ? local.isLoading : loadingRemote;
+  // Merge REST + SQLite: si PowerSync no baja Novelty (publication vieja),
+  // el listado remoto evita que la UI quede vacía tras el checkpoint.
+  const novelties = useMemo(() => {
+    if (!useLocal) return filteredRemote;
+    const byId = new Map<string, Novelty>();
+    for (const item of filteredRemote) byId.set(item.id, item);
+    for (const item of local.items) byId.set(item.id, item);
+    return Array.from(byId.values()).sort((a, b) =>
+      (b.registerDate ?? "").localeCompare(a.registerDate ?? ""),
+    );
+  }, [useLocal, filteredRemote, local.items]);
+  const loading = useLocal
+    ? local.isLoading && loadingRemote && remoteNovelties.length === 0
+    : loadingRemote;
   const { pageItems, safePage } = paginateItems(
     novelties,
     page,
@@ -106,7 +118,7 @@ export default function NovedadesPage() {
   }, [page, safePage]);
 
   const loadNovelties = async () => {
-    if (useLocal || !token) return;
+    if (!token) return;
     setLoadingRemote(true);
     setError(null);
     try {
@@ -118,7 +130,10 @@ export default function NovedadesPage() {
       setRemoteNovelties(response.items);
     } catch (err) {
       const apiError = err as ApiError;
-      setError(apiError?.message || "Error al cargar las novedades");
+      // Con base local seguimos mostrando SQLite aunque falle el REST.
+      if (!useLocal) {
+        setError(apiError?.message || "Error al cargar las novedades");
+      }
     } finally {
       setLoadingRemote(false);
     }
@@ -126,10 +141,7 @@ export default function NovedadesPage() {
   const loadNoveltiesEffect = useEffectEvent(() => loadNovelties());
 
   useEffect(() => {
-    if (useLocal) {
-      setError(local.error);
-      return;
-    }
+    if (useLocal && local.error) setError(local.error);
     loadNoveltiesEffect();
   }, [token, filterType, filterFrom, filterTo, useLocal, local.error]);
 
@@ -140,7 +152,7 @@ export default function NovedadesPage() {
       return;
     }
 
-    if (!token || useLocal) return;
+    if (!token) return;
 
     let cancelled = false;
     void getNovelty(token, requestedNoveltyId)
@@ -160,7 +172,7 @@ export default function NovedadesPage() {
     return () => {
       cancelled = true;
     };
-  }, [token, requestedNoveltyId, novelties, useLocal]);
+  }, [token, requestedNoveltyId, novelties]);
 
   useEffect(() => {
     if (!highlightedNoveltyId) return;
@@ -191,8 +203,9 @@ export default function NovedadesPage() {
     try {
       if (db) {
         const now = new Date().toISOString();
+        const id = crypto.randomUUID();
         await insertNovelty(db, {
-          id: crypto.randomUUID(),
+          id,
           title: data.title,
           description: data.description ?? null,
           type: data.type,
@@ -202,6 +215,28 @@ export default function NovedadesPage() {
           userId: user.id,
           ownerId: farmIdOf(user),
         });
+        // Optimistic en remoto: si el checkpoint de PowerSync borra la fila
+        // local antes de replicar, el merge con REST/local sigue mostrando.
+        setRemoteNovelties((current) => [
+          {
+            id,
+            title: data.title,
+            description: data.description ?? null,
+            type: data.type,
+            location: data.location ?? null,
+            registerDate: now,
+            updateDate: now,
+            userId: user.id,
+            ownerId: farmIdOf(user),
+            User: {
+              id: user.id,
+              firstName: user.firstName,
+              lastName: user.lastName,
+            },
+          },
+          ...current.filter((item) => item.id !== id),
+        ]);
+        if (token) void loadNovelties();
       } else if (token) {
         await createNovelty(token, data);
         await loadNovelties();

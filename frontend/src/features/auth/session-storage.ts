@@ -1,10 +1,21 @@
 import type { AuthUser } from "./types";
 
 const SESSION_KEY = "arreo.auth.session";
+/** Cookie de presencia para middleware (no lleva el JWT). */
+export const AUTH_PRESENCE_COOKIE = "arreo-auth";
 
 export interface StoredSession {
   accessToken: string | null;
   user: AuthUser;
+}
+
+function setAuthPresenceCookie(present: boolean) {
+  if (typeof document === "undefined") return;
+  if (present) {
+    document.cookie = `${AUTH_PRESENCE_COOKIE}=1; Path=/; SameSite=Lax`;
+    return;
+  }
+  document.cookie = `${AUTH_PRESENCE_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
 function isAuthUser(value: unknown): value is AuthUser {
@@ -38,9 +49,11 @@ export function readStoredSession(): StoredSession | null {
 export function writeStoredSession(session: StoredSession): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  setAuthPresenceCookie(true);
 }
 
 export function clearStoredSession(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(SESSION_KEY);
+  setAuthPresenceCookie(false);
 }
