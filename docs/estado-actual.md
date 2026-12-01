@@ -36,7 +36,9 @@ No existe el valor `ADMIN` en el esquema. En la interfaz, OWNER se muestra como 
 | `WORKER` | Trabajador | Espacio propio: tablero, actividades (sus tareas), reportes propios (solo los que subió), novedades, configuración de cuenta. Corrales / finanzas / novedades extra si el rol personalizado trae `*:read` o `*:write` |
 | `PARTNER` | Socio | Consulta de la granja. No puede crear ni editar. Las URLs `/new` y `/edit` están bloqueadas. El backend rechaza POST, PUT, PATCH y DELETE de un Socio (salvo auth/logout). No envía mensajes al asistente; puede ver el historial del administrador. Ve logros de la granja. No cambia el plan |
 
-**`VETERINARIAN` no debe usarse.** Sigue en el enum Prisma y en algunas pantallas/tests por legado, pero **no tiene ninguna capacidad propia**: el código lo trata igual que `WORKER` (mismos permisos temporales, misma navegación, misma biblioteca de documentos “solo los míos”). Para QA y altas nuevas, usá `WORKER`. No armar casos que dependan de un “rol veterinario” distinto.
+**Altas de personal:** solo el **OWNER** puede crear/editar funcionarios (`POST/PATCH /users`, pantalla `/users`). Roles asignables: **`WORKER`** y **`PARTNER`**. No se puede crear otro `OWNER` ni asignar `VETERINARIAN`.
+
+**`VETERINARIAN` no debe usarse.** Sigue en el enum Prisma y en cuentas legacy, pero **no tiene ninguna capacidad propia** (igual que `WORKER`) y **ya no aparece** en el selector de alta/edición. Para QA y altas nuevas, usá `WORKER`. No armar casos que dependan de un “rol veterinario” distinto.
 
 Permisos configurables de rol personalizado (no cubren todo el sistema): lectura/escritura de **corrales**, **novedades** y **finanzas**. Un rol vacío no hereda permisos por accidente. “Guardia” es un nombre de rol custom sobre `WORKER`, no un valor del enum.
 

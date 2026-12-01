@@ -32,7 +32,6 @@ export class UsersService {
 
   async create(currentUserId: string, dto: CreateUserDto) {
     const ownerId = await this.ownerId(currentUserId);
-    if (dto.role === 'OWNER') throw new ConflictException('No se puede crear otro administrador desde esta cuenta');
     const existing = await this.prisma.user.findUnique({ where: { email: dto.email }, select: { id: true, userId: true, status: true } });
     if (existing && !(existing.userId === ownerId && existing.status === 'INACTIVE')) throw new ConflictException('Ya existe un usuario registrado con ese correo');
     if (dto.customRoleId) await this.assertRoleOwner(dto.customRoleId, ownerId);
@@ -52,9 +51,6 @@ export class UsersService {
   async update(currentUserId: string, id: string, dto: UpdateUserDto) {
     const ownerId = await this.ownerId(currentUserId);
     await this.assertMember(id, ownerId);
-    if (dto.role === 'OWNER') {
-      throw new ConflictException('No se puede asignar el rol Administrador a un funcionario');
-    }
     if (id === ownerId && (dto.role || dto.status)) throw new ConflictException('No se puede cambiar el rol ni el estado del administrador principal');
     if (dto.customRoleId) await this.assertRoleOwner(dto.customRoleId, ownerId);
     try {

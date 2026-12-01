@@ -57,7 +57,9 @@ Arreo is an offline-first PWA for cattle farms. Owners manage animals, pens (cor
 | `WORKER` | Trabajador | Worker | Own tasks/docs; limited modules | No analytics/achievements | Per product rules (staff) |
 | `PARTNER` | Socio | Partner | **Never** | Yes (farm) | **No** (may view owner history) |
 
-**`VETERINARIAN`:** legacy enum only. Behavior = WORKER. **Do not create veterinarian-only tests.**
+**Staff creation (OWNER only):** on `/users`, the role selector offers **only** `WORKER` (Trabajador) and `PARTNER` (Socio). Backend `POST /users` and `PATCH /users/:id` accept only those two roles (`400` for `OWNER` / `VETERINARIAN` / unknown). Non-OWNER callers get `403` via `OwnerGuard` (PARTNER may `GET` list only).
+
+**`VETERINARIAN`:** legacy enum only. Behavior = WORKER. **Not creatable** in UI or API. **Do not create veterinarian-only tests.**
 
 **Farm isolation:** staff `userId` → OWNER. Farm A data never visible to Farm B.
 
@@ -405,8 +407,27 @@ Types: Patrullaje, Intrusión, Incidente, Mantenimiento, Otro.
 
 #### TC-USR-01 Create worker
 - **Given** OWNER_A `/users`  
-- **When** create WORKER with strong password  
+- **When** create WORKER (“Trabajador”) with strong password  
 - **Then** listed; password never shown; can login as worker
+
+#### TC-USR-01b Create partner
+- **Given** OWNER_A `/users`  
+- **When** create PARTNER (“Socio”) with strong password  
+- **Then** listed; can login; all writes blocked
+
+#### TC-USR-01c Role selector options
+- **Given** OWNER_A open “Nuevo funcionario”  
+- **Then** role dropdown shows **only** Trabajador and Socio (no Técnico, no Veterinario, no Administrador)
+
+#### TC-USR-01d Reject legacy / owner role via API
+- **Given** OWNER_A  
+- **When** `POST /users` with `role: "VETERINARIAN"` or `role: "OWNER"`  
+- **Then** `400` validation error
+
+#### TC-USR-01e Non-owner cannot create staff
+- **Given** WORKER_A or PARTNER_A  
+- **When** `POST /users`  
+- **Then** `403`
 
 #### TC-USR-02 Custom role empty
 - **Given** custom role with zero permissions assigned to user  

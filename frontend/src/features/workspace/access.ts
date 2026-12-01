@@ -8,4 +8,9 @@ export function canAccessWorkspace(role: string, pathname: string, permissions?:
   }
   return staffSections.some((section) => pathname === section || pathname.startsWith(`${section}/`));
 }
-export const roleLabels: Record<string, string> = { OWNER: "Administrador", WORKER: "Trabajador", VETERINARIAN: "Veterinario", PARTNER: "Socio" };
+export const roleLabels: Record<string, string> = {
+  OWNER: "Administrador",
+  WORKER: "Trabajador",
+  VETERINARIAN: "Trabajador",
+  PARTNER: "Socio",
+};

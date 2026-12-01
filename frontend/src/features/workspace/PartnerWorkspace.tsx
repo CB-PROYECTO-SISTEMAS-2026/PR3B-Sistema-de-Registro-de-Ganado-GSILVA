@@ -59,7 +59,7 @@ const labels: Record<string, string> = {
   OWNER: "Administrador",
   PARTNER: "Socio",
   WORKER: "Trabajador",
-  VETERINARIAN: "Veterinario",
+  VETERINARIAN: "Trabajador",
 };
 function valueAt(row: Row, path: string): unknown {
   return path

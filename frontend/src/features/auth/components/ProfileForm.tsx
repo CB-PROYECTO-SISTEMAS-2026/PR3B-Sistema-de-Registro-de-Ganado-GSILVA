@@ -14,8 +14,8 @@ const NAME_HINT = "Solo se permiten letras";
 
 const ROLE_LABEL: Record<string, string> = {
   OWNER: "Administrador",
-  WORKER: "Técnico",
-  VETERINARIAN: "Veterinario",
+  WORKER: "Trabajador",
+  VETERINARIAN: "Trabajador",
   PARTNER: "Socio",
 };
 

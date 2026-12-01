@@ -27,10 +27,17 @@ import {
 
 const roleLabels: Record<UserRole, string> = {
   OWNER: "Administrador",
-  WORKER: "Técnico",
-  VETERINARIAN: "Veterinario",
+  WORKER: "Trabajador",
+  // Legacy enum only; shown for existing accounts. Not assignable on create/edit.
+  VETERINARIAN: "Trabajador",
   PARTNER: "Socio",
 };
+
+/** Roles que el OWNER puede asignar al crear o editar funcionarios. */
+const ASSIGNABLE_ROLES: Array<{ value: Exclude<UserRole, "OWNER" | "VETERINARIAN">; label: string }> = [
+  { value: "WORKER", label: "Trabajador" },
+  { value: "PARTNER", label: "Socio" },
+];
 
 const namePattern = /^[\p{L}]+(?:[ '\u2019-][\p{L}]+)*$/u;
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -43,7 +50,7 @@ type FormState = {
   lastName: string;
   email: string;
   password: string;
-  role: Exclude<UserRole, "OWNER">;
+  role: (typeof ASSIGNABLE_ROLES)[number]["value"];
   customRoleId: string;
 };
 
@@ -155,7 +162,10 @@ export default function UsersPage() {
       lastName: user.lastName,
       email: user.email,
       password: "",
-      role: user.role === "OWNER" ? "WORKER" : user.role,
+      role:
+        user.role === "PARTNER"
+          ? "PARTNER"
+          : "WORKER", // OWNER / VETERINARIAN legacy → WORKER
       customRoleId: user.customRoleId ?? "",
     });
     setFieldErrors({});
@@ -510,13 +520,11 @@ export default function UsersPage() {
               value={form.role}
               onChange={(e) => updateField("role", e.target.value)}
             >
-              {Object.entries(roleLabels)
-                .filter(([value]) => value !== "OWNER")
-                .map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {translate(label)}
-                  </option>
-                ))}
+              {ASSIGNABLE_ROLES.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {translate(label)}
+                </option>
+              ))}
             </select>
             <label
               className="mt-3 block text-sm font-medium"

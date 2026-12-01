@@ -1,6 +1,8 @@
 import { apiFetch } from "@/lib/api/client";
 
 export type UserRole = "OWNER" | "WORKER" | "VETERINARIAN" | "PARTNER";
+/** Roles assignable by OWNER when creating/updating farm staff. */
+export type AssignableStaffRole = "WORKER" | "PARTNER";
 
 export interface StaffUser {
   id: string;
@@ -20,7 +22,7 @@ export interface CreateStaffPayload {
   lastName: string;
   email: string;
   password: string;
-  role: UserRole;
+  role: AssignableStaffRole;
   customRoleId?: string | null;
 }
 
@@ -35,7 +37,9 @@ export function createStaff(token: string, payload: CreateStaffPayload) {
 export function updateStaff(
   token: string,
   id: string,
-  payload: Partial<Pick<StaffUser, "firstName" | "secondName" | "lastName" | "email" | "role" | "status" | "customRoleId">>,
+  payload: Partial<
+    Pick<StaffUser, "firstName" | "secondName" | "lastName" | "email" | "status" | "customRoleId">
+  > & { role?: AssignableStaffRole },
 ) {
   return apiFetch<StaffUser>(`/users/${id}`, { method: "PATCH", body: payload, token });
 }
