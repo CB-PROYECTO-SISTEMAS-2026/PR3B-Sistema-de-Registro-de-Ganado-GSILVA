@@ -49,6 +49,7 @@ export abstract class PaymentProvider {
   abstract createPortal(request: PortalRequest): Promise<string>;
   abstract parseWebhook(rawBody: Buffer, signature: string): ProviderEvent;
   abstract getSubscription(subscriptionId: string): Promise<ProviderSubscription>;
+  abstract cancelSubscription(subscriptionId: string): Promise<ProviderSubscription>;
 
   async findLatestCustomerSubscription(_params: {
     customerId: string | null;

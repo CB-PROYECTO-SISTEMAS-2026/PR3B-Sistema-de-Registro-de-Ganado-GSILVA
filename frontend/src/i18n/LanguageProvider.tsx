@@ -369,6 +369,13 @@ function translateDynamicPattern(
   if ((m = text.match(/^Caravana repetida en las filas (.+)$/))) {
     return `Duplicate ear tag in rows ${m[1]}`;
   }
+  if (
+    (m = text.match(
+      /^Mantendrás tu plan (.+) activo hasta el (.+)\. Después pasarás automáticamente al plan gratuito Esencial y no se realizarán nuevos cobros\.$/,
+    ))
+  ) {
+    return `You will keep your ${lookup(m[1])} plan active until ${m[2]}. After that, you will automatically switch to the free Essential plan and no further charges will be made.`;
+  }
 
   return null;
 }

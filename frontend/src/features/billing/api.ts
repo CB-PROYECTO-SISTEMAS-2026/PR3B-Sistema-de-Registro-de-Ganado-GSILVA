@@ -20,3 +20,7 @@ export function openBillingPortal(token: string) {
 export function changePlan(token: string, payload: { planKey: string; billingPeriod: BillingPeriod }) {
   return apiFetch<{ url: string }>("/billing/change-plan", { method: "POST", token, body: payload });
 }
+
+export function cancelSubscription(token: string) {
+  return apiFetch<{ canceled: boolean; endDate: string | null }>("/billing/cancel", { method: "POST", token });
+}

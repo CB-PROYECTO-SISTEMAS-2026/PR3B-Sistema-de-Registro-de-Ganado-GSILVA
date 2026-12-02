@@ -1239,5 +1239,17 @@
   "¿Eliminar corral?": "Delete pen?",
   "El corral": "The pen",
   "se desactivará y dejará de aparecer en el listado.": "will be deactivated and removed from the list.",
-  "El corral se desactivará y dejará de aparecer en el listado.": "The pen will be deactivated and removed from the list."
+  "El corral se desactivará y dejará de aparecer en el listado.": "The pen will be deactivated and removed from the list.",
+  "Cancelar plan": "Cancel plan",
+  "¿Cancelar suscripción?": "Cancel subscription?",
+  "Mantener plan": "Keep plan",
+  "Sí, cancelar plan": "Yes, cancel plan",
+  "Cancelación programada": "Cancellation scheduled",
+  "Tu plan fue actualizado correctamente.": "Your plan was updated successfully.",
+  "Abrimos Stripe en una nueva pestaña. Tu sesión sigue activa aquí y tu plan se actualizará al volver.": "We opened Stripe in a new tab. Your session remains active here and your plan will update when you return.",
+  "Tu suscripción fue cancelada. Mantendrás acceso hasta el final del período actual y luego pasarás al plan Esencial.": "Your subscription has been canceled. You will keep access until the end of the current billing period and then switch to the Essential plan.",
+  "Tu suscripción dejará de renovarse al final del período actual y pasarás automáticamente al plan gratuito Esencial.": "Your subscription will stop renewing at the end of the current period and you will automatically switch to the free Essential plan.",
+  "No se pudo cancelar la suscripción": "Could not cancel the subscription",
+  "No tenés una suscripción activa para cancelar": "You do not have an active subscription to cancel",
+  "Tu suscripción ya está programada para cancelarse al final del período": "Your subscription is already scheduled to be canceled at the end of the period"
 }

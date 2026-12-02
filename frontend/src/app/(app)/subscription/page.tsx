@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import {
+  cancelSubscription,
   changePlan,
   createCheckout,
   openBillingPortal,
@@ -32,6 +33,12 @@ import type {
   PlanFeature,
   UsageItem,
 } from "@/features/billing/types";
+import {
+  Dialog,
+  DialogDescription,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ApiError } from "@/lib/api/client";
 
 type PeriodView = "month" | "year";
@@ -157,23 +164,90 @@ export default function SubscriptionPage() {
   const [period, setPeriod] = useState<PeriodView>("month");
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
+  const [isCanceling, setIsCanceling] = useState(false);
+  const [awaitingStripeReturn, setAwaitingStripeReturn] = useState(false);
   const checkout = useCheckoutResult(refresh, Boolean(summary?.subscription));
 
-  const redirect = async (
+  useEffect(() => {
+    if (!awaitingStripeReturn) return;
+    const syncOnReturn = () => {
+      if (document.visibilityState === "hidden") return;
+      refresh();
+    };
+    window.addEventListener("focus", syncOnReturn);
+    document.addEventListener("visibilitychange", syncOnReturn);
+    return () => {
+      window.removeEventListener("focus", syncOnReturn);
+      document.removeEventListener("visibilitychange", syncOnReturn);
+    };
+  }, [awaitingStripeReturn, refresh]);
+
+  const openStripeInNewTab = async (
     action: string,
     request: (token: string) => Promise<{ url: string }>,
   ) => {
     if (!token) return;
     setPendingAction(action);
     setCheckoutError(null);
+    setStatusNotice(null);
+
+    // Abrimos la pestaña de forma síncrona dentro del clic para que el navegador no la bloquee.
+    const stripeTab = window.open("about:blank", "_blank");
     try {
       const { url } = await request(token);
-      window.location.assign(url);
+
+      // Si el backend aplicó el cambio directamente y devolvió la URL local de retorno,
+      // cerramos la pestaña temporal y actualizamos la vista aquí mismo.
+      if (url.startsWith(window.location.origin)) {
+        if (stripeTab && !stripeTab.closed) stripeTab.close();
+        setStatusNotice("Tu plan fue actualizado correctamente.");
+        refresh();
+        return;
+      }
+
+      if (stripeTab && !stripeTab.closed) {
+        stripeTab.location.href = url;
+        stripeTab.focus();
+      } else {
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
+      setAwaitingStripeReturn(true);
+      setStatusNotice(
+        "Abrimos Stripe en una nueva pestaña. Tu sesión sigue activa aquí y tu plan se actualizará al volver.",
+      );
     } catch (err) {
+      if (stripeTab && !stripeTab.closed) stripeTab.close();
       setCheckoutError(
         err instanceof ApiError ? err.message : "No se pudo abrir Stripe",
       );
+    } finally {
       setPendingAction(null);
+    }
+  };
+
+  const handleConfirmCancel = async () => {
+    if (!token) return;
+    setIsCanceling(true);
+    setCheckoutError(null);
+    setStatusNotice(null);
+    try {
+      await cancelSubscription(token);
+      setIsCancelDialogOpen(false);
+      setStatusNotice(
+        "Tu suscripción fue cancelada. Mantendrás acceso hasta el final del período actual y luego pasarás al plan Esencial.",
+      );
+      refresh();
+    } catch (err) {
+      setCheckoutError(
+        err instanceof ApiError
+          ? err.message
+          : "No se pudo cancelar la suscripción",
+      );
+      setIsCancelDialogOpen(false);
+    } finally {
+      setIsCanceling(false);
     }
   };
 
@@ -183,9 +257,16 @@ export default function SubscriptionPage() {
       billingPeriod: toBillingPeriod(period),
     };
     if (!summary?.subscription)
-      return redirect(plan.key, (value) => createCheckout(value, payload));
-    if (plan.isFree) return redirect(plan.key, openBillingPortal);
-    return redirect(plan.key, (value) => changePlan(value, payload));
+      return openStripeInNewTab(plan.key, (value) =>
+        createCheckout(value, payload),
+      );
+    if (plan.isFree) {
+      if (!summary.subscription.cancelAtPeriodEnd) {
+        setIsCancelDialogOpen(true);
+      }
+      return;
+    }
+    return openStripeInNewTab(plan.key, (value) => changePlan(value, payload));
   };
 
   if (user?.role !== "OWNER")
@@ -221,6 +302,22 @@ export default function SubscriptionPage() {
           onClose={checkout.dismiss}
         />
       )}
+      {statusNotice && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/40 bg-primary/5 p-4 text-sm animate-in fade-in slide-in-from-top-2 duration-300 motion-reduce:animate-none">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" />
+            <span>{translate(statusNotice)}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setStatusNotice(null)}
+            aria-label={translate("Cerrar")}
+            className="text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       {checkoutError && (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive animate-in fade-in slide-in-from-top-2 duration-300 motion-reduce:animate-none">
           <span>{translate(checkoutError)}</span>
@@ -254,8 +351,10 @@ export default function SubscriptionPage() {
             <CurrentPlan
               summary={summary}
               isManaging={pendingAction === "portal"}
-              isDisabled={pendingAction !== null}
-              onManage={() => redirect("portal", openBillingPortal)}
+              isCanceling={isCanceling}
+              isDisabled={pendingAction !== null || isCanceling}
+              onManage={() => openStripeInNewTab("portal", openBillingPortal)}
+              onCancel={() => setIsCancelDialogOpen(true)}
             />
             <section className="space-y-4">
               <div
@@ -282,8 +381,11 @@ export default function SubscriptionPage() {
                     subscriptionPeriod={
                       summary.subscription?.billingPeriod ?? null
                     }
+                    cancelAtPeriodEnd={Boolean(
+                      summary.subscription?.cancelAtPeriodEnd,
+                    )}
                     isPending={pendingAction === plan.key}
-                    isDisabled={pendingAction !== null}
+                    isDisabled={pendingAction !== null || isCanceling}
                     onSelect={() => selectPlan(plan)}
                     index={index}
                   />
@@ -299,6 +401,44 @@ export default function SubscriptionPage() {
           </>
         )
       )}
+
+      <Dialog open={isCancelDialogOpen} onOpenChange={setIsCancelDialogOpen}>
+        <DialogPopup className="max-w-md">
+          <DialogTitle>
+            <T text="¿Cancelar suscripción?" />
+          </DialogTitle>
+          <DialogDescription>
+            {summary?.subscription?.endDate
+              ? translate(
+                  `Mantendrás tu plan ${summary.plan.name} activo hasta el ${formatDate(summary.subscription.endDate)}. Después pasarás automáticamente al plan gratuito Esencial y no se realizarán nuevos cobros.`,
+                )
+              : translate(
+                  "Tu suscripción dejará de renovarse al final del período actual y pasarás automáticamente al plan gratuito Esencial.",
+                )}
+          </DialogDescription>
+          <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={isCanceling}
+              onClick={() => setIsCancelDialogOpen(false)}
+              className="h-9 rounded-md border px-4 text-sm font-medium transition-colors hover:bg-muted disabled:opacity-60"
+            >
+              <T text="Mantener plan" />
+            </button>
+            <button
+              type="button"
+              disabled={isCanceling}
+              onClick={() => void handleConfirmCancel()}
+              className="flex h-9 items-center justify-center gap-2 rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:opacity-60"
+            >
+              {isCanceling && <Loader2 className="h-4 w-4 animate-spin" />}
+              {isCanceling
+                ? translate("Cancelando...")
+                : translate("Sí, cancelar plan")}
+            </button>
+          </div>
+        </DialogPopup>
+      </Dialog>
     </div>
   );
 }
@@ -383,13 +523,17 @@ function LoadingSkeleton() {
 function CurrentPlan({
   summary,
   isManaging,
+  isCanceling,
   isDisabled,
   onManage,
+  onCancel,
 }: {
   summary: BillingSummary;
   isManaging: boolean;
+  isCanceling: boolean;
   isDisabled: boolean;
   onManage: () => void;
+  onCancel: () => void;
 }) {
   const translate = useT();
   const { plan, subscription, usage } = summary;
@@ -463,21 +607,40 @@ function CurrentPlan({
               : translate("Sin datos de facturación configurados")}
           </span>
           {subscription && (
-            <button
-              type="button"
-              onClick={onManage}
-              disabled={isDisabled}
-              className="flex h-9 w-full items-center justify-center gap-2 rounded-md border px-3 text-xs font-medium transition-all hover:bg-muted active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:text-sm motion-reduce:transition-none"
-            >
-              {isManaging ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ExternalLink className="h-4 w-4" />
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+              {!subscription.cancelAtPeriodEnd && (
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  disabled={isDisabled}
+                  className="flex h-9 w-full items-center justify-center gap-2 rounded-md border border-destructive/40 px-3 text-xs font-medium text-destructive transition-all hover:bg-destructive/10 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:text-sm motion-reduce:transition-none"
+                >
+                  {isCanceling ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <XCircle className="h-4 w-4" />
+                  )}
+                  {isCanceling
+                    ? translate("Cancelando...")
+                    : translate("Cancelar plan")}
+                </button>
               )}
-              {isManaging
-                ? translate("Abriendo Stripe…")
-                : translate("Administrar suscripción")}
-            </button>
+              <button
+                type="button"
+                onClick={onManage}
+                disabled={isDisabled}
+                className="flex h-9 w-full items-center justify-center gap-2 rounded-md border px-3 text-xs font-medium transition-all hover:bg-muted active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:text-sm motion-reduce:transition-none"
+              >
+                {isManaging ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ExternalLink className="h-4 w-4" />
+                )}
+                {isManaging
+                  ? translate("Abriendo Stripe…")
+                  : translate("Administrar suscripción")}
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -594,6 +757,7 @@ function PlanCard({
   period,
   isCurrent,
   subscriptionPeriod,
+  cancelAtPeriodEnd,
   isPending,
   isDisabled,
   onSelect,
@@ -603,6 +767,7 @@ function PlanCard({
   period: PeriodView;
   isCurrent: boolean;
   subscriptionPeriod: BillingPeriod | null;
+  cancelAtPeriodEnd: boolean;
   isPending: boolean;
   isDisabled: boolean;
   onSelect: () => void;
@@ -619,17 +784,20 @@ function PlanCard({
   const hasSubscription = subscriptionPeriod !== null;
   const isActiveChoice =
     isCurrent && (plan.isFree || subscriptionPeriod === viewPeriod);
-  const canSelect = !isActiveChoice;
+  const isScheduledFree = plan.isFree && hasSubscription && cancelAtPeriodEnd;
+  const canSelect = !isActiveChoice && !isScheduledFree;
   const isPrimary = canSelect && !plan.isFree;
   const buttonLabel = isActiveChoice
     ? "Plan actual"
-    : !hasSubscription
-      ? `Elegir ${translate(plan.name)}`
-      : plan.isFree
-        ? "Volver a Esencial"
-        : isCurrent
-          ? `Cambiar a ${viewPeriod === "YEARLY" ? "anual" : "mensual"}`
-          : `Cambiar a ${translate(plan.name)}`;
+    : isScheduledFree
+      ? "Cancelación programada"
+      : !hasSubscription
+        ? `Elegir ${translate(plan.name)}`
+        : plan.isFree
+          ? "Volver a Esencial"
+          : isCurrent
+            ? `Cambiar a ${viewPeriod === "YEARLY" ? "anual" : "mensual"}`
+            : `Cambiar a ${translate(plan.name)}`;
 
   return (
     <article

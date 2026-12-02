@@ -20,5 +20,7 @@ export class SubscriptionController {
 
   @Post('change-plan') @UseGuards(JwtAuthGuard) changePlan(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateSubscriptionDto) { return this.service.changePlan(user, dto); }
 
+  @Post('cancel') @UseGuards(JwtAuthGuard) cancel(@CurrentUser() user: AuthenticatedUser) { return this.service.cancel(user); }
+
   @Post('webhook') @HttpCode(200) webhook(@Req() req: RawBodyRequest<Request>, @Headers('stripe-signature') signature?: string) { return this.service.handleWebhook(req.rawBody, signature); }
 }
