@@ -44,11 +44,12 @@ export type ChatStreamEvent =
     }
   | { type: 'error'; message: string; status?: number };
 
-/** gemini-2.0-flash ya no existe. 3.8-flash suele devolver 503 por demanda; 3.6-flash es el estable. */
+/** Prioriza velocidad (demo): Lite primero; alias Lite y Flash como respaldo si hay 503/429. */
 const GEMINI_MODELS = [
-  process.env.GEMINI_MODEL?.trim() || 'gemini-3.6-flash',
-  'gemini-3.6-flash',
-  'gemini-3.8-flash',
+  process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3.5-flash',
 ].filter((model, index, all) => model && all.indexOf(model) === index);
 
 const SYSTEM_INSTRUCTION = `Eres el asistente de Arreo, un sistema de registro de ganado.
@@ -423,7 +424,8 @@ export class ChatService {
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
             tools: [{ functionDeclarations: this.tools.declarations }],
-            generationConfig: { thinkingConfig: { thinkingLevel: 'low' } },
+            // Minimal thinking = menos latencia (demo prioriza velocidad).
+            generationConfig: { thinkingConfig: { thinkingLevel: 'minimal' } },
             contents,
           }),
         },
