@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -61,7 +61,7 @@ const SERIES_COLORS = [
 function chartTitle(type: ReportType, translate: (value: string) => string) {
   if (type === "evolution") return translate("Peso promedio por mes (kg)");
   if (type === "ranking") return translate("Diez mayores pesos (kg)");
-  if (type === "weighting") return translate("Peso promedio mensual (kg)");
+  if (type === "weighting") return translate("Peso promedio por animal (kg)");
   return translate("Resumen de registros");
 }
 
@@ -72,13 +72,21 @@ function chartDescription(
   translate: (value: string) => string,
 ) {
   const period = `${from} ${translate("al")} ${to}`;
-  if (type === "evolution" || type === "weighting") {
+  if (type === "evolution") {
     return `${translate("Promedio del período")}: ${period}`;
+  }
+  if (type === "weighting") {
+    return `${translate("Comparativa de todos los animales pesados")}: ${period}`;
   }
   if (type === "ranking") {
     return `${translate("Comparativa dentro del período")}: ${period}`;
   }
   return `${translate("Distribución del período")}: ${period}`;
+}
+
+function defaultChartStyle(type: ReportType): ChartStyle {
+  if (type === "weighting" || type === "ranking") return "bar";
+  return "area";
 }
 
 interface ReportSeriesChartProps {
@@ -89,7 +97,13 @@ interface ReportSeriesChartProps {
 export function ReportSeriesChart({ report, locale }: ReportSeriesChartProps) {
   const translate = useT();
   const gradientId = useId().replace(/:/g, "");
-  const [chartStyle, setChartStyle] = useState<ChartStyle>("area");
+  const [chartStyle, setChartStyle] = useState<ChartStyle>(() =>
+    defaultChartStyle(report.type),
+  );
+
+  useEffect(() => {
+    setChartStyle(defaultChartStyle(report.type));
+  }, [report.type]);
 
   const seriesLabel = useMemo(() => {
     if (report.type === "evolution" || report.type === "weighting") {
