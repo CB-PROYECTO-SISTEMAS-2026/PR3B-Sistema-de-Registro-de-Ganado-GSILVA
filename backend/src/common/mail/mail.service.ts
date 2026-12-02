@@ -2,6 +2,46 @@ import { Injectable, Logger } from '@nestjs/common';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { env } from '../../config/env.config';
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeResetUrl(rawUrl: string): string {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('URL de restablecimiento con protocolo no permitido.');
+  }
+  return parsed.toString();
+}
+
+const DEFAULT_PUBLIC_LOGO_URL =
+  'https://sistema-de-registro-ganado.onrender.com/logo.png';
+
+function resolvePublicLogoUrl(): string {
+  if (env.mailLogoUrl) return env.mailLogoUrl;
+  if (env.renderExternalUrl) {
+    return `${env.renderExternalUrl.replace(/\/+$/, '')}/logo.png`;
+  }
+  try {
+    const parsed = new URL(env.frontendUrl);
+    if (
+      parsed.protocol === 'https:' &&
+      parsed.hostname !== 'localhost' &&
+      parsed.hostname !== '127.0.0.1'
+    ) {
+      return `${parsed.origin}/arreo-logo-mail.png`;
+    }
+  } catch {
+    // fallback below
+  }
+  return DEFAULT_PUBLIC_LOGO_URL;
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -17,37 +57,51 @@ export class MailService {
     resetUrl: string,
     firstName?: string,
   ): Promise<void> {
-    const subject = 'Recupera tu contraseña — Arreo';
-    const greeting = firstName?.trim() ? `Hola, ${firstName.trim()}:` : 'Hola:';
+    const safeUrl = sanitizeResetUrl(resetUrl);
+    const subject = 'Restablecimiento de contraseña — Arreo';
+    const cleanName = firstName?.trim();
+    const greeting = cleanName ? `Hola, ${cleanName}:` : 'Hola:';
+    const safeGreeting = escapeHtml(greeting);
+    const safeTo = escapeHtml(to).replace(/@/g, '&#8203;@').replace(/\./g, '&#8203;.');
+    const safeHref = escapeHtml(safeUrl);
+    const logoUrl = resolvePublicLogoUrl();
     const year = new Date().getFullYear();
+
+    const logoMarkHtml = `<td width="56" valign="middle" style="padding-right:14px;">
+                        <img src="${escapeHtml(logoUrl)}" alt="Arreo" width="46" height="46" style="display:block;width:46px;height:46px;border:0;border-radius:10px;" />
+                      </td>`;
 
     const html = `<!DOCTYPE html>
 <html lang="es">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${subject}</title>
+    <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
+    <title>${escapeHtml(subject)}</title>
   </head>
-  <body style="margin:0;padding:0;background-color:#f8f8f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#20382b;-webkit-font-smoothing:antialiased;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8f8f2;padding:40px 16px;">
+  <body style="margin:0;padding:0;background-color:#f2f5f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1b2a22;-webkit-font-smoothing:antialiased;">
+    <!-- Preheader -->
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">
+      Solicitud para restablecer la contraseña de tu cuenta en Arreo. Enlace válido por 30 minutos.
+    </div>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f2f5f2;padding:40px 16px;">
       <tr>
         <td align="center">
-          <!-- Main Card -->
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background-color:#ffffff;border:1px solid #dce5d5;border-radius:16px;overflow:hidden;box-shadow:0 12px 32px rgba(20,36,27,0.06);">
-            <!-- Brand Header -->
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background-color:#ffffff;border:1px solid #dce5de;border-radius:16px;overflow:hidden;">
+            <!-- Header -->
             <tr>
-              <td style="background:linear-gradient(135deg,#14241b 0%,#20382b 100%);padding:32px 36px;text-align:left;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+              <td style="background-color:#14241b;padding:26px 36px;border-bottom:4px solid #4c7c58;">
+                <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
                   <tr>
-                    <td>
-                      <span style="display:inline-block;background-color:rgba(217,237,148,0.14);border:1px solid rgba(217,237,148,0.32);color:#d9ed94;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;padding:5px 12px;border-radius:999px;">
-                        SEGURIDAD DE CUENTA
-                      </span>
-                      <h1 style="margin:14px 0 0 0;font-size:28px;line-height:1.15;font-weight:800;letter-spacing:0.06em;color:#f8f8f2;">
-                        ARREO
-                      </h1>
-                      <p style="margin:4px 0 0 0;font-size:13px;color:#b8ccb9;letter-spacing:0.01em;">
-                        Sistema inteligente de registro y gestión ganadera
+                    ${logoMarkHtml}
+                    <td valign="middle">
+                      <p style="margin:0;font-size:24px;line-height:1.1;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">
+                        arreo<span style="color:#d9ed94;">.</span>
+                      </p>
+                      <p style="margin:4px 0 0 0;font-size:12.5px;line-height:1.4;color:#b8ccb9;letter-spacing:0.01em;">
+                        Gestión Ganadera &middot; Seguridad de cuenta
                       </p>
                     </td>
                   </tr>
@@ -55,39 +109,45 @@ export class MailService {
               </td>
             </tr>
 
-            <!-- Body Content -->
+            <!-- Body -->
             <tr>
               <td style="padding:36px 36px 32px 36px;">
-                <p style="margin:0 0 12px 0;font-size:16px;font-weight:600;color:#20382b;">
-                  ${greeting}
+                <p style="margin:0 0 8px 0;font-size:14px;line-height:1.5;font-weight:600;color:#4c7c58;">
+                  ${safeGreeting}
                 </p>
-                <h2 style="margin:0 0 16px 0;font-size:22px;line-height:1.3;font-weight:700;color:#14241b;">
-                  Restablece tu contraseña de acceso
-                </h2>
-                <p style="margin:0 0 28px 0;font-size:15px;line-height:1.65;color:#4a6152;">
-                  Recibimos una solicitud para cambiar la contraseña de tu cuenta en <strong>Arreo</strong> asociada al correo <span style="color:#20382b;font-weight:600;">${to}</span>. Pulsa el siguiente botón para elegir una nueva contraseña segura:
+                <h1 style="margin:0 0 16px 0;font-size:22px;line-height:1.3;font-weight:700;color:#14241b;letter-spacing:-0.01em;">
+                  Restablece tu contraseña
+                </h1>
+                <p style="margin:0 0 28px 0;font-size:15px;line-height:1.65;color:#42574b;">
+                  Recibimos una solicitud para cambiar la contraseña de tu cuenta en <strong>Arreo</strong> asociada a <strong style="color:#14241b;">${safeTo}</strong>. Haz clic en el botón de abajo para crear una nueva contraseña.
                 </p>
 
                 <!-- CTA Button -->
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 28px 0;">
                   <tr>
                     <td align="center">
-                      <a href="${resetUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#20382b;color:#f8f8f2;font-size:15px;font-weight:700;text-decoration:none;padding:15px 34px;border-radius:10px;border:1px solid #14241b;box-shadow:0 4px 14px rgba(32,56,43,0.18);">
-                        Crear nueva contraseña &rarr;
-                      </a>
+                      <table role="presentation" cellpadding="0" cellspacing="0">
+                        <tr>
+                          <td align="center" bgcolor="#1b3526" style="border-radius:10px;">
+                            <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:15px 36px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;letter-spacing:0.01em;">
+                              Restablecer contraseña
+                            </a>
+                          </td>
+                        </tr>
+                      </table>
                     </td>
                   </tr>
                 </table>
 
-                <!-- Info Box -->
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f7ee;border:1px solid #dce5d5;border-left:4px solid #587848;border-radius:10px;margin:0;">
+                <!-- Security Notice -->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f6f9f6;border:1px solid #e1eae3;border-left:3px solid #4c7c58;border-radius:8px;margin:0;">
                   <tr>
                     <td style="padding:16px 18px;">
-                      <p style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#20382b;">
-                        ⏱ Enlace válido por 30 minutos
+                      <p style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#14241b;">
+                        Enlace válido por 30 minutos &middot; Un solo uso
                       </p>
-                      <p style="margin:0;font-size:13px;line-height:1.55;color:#4a6152;">
-                        Por motivos de seguridad, esta solicitud caduca automáticamente en 30 minutos y solo puede utilizarse una vez. Si no solicitaste este cambio, puedes ignorar este mensaje con tranquilidad: tu contraseña actual seguirá protegida.
+                      <p style="margin:0;font-size:13px;line-height:1.6;color:#4a6152;">
+                        Si no solicitaste este cambio, puedes ignorar este mensaje con tranquilidad: tu contraseña actual seguirá intacta. Arreo nunca te pedirá tu contraseña por correo ni por teléfono.
                       </p>
                     </td>
                   </tr>
@@ -95,14 +155,14 @@ export class MailService {
               </td>
             </tr>
 
-            <!-- Card Footer -->
+            <!-- Footer -->
             <tr>
-              <td style="padding:22px 36px;background-color:#f4f6ed;border-top:1px solid #dce5d5;text-align:center;">
-                <p style="margin:0 0 4px 0;font-size:13px;font-weight:700;color:#20382b;">
-                  Arreo &middot; Gestión Ganadera en Campo y Nube
+              <td style="padding:20px 36px;background-color:#f8faf8;border-top:1px solid #e4ece6;text-align:center;">
+                <p style="margin:0 0 4px 0;font-size:12px;line-height:1.5;color:#5e7266;">
+                  Este es un correo automático de seguridad. Por favor, no respondas a este mensaje.
                 </p>
-                <p style="margin:0;font-size:12px;line-height:1.5;color:#637868;">
-                  &copy; ${year} Arreo. Todos los derechos reservados.
+                <p style="margin:0;font-size:11.5px;line-height:1.5;color:#829489;">
+                  &copy; ${year} Arreo &middot; Gestión Ganadera
                 </p>
               </td>
             </tr>
@@ -116,19 +176,25 @@ export class MailService {
     const text = [
       greeting,
       '',
-      'Recibimos una solicitud para restablecer la contraseña de tu cuenta en Arreo.',
+      `Recibimos una solicitud para restablecer la contraseña de tu cuenta en Arreo (${to}).`,
       '',
-      `Para crear una nueva contraseña, abre este enlace (válido por 30 minutos):`,
-      resetUrl,
+      'Para crear una nueva contraseña, abre este enlace (válido por 30 minutos y de un solo uso):',
+      safeUrl,
       '',
-      'Si no realizaste esta solicitud, puedes ignorar este correo.',
+      'Si no realizaste esta solicitud, puedes ignorar este correo: tu cuenta sigue protegida.',
+      'Arreo nunca te pedirá tu contraseña por correo ni por teléfono.',
       '',
-      '— Equipo Arreo',
+      '— Equipo de Seguridad de Arreo',
     ].join('\n');
+
+    if (env.brevoApiKey) {
+      await this.sendWithBrevo({ to, subject, text, html });
+      return;
+    }
 
     if (this.gmailTransporter) {
       await this.gmailTransporter.sendMail({
-        from: `"Arreo — Gestión Ganadera" <${env.gmailUser}>`,
+        from: `"Arreo" <${env.gmailUser}>`,
         to,
         subject,
         text,
@@ -138,7 +204,48 @@ export class MailService {
     }
 
     this.logger.warn(
-      `Ningún proveedor de correo configurado. Link de reset para ${to}: ${resetUrl}`,
+      `Ningún proveedor de correo configurado. Link de reset para ${to}: ${safeUrl}`,
     );
+  }
+
+  private async sendWithBrevo(payload: {
+    to: string;
+    subject: string;
+    text: string;
+    html: string;
+  }): Promise<void> {
+    const senderEmail = env.mailFrom;
+    if (!senderEmail) {
+      throw new Error(
+        'BREVO_API_KEY está configurada pero falta MAIL_FROM (o GMAIL_USER) con el correo remitente verificado en Brevo.',
+      );
+    }
+
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'api-key': env.brevoApiKey!,
+      },
+      body: JSON.stringify({
+        sender: {
+          name: 'Arreo',
+          email: senderEmail,
+        },
+        to: [{ email: payload.to }],
+        subject: payload.subject,
+        htmlContent: payload.html,
+        textContent: payload.text,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.text();
+      this.logger.error(
+        `Error enviando correo con Brevo (${response.status}): ${errorBody}`,
+      );
+      throw new Error(`Brevo API error (${response.status}): ${errorBody}`);
+    }
   }
 }

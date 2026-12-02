@@ -1,5 +1,9 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Header, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { AppService } from './app.service';
+import { ARREO_LOGO_PNG_BASE64 } from './common/mail/arreo-logo';
+
+const LOGO_PNG_BUFFER = Buffer.from(ARREO_LOGO_PNG_BASE64, 'base64');
 
 @Controller()
 export class AppController {
@@ -14,5 +18,13 @@ export class AppController {
   @Get('health')
   health() {
     return { status: 'ok' };
+  }
+
+  /** Público: logo PNG para correos transaccionales (Gmail/Outlook bloquean SVG). */
+  @Get('logo.png')
+  @Header('Content-Type', 'image/png')
+  @Header('Cache-Control', 'public, max-age=86400')
+  logo(@Res() res: Response) {
+    res.send(LOGO_PNG_BUFFER);
   }
 }

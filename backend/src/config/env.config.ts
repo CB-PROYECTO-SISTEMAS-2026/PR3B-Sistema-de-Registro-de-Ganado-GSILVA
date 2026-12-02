@@ -29,8 +29,13 @@ export const env = {
     process.env.JWT_EXPIRES_IN ??
     '7d') as StringValue,
 
-  gmailUser: process.env.GMAIL_USER || undefined,
-  gmailAppPassword: process.env.GMAIL_APP_PASSWORD || undefined,
+  brevoApiKey: process.env.BREVO_API_KEY?.trim() || undefined,
+  mailFrom: (process.env.MAIL_FROM ?? process.env.GMAIL_USER)?.trim() || undefined,
+  mailLogoUrl: process.env.MAIL_LOGO_URL?.trim() || undefined,
+  renderExternalUrl: process.env.RENDER_EXTERNAL_URL?.trim() || undefined,
+
+  gmailUser: process.env.GMAIL_USER?.trim() || undefined,
+  gmailAppPassword: process.env.GMAIL_APP_PASSWORD?.trim() || undefined,
 
   stripeSecretKey: process.env.STRIPE_SECRET_KEY?.trim() || undefined,
   stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET?.trim() || undefined,
