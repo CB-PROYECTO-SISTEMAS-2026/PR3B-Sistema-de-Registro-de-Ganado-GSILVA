@@ -61,7 +61,7 @@ const SERIES_COLORS = [
 function chartTitle(type: ReportType, translate: (value: string) => string) {
   if (type === "evolution") return translate("Peso promedio por mes (kg)");
   if (type === "ranking") return translate("Diez mayores pesos (kg)");
-  if (type === "weighting") return translate("Peso promedio por animal (kg)");
+  if (type === "weighting") return translate("Último peso por animal (kg)");
   return translate("Resumen de registros");
 }
 
@@ -76,7 +76,7 @@ function chartDescription(
     return `${translate("Promedio del período")}: ${period}`;
   }
   if (type === "weighting") {
-    return `${translate("Comparativa de todos los animales pesados")}: ${period}`;
+    return `${translate("Último peso registrado de cada animal")}: ${period}`;
   }
   if (type === "ranking") {
     return `${translate("Comparativa dentro del período")}: ${period}`;

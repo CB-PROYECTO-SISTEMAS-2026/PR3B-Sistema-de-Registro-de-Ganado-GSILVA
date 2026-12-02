@@ -72,46 +72,48 @@ export class AnalyticsService {
           Weighting: complete,
           OR: [{ date: period.dates }, { date: null, Weighting: { date: period.dates } }],
         },
-        select: { animalId: true, weight: true, date: true, Animal: { select: { tag: true, name: true } }, Weighting: { select: { date: true } } },
+        select: { id: true, animalId: true, weight: true, date: true, Animal: { select: { tag: true, name: true } }, Weighting: { select: { date: true } } },
         orderBy: { id: 'asc' },
       });
       const evolution = weightEvolution(samples);
       const gains = evolution.filter((item) => item.gain !== null);
       if (query.type === 'weighting') {
-        const byAnimal = new Map<string, { tag: string; name: string; sum: number; count: number; lastWeight: number; lastDate: string }>();
+        const byAnimal = new Map<string, { tag: string; name: string; lastWeight: number; lastDate: string; lastId: number }>();
         for (const sample of samples) {
           const sampleDate = day(sample.date ?? sample.Weighting.date);
-          const current = byAnimal.get(sample.animalId) ?? {
-            tag: sample.Animal.tag,
-            name: sample.Animal.name ?? '',
-            sum: 0,
-            count: 0,
-            lastWeight: sample.weight,
-            lastDate: sampleDate,
-          };
-          current.sum += sample.weight;
-          current.count += 1;
-          if (sampleDate >= current.lastDate) {
-            current.lastDate = sampleDate;
-            current.lastWeight = sample.weight;
+          const current = byAnimal.get(sample.animalId);
+          // Último pesaje del animal en el período (fecha más reciente; si empata, el id más alto).
+          if (
+            !current ||
+            sampleDate > current.lastDate ||
+            (sampleDate === current.lastDate && sample.id > current.lastId)
+          ) {
+            byAnimal.set(sample.animalId, {
+              tag: sample.Animal.tag,
+              name: sample.Animal.name ?? '',
+              lastWeight: sample.weight,
+              lastDate: sampleDate,
+              lastId: sample.id,
+            });
           }
-          byAnimal.set(sample.animalId, current);
         }
+        const animals = [...byAnimal.values()];
+        const totalWeight = animals.reduce((sum, item) => sum + item.lastWeight, 0);
         report.metrics = [
           { label: 'Pesajes registrados', value: samples.length },
           { label: 'Animales pesados', value: byAnimal.size },
-          { label: 'Peso promedio', value: samples.length ? round(samples.reduce((sum, sample) => sum + sample.weight, 0) / samples.length) : 0, unit: 'kg' },
-          { label: 'Peso máximo', value: samples.length ? Math.max(...samples.map((sample) => sample.weight)) : 0, unit: 'kg' },
+          { label: 'Peso total', value: round(totalWeight), unit: 'kg' },
+          { label: 'Peso máximo', value: animals.length ? Math.max(...animals.map((item) => item.lastWeight)) : 0, unit: 'kg' },
         ];
         columns([['date', 'Fecha'], ['tag', 'Caravana'], ['name', 'Nombre'], ['weight', 'Peso (kg)']]);
         report.rows = samples.map((sample) => ({ date: day(sample.date ?? sample.Weighting.date), tag: sample.Animal.tag, name: sample.Animal.name, weight: sample.weight }));
-        report.series = [...byAnimal.values()]
+        report.series = animals
           .sort((a, b) => b.lastWeight - a.lastWeight || a.tag.localeCompare(b.tag))
           .map((item) => ({
             label: item.name ? `${item.tag} · ${item.name}` : item.tag,
-            value: round(item.sum / item.count),
+            value: item.lastWeight,
           }));
-        report.notes.push('Se muestran las mediciones de peso registradas dentro del período. La gráfica compara el peso promedio de cada animal pesado.');
+        report.notes.push('Se muestran las mediciones de peso registradas dentro del período. La gráfica usa el último peso registrado de cada animal; el peso total suma esos últimos pesos.');
       } else {
       report.metrics = [{ label: 'Animales con pesaje', value: evolution.length }, { label: 'Mediciones', value: samples.length }, { label: 'Peso promedio más reciente', value: evolution.length ? round(evolution.reduce((sum, item) => sum + item.lastWeight, 0) / evolution.length) : 0, unit: 'kg' }];
       if (query.type === 'ranking') {
