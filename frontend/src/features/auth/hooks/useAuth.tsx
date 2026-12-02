@@ -94,7 +94,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           applySession(accessToken, restoredUser);
           return true;
         } catch (error) {
-          if (isUnauthorized(error) || !keepOnNetworkError) {
+          if (isUnauthorized(error)) {
+            // Si la cookie de refresh no se envió (por ejemplo al volver de un sitio externo como Stripe),
+            // validamos primero si el accessToken guardado sigue vigente antes de cerrar sesión.
+            const existingToken = tokenRef.current;
+            if (existingToken) {
+              try {
+                const currentUser = await getCurrentUser(existingToken);
+                applySession(existingToken, currentUser);
+                return true;
+              } catch (meError) {
+                if (!isUnauthorized(meError) && keepOnNetworkError) {
+                  return true;
+                }
+              }
+            }
+            applySession(null, null);
+            return false;
+          }
+          if (!keepOnNetworkError) {
             applySession(null, null);
             return false;
           }
@@ -143,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setIsLoading(false));
 
     const handleOnline = () => {
+      if (!userRef.current && !tokenRef.current) return;
       void restoreSession().then((ok) => {
         if (ok) startSilentRefresh();
         else stopSilentRefresh();

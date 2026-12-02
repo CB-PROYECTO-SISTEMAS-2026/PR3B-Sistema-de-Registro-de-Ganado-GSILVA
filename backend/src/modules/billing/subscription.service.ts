@@ -90,6 +90,29 @@ export class SubscriptionService {
     return { url };
   }
 
+  async cancel(user: AuthenticatedUser): Promise<{ canceled: boolean; endDate: Date | null }> {
+    this.assertOwner(user);
+    await this.reconcileWithProvider(user.id, user.email);
+    const current = await this.prisma.userSubscription.findUnique({
+      where: { currentUserId: user.id },
+      include: { Subscription: true },
+    });
+    if (!current?.stripeSubscriptionId) {
+      throw new BadRequestException('No tenés una suscripción activa para cancelar');
+    }
+    if (current.cancelAtPeriodEnd) {
+      throw new BadRequestException('Tu suscripción ya está programada para cancelarse al final del período');
+    }
+
+    const remote = await this.payments.cancelSubscription(current.stripeSubscriptionId);
+    await this.upsertProviderSubscription({
+      ...remote,
+      ownerId: remote.ownerId ?? user.id,
+    });
+
+    return { canceled: true, endDate: remote.endDate };
+  }
+
   private assertOwner(user: AuthenticatedUser) {
     if (user.role !== 'OWNER') throw new ForbiddenException('Solo el dueño de la granja puede administrar la suscripción');
   }

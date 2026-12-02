@@ -354,6 +354,13 @@ export class StripePaymentProvider extends PaymentProvider {
     return this.mapSubscription(subscription);
   }
 
+  async cancelSubscription(subscriptionId: string): Promise<ProviderSubscription> {
+    const updated = await this.stripe.subscriptions.update(subscriptionId, {
+      cancel_at_period_end: true,
+    });
+    return this.mapSubscription(updated);
+  }
+
   override async findLatestCustomerSubscription(params: {
     customerId: string | null;
     email: string;
