@@ -78,7 +78,7 @@ export class AnalyticsService {
       const evolution = weightEvolution(samples);
       const gains = evolution.filter((item) => item.gain !== null);
       if (query.type === 'weighting') {
-        const byAnimal = new Map<string, { tag: string; name: string; lastWeight: number; lastDate: string; lastId: number }>();
+        const byAnimal = new Map<string, { tag: string; name: string; lastWeight: number; lastDate: string; lastId: string }>();
         for (const sample of samples) {
           const sampleDate = day(sample.date ?? sample.Weighting.date);
           const current = byAnimal.get(sample.animalId);
