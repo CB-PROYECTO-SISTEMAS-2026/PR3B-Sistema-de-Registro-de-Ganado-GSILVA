@@ -19,6 +19,29 @@ function sanitizeResetUrl(rawUrl: string): string {
   return parsed.toString();
 }
 
+const DEFAULT_PUBLIC_LOGO_URL =
+  'https://sistema-de-registro-ganado.onrender.com/logo.png';
+
+function resolvePublicLogoUrl(): string {
+  if (env.mailLogoUrl) return env.mailLogoUrl;
+  if (env.renderExternalUrl) {
+    return `${env.renderExternalUrl.replace(/\/+$/, '')}/logo.png`;
+  }
+  try {
+    const parsed = new URL(env.frontendUrl);
+    if (
+      parsed.protocol === 'https:' &&
+      parsed.hostname !== 'localhost' &&
+      parsed.hostname !== '127.0.0.1'
+    ) {
+      return `${parsed.origin}/arreo-logo-mail.png`;
+    }
+  } catch {
+    // fallback below
+  }
+  return DEFAULT_PUBLIC_LOGO_URL;
+}
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -39,9 +62,14 @@ export class MailService {
     const cleanName = firstName?.trim();
     const greeting = cleanName ? `Hola, ${cleanName}:` : 'Hola:';
     const safeGreeting = escapeHtml(greeting);
-    const safeTo = escapeHtml(to);
+    const safeTo = escapeHtml(to).replace(/@/g, '&#8203;@').replace(/\./g, '&#8203;.');
     const safeHref = escapeHtml(safeUrl);
+    const logoUrl = resolvePublicLogoUrl();
     const year = new Date().getFullYear();
+
+    const logoMarkHtml = `<td width="56" valign="middle" style="padding-right:14px;">
+                        <img src="${escapeHtml(logoUrl)}" alt="Arreo" width="46" height="46" style="display:block;width:46px;height:46px;border:0;border-radius:10px;" />
+                      </td>`;
 
     const html = `<!DOCTYPE html>
 <html lang="es">
@@ -52,83 +80,88 @@ export class MailService {
     <meta name="supported-color-schemes" content="light" />
     <title>${escapeHtml(subject)}</title>
   </head>
-  <body style="margin:0;padding:0;background-color:#f4f6f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1b2a22;-webkit-font-smoothing:antialiased;">
+  <body style="margin:0;padding:0;background-color:#f2f5f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1b2a22;-webkit-font-smoothing:antialiased;">
     <!-- Preheader -->
     <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;font-size:1px;line-height:1px;">
       Solicitud para restablecer la contraseña de tu cuenta en Arreo. Enlace válido por 30 minutos.
     </div>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f6f4;padding:32px 16px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f2f5f2;padding:40px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;background-color:#ffffff;border:1px solid #d9e2dc;border-radius:12px;overflow:hidden;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background-color:#ffffff;border:1px solid #dce5de;border-radius:16px;overflow:hidden;">
             <!-- Header -->
             <tr>
-              <td style="background-color:#14241b;padding:24px 32px;border-bottom:3px solid #2e5a44;">
-                <p style="margin:0;font-size:20px;line-height:1.2;font-weight:700;letter-spacing:0.1em;color:#ffffff;">
-                  ARREO
-                </p>
-                <p style="margin:6px 0 0 0;font-size:12px;line-height:1.4;color:#c2d4c8;letter-spacing:0.02em;">
-                  Notificación de seguridad de cuenta
-                </p>
+              <td style="background-color:#14241b;padding:26px 36px;border-bottom:4px solid #4c7c58;">
+                <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+                  <tr>
+                    ${logoMarkHtml}
+                    <td valign="middle">
+                      <p style="margin:0;font-size:24px;line-height:1.1;font-weight:800;letter-spacing:-0.02em;color:#ffffff;">
+                        arreo<span style="color:#d9ed94;">.</span>
+                      </p>
+                      <p style="margin:4px 0 0 0;font-size:12.5px;line-height:1.4;color:#b8ccb9;letter-spacing:0.01em;">
+                        Gestión Ganadera &middot; Seguridad de cuenta
+                      </p>
+                    </td>
+                  </tr>
+                </table>
               </td>
             </tr>
 
             <!-- Body -->
             <tr>
-              <td style="padding:32px;">
-                <p style="margin:0 0 12px 0;font-size:15px;line-height:1.5;font-weight:600;color:#14241b;">
+              <td style="padding:36px 36px 32px 36px;">
+                <p style="margin:0 0 8px 0;font-size:14px;line-height:1.5;font-weight:600;color:#4c7c58;">
                   ${safeGreeting}
                 </p>
-                <h1 style="margin:0 0 16px 0;font-size:20px;line-height:1.35;font-weight:700;color:#14241b;">
+                <h1 style="margin:0 0 16px 0;font-size:22px;line-height:1.3;font-weight:700;color:#14241b;letter-spacing:-0.01em;">
                   Restablece tu contraseña
                 </h1>
-                <p style="margin:0 0 24px 0;font-size:14px;line-height:1.65;color:#3d5246;">
-                  Recibimos una solicitud para cambiar la contraseña de tu cuenta en <strong>Arreo</strong> registrada con el correo <strong style="color:#14241b;">${safeTo}</strong>.
+                <p style="margin:0 0 28px 0;font-size:15px;line-height:1.65;color:#42574b;">
+                  Recibimos una solicitud para cambiar la contraseña de tu cuenta en <strong>Arreo</strong> asociada a <strong style="color:#14241b;">${safeTo}</strong>. Haz clic en el botón de abajo para crear una nueva contraseña.
                 </p>
 
                 <!-- CTA Button -->
-                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 24px 0;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 28px 0;">
                   <tr>
-                    <td align="center" bgcolor="#14241b" style="border-radius:8px;">
-                      <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:13px 28px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">
-                        Restablecer contraseña
-                      </a>
+                    <td align="center">
+                      <table role="presentation" cellpadding="0" cellspacing="0">
+                        <tr>
+                          <td align="center" bgcolor="#1b3526" style="border-radius:10px;">
+                            <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:15px 36px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;letter-spacing:0.01em;">
+                              Restablecer contraseña
+                            </a>
+                          </td>
+                        </tr>
+                      </table>
                     </td>
                   </tr>
                 </table>
 
                 <!-- Security Notice -->
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f6f8f6;border:1px solid #d9e2dc;border-left:3px solid #2e5a44;border-radius:6px;margin:0 0 24px 0;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f6f9f6;border:1px solid #e1eae3;border-left:3px solid #4c7c58;border-radius:8px;margin:0;">
                   <tr>
-                    <td style="padding:14px 16px;">
+                    <td style="padding:16px 18px;">
                       <p style="margin:0 0 6px 0;font-size:13px;font-weight:700;color:#14241b;">
-                        Información de seguridad
+                        Enlace válido por 30 minutos &middot; Un solo uso
                       </p>
-                      <p style="margin:0;font-size:12.5px;line-height:1.6;color:#3d5246;">
-                        Este enlace caduca en <strong>30 minutos</strong> y es de un solo uso. Si no solicitaste este cambio, ignora este correo: tu contraseña actual no será modificada. Arreo nunca te pedirá tu contraseña por correo ni por teléfono.
+                      <p style="margin:0;font-size:13px;line-height:1.6;color:#4a6152;">
+                        Si no solicitaste este cambio, puedes ignorar este mensaje con tranquilidad: tu contraseña actual seguirá intacta. Arreo nunca te pedirá tu contraseña por correo ni por teléfono.
                       </p>
                     </td>
                   </tr>
                 </table>
-
-                <!-- Fallback URL -->
-                <p style="margin:0 0 8px 0;font-size:12px;line-height:1.5;color:#556b5e;">
-                  Si el botón no funciona o prefieres verificar la dirección antes de abrirla, copia y pega este enlace en tu navegador:
-                </p>
-                <p style="margin:0;padding:10px 12px;background-color:#f8faf8;border:1px solid #e2e8e4;border-radius:6px;font-family:Consolas,'Courier New',monospace;font-size:11.5px;line-height:1.5;color:#2c4236;word-break:break-all;">
-                  ${safeHref}
-                </p>
               </td>
             </tr>
 
             <!-- Footer -->
             <tr>
-              <td style="padding:18px 32px;background-color:#f8faf8;border-top:1px solid #e2e8e4;">
-                <p style="margin:0 0 4px 0;font-size:11.5px;line-height:1.5;color:#5f7367;">
-                  Este es un mensaje automático de seguridad enviado por Arreo. Por favor, no respondas a este correo.
+              <td style="padding:20px 36px;background-color:#f8faf8;border-top:1px solid #e4ece6;text-align:center;">
+                <p style="margin:0 0 4px 0;font-size:12px;line-height:1.5;color:#5e7266;">
+                  Este es un correo automático de seguridad. Por favor, no respondas a este mensaje.
                 </p>
-                <p style="margin:0;font-size:11.5px;line-height:1.5;color:#7a8d82;">
+                <p style="margin:0;font-size:11.5px;line-height:1.5;color:#829489;">
                   &copy; ${year} Arreo &middot; Gestión Ganadera
                 </p>
               </td>

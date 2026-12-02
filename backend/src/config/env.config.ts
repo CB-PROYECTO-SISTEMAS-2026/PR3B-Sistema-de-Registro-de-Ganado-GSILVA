@@ -31,6 +31,8 @@ export const env = {
 
   brevoApiKey: process.env.BREVO_API_KEY?.trim() || undefined,
   mailFrom: (process.env.MAIL_FROM ?? process.env.GMAIL_USER)?.trim() || undefined,
+  mailLogoUrl: process.env.MAIL_LOGO_URL?.trim() || undefined,
+  renderExternalUrl: process.env.RENDER_EXTERNAL_URL?.trim() || undefined,
 
   gmailUser: process.env.GMAIL_USER?.trim() || undefined,
   gmailAppPassword: process.env.GMAIL_APP_PASSWORD?.trim() || undefined,
