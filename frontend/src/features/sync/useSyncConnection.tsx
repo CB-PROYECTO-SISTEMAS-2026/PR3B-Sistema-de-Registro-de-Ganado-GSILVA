@@ -32,7 +32,11 @@ export type SyncConnectionState = {
 const SyncConnectionContext = createContext<SyncConnectionState | null>(null);
 
 const PROBE_MS = 4000;
-const POLL_MS = 2000;
+const POLL_MS = 4000;
+const REACHABILITY_FAILS_BEFORE_OFFLINE = 2;
+const DOWNLOAD_COMPLETE_HIDE_MS = 900;
+const BUSY_SHOW_MS = 280;
+const BUSY_HIDE_MS = 700;
 const INTERNET_PROBE_URL = "https://www.gstatic.com/generate_204";
 
 function subscribeOnline(onStoreChange: () => void) {
@@ -60,7 +64,12 @@ function getOnlineServerSnapshot() {
 function isLoopbackApi() {
   try {
     const host = new URL(API_URL).hostname;
-    return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "[::1]" ||
+      host === "::1"
+    );
   } catch {
     return false;
   }
@@ -112,6 +121,18 @@ async function probeReachable(): Promise<boolean> {
   return true;
 }
 
+function syncStatusEqual(a: SyncStatus | null, b: SyncStatus) {
+  if (!a) return false;
+  const aFrac = a.downloadProgress?.downloadedFraction;
+  const bFrac = b.downloadProgress?.downloadedFraction;
+  return (
+    a.connected === b.connected &&
+    a.downloading === b.downloading &&
+    a.uploading === b.uploading &&
+    aFrac === bFrac
+  );
+}
+
 function useAnimatedProgress(active: boolean, durationMs: number) {
   const [value, setValue] = useState(0);
 
@@ -125,11 +146,29 @@ function useAnimatedProgress(active: boolean, durationMs: number) {
     const id = window.setInterval(() => {
       const elapsed = Date.now() - started;
       setValue(Math.min(92, 10 + Math.round((elapsed / durationMs) * 82)));
-    }, 80);
+    }, 250);
     return () => window.clearInterval(id);
   }, [active, durationMs]);
 
   return value;
+}
+
+/** Evita que el banner parpadee: solo muestra tras busy sostenido y oculta con histéresis. */
+function useDebouncedBusy(busy: boolean) {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (busy) {
+      if (visible) return;
+      const id = window.setTimeout(() => setVisible(true), BUSY_SHOW_MS);
+      return () => window.clearTimeout(id);
+    }
+    if (!visible) return;
+    const id = window.setTimeout(() => setVisible(false), BUSY_HIDE_MS);
+    return () => window.clearTimeout(id);
+  }, [busy, visible]);
+
+  return visible;
 }
 
 function useSyncConnectionState(): SyncConnectionState {
@@ -140,6 +179,7 @@ function useSyncConnectionState(): SyncConnectionState {
     getOnlineServerSnapshot,
   );
   const [remoteReachable, setRemoteReachable] = useState(true);
+  const reachabilityFails = useRef(0);
   const [psStatus, setPsStatus] = useState<SyncStatus | null>(
     db?.currentStatus ?? null,
   );
@@ -149,12 +189,22 @@ function useSyncConnectionState(): SyncConnectionState {
   const everConnected = useRef(false);
   const [localHandoff, setLocalHandoff] = useState(false);
   const [reconnectHandoff, setReconnectHandoff] = useState(false);
+  const [downloadUiComplete, setDownloadUiComplete] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
       const ok = await probeReachable();
-      if (!cancelled) setRemoteReachable(ok);
+      if (cancelled) return;
+      if (ok) {
+        reachabilityFails.current = 0;
+        setRemoteReachable(true);
+        return;
+      }
+      reachabilityFails.current += 1;
+      if (reachabilityFails.current >= REACHABILITY_FAILS_BEFORE_OFFLINE) {
+        setRemoteReachable(false);
+      }
     };
     void run();
     const id = window.setInterval(run, POLL_MS);
@@ -168,16 +218,41 @@ function useSyncConnectionState(): SyncConnectionState {
     if (!db) return;
     setPsStatus(db.currentStatus);
     return db.registerListener({
-      statusChanged: (status) => setPsStatus(status),
+      statusChanged: (status) => {
+        setPsStatus((prev) => (syncStatusEqual(prev, status) ? prev : status));
+      },
     });
   }, [db]);
 
-  const downloading = Boolean(psStatus?.downloading);
+  const rawDownloading = Boolean(psStatus?.downloading);
   const uploading = Boolean(psStatus?.uploading);
   const psConnected = Boolean(psStatus?.connected);
   // PowerSync ya conectado, o el probe same-origin al API. No exigir navigator.onLine:
   // Brave a veces lo deja en false con la red real arriba.
   const connected = remoteReachable || psConnected;
+
+  const downloadFraction = psStatus?.downloadProgress?.downloadedFraction;
+  const downloadPct =
+    typeof downloadFraction === "number"
+      ? Math.min(100, Math.round(downloadFraction * 100))
+      : null;
+  const downloadLooksComplete =
+    rawDownloading && downloadPct != null && downloadPct >= 100;
+
+  // PowerSync a veces deja downloading=true con progreso en 100%.
+  useEffect(() => {
+    if (!downloadLooksComplete) {
+      setDownloadUiComplete(false);
+      return;
+    }
+    const id = window.setTimeout(
+      () => setDownloadUiComplete(true),
+      DOWNLOAD_COMPLETE_HIDE_MS,
+    );
+    return () => window.clearTimeout(id);
+  }, [downloadLooksComplete]);
+
+  const downloading = rawDownloading && !downloadUiComplete;
 
   useEffect(() => {
     const wasConnected = previousConnected.current;
@@ -213,7 +288,9 @@ function useSyncConnectionState(): SyncConnectionState {
       try {
         const stats = await db.getUploadQueueStats();
         if (cancelled) return;
-        setPendingUploads(stats.count);
+        setPendingUploads((prev) =>
+          prev === stats.count ? prev : stats.count,
+        );
         if (uploading) {
           setUploadBaseline((prev) =>
             prev == null ? Math.max(stats.count, 1) : Math.max(prev, stats.count),
@@ -226,18 +303,12 @@ function useSyncConnectionState(): SyncConnectionState {
       }
     };
     void poll();
-    const id = window.setInterval(poll, 700);
+    const id = window.setInterval(poll, 1200);
     return () => {
       cancelled = true;
       window.clearInterval(id);
     };
   }, [db, uploading]);
-
-  const downloadFraction = psStatus?.downloadProgress?.downloadedFraction;
-  const downloadPct =
-    typeof downloadFraction === "number"
-      ? Math.min(100, Math.round(downloadFraction * 100))
-      : null;
 
   const uploadPct =
     uploading && uploadBaseline != null && uploadBaseline > 0
@@ -250,12 +321,25 @@ function useSyncConnectionState(): SyncConnectionState {
         )
       : null;
 
+  const syncBusy =
+    localHandoff ||
+    downloading ||
+    uploading ||
+    (reconnectHandoff && pendingUploads > 0) ||
+    reconnectHandoff;
+  const showProgress = useDebouncedBusy(syncBusy);
+
   const animDownload = useAnimatedProgress(
-    (localHandoff || downloading) && downloadPct == null,
+    showProgress &&
+      (localHandoff || downloading) &&
+      downloadPct == null,
     1400,
   );
   const animUpload = useAnimatedProgress(
-    reconnectHandoff && !downloading && uploadPct == null,
+    showProgress &&
+      reconnectHandoff &&
+      !downloading &&
+      uploadPct == null,
     1600,
   );
 
@@ -272,17 +356,20 @@ function useSyncConnectionState(): SyncConnectionState {
       ? "Conectado a base remota"
       : "Trabajando con base local";
 
-    if (localHandoff || downloading) {
+    if (showProgress && (localHandoff || downloading)) {
       progressKind = "download";
       progress = downloadPct ?? animDownload;
       label = localHandoff
         ? "Pasando a modo local…"
         : "Sincronizando datos locales…";
-    } else if (uploading || (reconnectHandoff && pendingUploads > 0)) {
+    } else if (
+      showProgress &&
+      (uploading || (reconnectHandoff && pendingUploads > 0))
+    ) {
       progressKind = "upload";
       progress = uploadPct ?? animUpload;
       label = "Subiendo cambios al servidor…";
-    } else if (reconnectHandoff) {
+    } else if (showProgress && reconnectHandoff) {
       progressKind = "upload";
       progress = animUpload;
       label = "Reconectando con el servidor…";
@@ -308,6 +395,7 @@ function useSyncConnectionState(): SyncConnectionState {
     uploading,
     reconnectHandoff,
     localHandoff,
+    showProgress,
     downloadPct,
     uploadPct,
     animDownload,
@@ -328,7 +416,9 @@ export function SyncConnectionProvider({ children }: { children: ReactNode }) {
 export function useSyncConnection(): SyncConnectionState {
   const ctx = useContext(SyncConnectionContext);
   if (!ctx) {
-    throw new Error("useSyncConnection must be used within SyncConnectionProvider");
+    throw new Error(
+      "useSyncConnection must be used within SyncConnectionProvider",
+    );
   }
   return ctx;
 }
